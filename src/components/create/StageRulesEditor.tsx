@@ -1016,8 +1016,8 @@ export function StageRulesEditor({
                   ],
                   [
                     "setCustomToken",
-                    "Replace the token",
-                    "Swap the project's token for a custom ERC-20.",
+                    "Set a custom token",
+                    "Use your own ERC-20 as the project's token, if it has none yet.",
                   ],
                   [
                     "addAccountingContext",
