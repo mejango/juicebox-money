@@ -3020,7 +3020,7 @@ export function CreateForm() {
               ? "Start taking in funds, change rules when you want."
               : flavor === "revnet"
                 ? "A revnet commits to its token rules and stages at launch. Money it receives backs token cash outs and loans. Returns depend on available funds and the rules."
-                : "The project owner sets how funds are paid out and tokens are created or cashed out. They can change the rules or lock them."}
+                : "Specify exactly what rules you want and how rules can evolve."}
           </p>
         </div>
 

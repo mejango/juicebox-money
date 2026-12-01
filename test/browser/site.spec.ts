@@ -218,7 +218,7 @@ async function exerciseCreateWizard(page: Page, viewport: string) {
   await expect(stepper.getByRole('button')).toHaveCount(5)
   await expect(stepper.getByRole('button', { name: 'Rules', exact: true })).toBeVisible()
   await expect(
-    page.getByText('The project owner sets how funds are paid out', { exact: false }),
+    page.getByText('Specify exactly what rules you want', { exact: false }),
   ).toContainText('They can change the rules or lock them.')
   await flavor.selectOption('revnet')
   await expect(flavor).toHaveValue('revnet')
