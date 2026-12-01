@@ -12,23 +12,23 @@
  * requests the proxy sees (the document, link prefetches, API reads), so this
  * is about 15 page views landing together from one shared address.
  */
-export const CLIENT_BURST = 240
+export const CLIENT_BURST = 240;
 
 /**
  * Sustained requests per second per client. An open tab polls about 0.13
  * req/s, so this is about 30 idle tabs behind one address, or a fresh page
  * view every four seconds. It is roughly a quarter of the crawler's rate.
  */
-export const CLIENT_REFILL_PER_SECOND = 4
+export const CLIENT_REFILL_PER_SECOND = 4;
 
 /** Buckets kept. The least recently seen client is dropped past this. */
-export const MAX_TRACKED_CLIENTS = 10_000
+export const MAX_TRACKED_CLIENTS = 10_000;
 
 /** Project card renders in flight; each can hold a logo of up to 8 MB. */
-export const OG_MAX_IN_FLIGHT = 8
+export const OG_MAX_IN_FLIGHT = 8;
 
 /** What a shed render tells the caller to wait. */
-export const SHED_RETRY_AFTER_SECONDS = 5
+export const SHED_RETRY_AFTER_SECONDS = 5;
 
 /**
  * The client's address as Railway's edge reports it, or null.
@@ -41,19 +41,19 @@ export const SHED_RETRY_AFTER_SECONDS = 5
  * can never put every visitor in one bucket.
  */
 export function clientKey(headers: Headers): string | null {
-  const ip = headers.get('x-real-ip')?.trim() ?? ''
+  const ip = headers.get("x-real-ip")?.trim() ?? "";
   return /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:.]{2,45})$/i.test(ip) && /[.:]/.test(ip)
     ? ip.toLowerCase()
-    : null
+    : null;
 }
 
-type Bucket = { tokens: number; at: number }
+type Bucket = { tokens: number; at: number };
 
 // ponytail: one process. Each replica keeps its own buckets, so N replicas
 // allow N times the rate; move this to a shared store or the edge if the
 // service is ever scaled out. IPv6 is keyed per address, not per /64; Railway's
 // edge is IPv4-only for this domain today.
-const buckets = new Map<string, Bucket>()
+const buckets = new Map<string, Bucket>();
 
 /**
  * Spends one request from the client's bucket. Returns 0 when the request may
@@ -64,23 +64,23 @@ export function retryAfterSeconds(
   now: number = Date.now(),
   seen: Map<string, Bucket> = buckets,
 ): number {
-  const last = seen.get(key)
+  const last = seen.get(key);
   const tokens = last
     ? Math.min(
         CLIENT_BURST,
         last.tokens + (Math.max(0, now - last.at) / 1000) * CLIENT_REFILL_PER_SECOND,
       )
-    : CLIENT_BURST
+    : CLIENT_BURST;
   // Re-inserting keeps the Map ordered least recently seen first, which is
   // what the bound below evicts.
-  seen.delete(key)
+  seen.delete(key);
   if (seen.size >= MAX_TRACKED_CLIENTS) {
-    const oldest = seen.keys().next()
-    if (!oldest.done) seen.delete(oldest.value)
+    const oldest = seen.keys().next();
+    if (!oldest.done) seen.delete(oldest.value);
   }
-  const allowed = tokens >= 1
-  seen.set(key, { tokens: allowed ? tokens - 1 : tokens, at: now })
-  return allowed ? 0 : Math.ceil((1 - tokens) / CLIENT_REFILL_PER_SECOND)
+  const allowed = tokens >= 1;
+  seen.set(key, { tokens: allowed ? tokens - 1 : tokens, at: now });
+  return allowed ? 0 : Math.ceil((1 - tokens) / CLIENT_REFILL_PER_SECOND);
 }
 
 /**
@@ -89,22 +89,34 @@ export function retryAfterSeconds(
  * the requests come from.
  */
 export function createGate(max: number) {
-  let inFlight = 0
+  let inFlight = 0;
   return async function gate<T>(work: () => Promise<T>): Promise<T | null> {
-    if (inFlight >= max) return null
-    inFlight++
+    if (inFlight >= max) return null;
+    inFlight++;
     try {
-      return await work()
+      return await work();
     } finally {
-      inFlight--
+      inFlight--;
     }
-  }
+  };
 }
 
 /** The answer for a request turned away: 429 for a client, 503 for a route. */
 export function turnedAway(status: 429 | 503, retryAfter: number): Response {
-  return new Response(status === 429 ? 'Too many requests. Try again shortly.\n' : null, {
+  return new Response(status === 429 ? "Too many requests. Try again shortly.\n" : null, {
     status,
-    headers: { 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store' },
-  })
+    headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
+  });
+}
+
+/**
+ * The proxy's first step: the 429 for a client past its allowance, or null to
+ * carry on. Build output under `/_next/` and dotted paths (static files,
+ * robots.txt, sitemap.xml) are never counted, whatever the proxy's matcher is.
+ */
+export function clientLimit(pathname: string, headers: Headers): Response | null {
+  if (pathname.startsWith("/_next/") || pathname.includes(".")) return null;
+  const client = clientKey(headers);
+  const wait = client ? retryAfterSeconds(client) : 0;
+  return wait ? turnedAway(429, wait) : null;
 }

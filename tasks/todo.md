@@ -321,3 +321,5 @@ Codex (`gpt-6.1-sol`) came back CLEAN on the first pass. `npm run check` gates p
 - **Resource budget:** One module, two call sites, one test file and one pull request; replan only if the proxy bundle cannot hold module state across requests or a gate rejects the diff.
 
 Review (R1): 300 sequential and 400 parallel localhost requests from one `X-Real-IP` were cut off at the burst with 429 and `Retry-After: 1` while a second address and static assets answered 200; 40 simultaneous card renders gave 8 images and 32 answers of 503. Not done here: robots changes, longer card caching, Railway CDN or edge rules (owner settings, not in `railway.json`).
+
+Review (R1, 2026-12-01): `clientLimit` now owns the path exclusions and the 429, and the module and test are formatted so the same bytes pass every sibling client (revnet-money, homerun, succulent, eth-shop, metalog).
