@@ -267,23 +267,13 @@ describe('multichain launch validation', () => {
     }
   })
 
-  it('says nobody can withdraw or change a Simple project with no owner, and what an owner can do', async () => {
-    const off = draft()
-    off.owner = '0xdead000000000000000000000000000000000000'
-    let root = await mountDraft(off)
-    let text = textOf(root.findByProps({ 'aria-label': 'Launch summary' }))
-    expect(text).toContain('No owner')
-    expect(text).toContain("Nobody. Funds can't leave the project.")
-    expect(text).toContain("Nobody. The rules can't change.")
-    expect(text).toContain('Nobody can withdraw funds')
+  it('gives a Simple project an owner even when its saved draft had none, and says what the owner can do', async () => {
+    const root = await mountDraft({ ...draft(), owner: '0xdead000000000000000000000000000000000000' })
+    expect(root.findAll(node => node.props.role === 'checkbox' && textOf(node).startsWith('Allow changes'))).toHaveLength(0)
+    const text = textOf(root.findByProps({ 'aria-label': 'Launch summary' }))
+    expect(text).not.toContain('No owner')
+    expect(text).not.toContain('Nobody')
     expect(text).toContain('Cash outs off')
-    expect(text).not.toContain('Owner can')
-    expect(text).not.toContain('No retained authority')
-    await act(async () => renderer!.unmount())
-    renderer = undefined
-
-    root = await mountDraft(draft())
-    text = textOf(root.findByProps({ 'aria-label': 'Launch summary' }))
     expect(text).toContain('Owner can withdraw all funds')
     expect(text).toContain('Owner can create tokens without payment')
     expect(text).toContain('The project owner, taking effect at once')

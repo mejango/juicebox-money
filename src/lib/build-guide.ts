@@ -140,7 +140,7 @@ export const BUILD_SECTIONS: readonly GuideSection[] = [
         type: 'table',
         label: 'The steps',
         rows: [
-          ['Flavor', 'Choose a project type, real or test networks, accepted assets, and owner. Link chains if needed. A custom token must use the same address on each chain. “Accept any token” adds support for asset conversion. Turning “Allow changes” off sends ownership to an address nobody can use'],
+          ['Flavor', 'Choose a project type, real or test networks, accepted assets, and owner. Link chains if needed. A custom token must use the same address on each chain. “Accept any token” adds support for asset conversion. A simple project always has an owner. On a custom project, turning “Allow changes” off sends ownership to an address nobody can use'],
           ['Look and feel', 'Name (100 characters), token symbol, tagline, description (10,000 characters), logo and cover (25 MB each), links, tags, and payment notice. Saved when you launch to IPFS, a network that identifies files by their content'],
           ['Rules', 'Set the first terms, what follows them, and how much notice changes require. The next section explains each setting'],
           ['Shop', 'Add items with prices, supply, media, and categories. Choose who receives sales, discounts, reserved copies, and any voting rights. Launch creates a shop contract even with no items'],
