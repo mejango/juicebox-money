@@ -46,9 +46,13 @@ const NO_ROUTE_PATH = '/_/not-found'
 
 export async function proxy(request: NextRequest) {
   // Before any routing work: one client past its allowance costs a Map lookup.
-  const limited = clientLimit(request.nextUrl.pathname, request.headers)
-  if (limited) return limited
   const { pathname, search } = request.nextUrl
+  const limited = clientLimit(pathname, request.headers)
+  if (limited) return limited
+  // Routing below is for app paths only. Next internals and dot-containing
+  // paths (static assets, favicon, llms.txt/robots.txt/sitemap.xml) pass
+  // through, as they did when a matcher kept them out of this function.
+  if (pathname.startsWith('/_next/') || pathname.includes('.')) return
   const [first, ...rest] = pathname.split('/').filter(Boolean)
   if (!first || APP_ROUTES.has(first)) return
   let decoded = first
@@ -71,10 +75,4 @@ export async function proxy(request: NextRequest) {
   const notFound = request.nextUrl.clone()
   notFound.pathname = NO_ROUTE_PATH
   return NextResponse.rewrite(notFound)
-}
-
-export const config = {
-  // Skip Next internals and dot-containing paths (static assets, favicon,
-  // llms.txt/robots.txt/sitemap.xml).
-  matcher: ['/((?!_next/|.*\\..*).*)'],
 }

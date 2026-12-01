@@ -3,12 +3,7 @@ import type { NextRequest } from 'next/server'
 import sharp from 'sharp'
 import { projectLogoUrl } from '@/lib/format'
 import { getProjectLinkPreview } from '@/lib/project-link-preview'
-import {
-  createGate,
-  OG_MAX_IN_FLIGHT,
-  SHED_RETRY_AFTER_SECONDS,
-  turnedAway,
-} from '@/lib/request-limits'
+import { createGate, gatedResponse, OG_MAX_IN_FLIGHT, unlessAborted } from '@/lib/request-limits'
 
 // One libvips thread and no operation cache: this route runs per request.
 sharp.concurrency(1)
@@ -26,7 +21,7 @@ const LOGO_FETCH_TIMEOUT_MS = 6_000
  * covers every format sharp reads and keeps the card independent of the
  * renderer's own network reach.
  */
-async function logoDataUri(source: string | null): Promise<string | null> {
+async function logoDataUri(source: string | null, signal: AbortSignal): Promise<string | null> {
   if (!source) return null
   try {
     let bytes: Buffer
@@ -39,7 +34,7 @@ async function logoDataUri(source: string | null): Promise<string | null> {
         : Buffer.from(decodeURIComponent(payload), 'utf8')
     } else {
       const response = await fetch(source, {
-        signal: AbortSignal.timeout(LOGO_FETCH_TIMEOUT_MS),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(LOGO_FETCH_TIMEOUT_MS)]),
         next: { revalidate: 60 * 60 * 24 },
       })
       if (!response.ok) return null
@@ -80,17 +75,21 @@ const gate = createGate(OG_MAX_IN_FLIGHT)
 
 type Context = { params: Promise<{ chainId: string; projectId: string }> }
 
-export async function GET(request: NextRequest, context: Context) {
-  const response = await gate(async () => {
-    const card = await render(request, context)
+export function GET(request: NextRequest, context: Context) {
+  return gatedResponse(gate, request.signal, async signal => {
+    const card = await render(request, context, signal)
     // ImageResponse draws while its body streams, so the body is read here to
     // keep the render inside the gate.
     return new Response(await card.arrayBuffer(), { status: card.status, headers: card.headers })
   })
-  return response ?? turnedAway(503, SHED_RETRY_AFTER_SECONDS)
 }
 
-async function render(request: NextRequest, { params }: Context): Promise<Response> {
+/**
+ * The indexer read is shared with every other visitor and is not ours to
+ * cancel, so an aborted request stops waiting on it. The logo fetch is this
+ * request's own and is cancelled. Nothing is drawn for a client that has gone.
+ */
+async function render(request: NextRequest, { params }: Context, signal: AbortSignal): Promise<Response> {
   const raw = await params
   const chainId = Number(raw.chainId)
   const projectId = Number(raw.projectId)
@@ -103,9 +102,12 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
     return new Response(null, { status: 400 })
   }
 
-  const preview = await getProjectLinkPreview(chainId, projectId)
-    .then(project => ({ project, unavailable: false }))
-    .catch(() => ({ project: null, unavailable: true }))
+  const preview = await unlessAborted(
+    getProjectLinkPreview(chainId, projectId)
+      .then(project => ({ project, unavailable: false }))
+      .catch(() => ({ project: null, unavailable: true })),
+    signal,
+  )
   if (preview.unavailable) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   const project = preview.project
   if (!project) return new Response(null, { status: 404 })
@@ -117,7 +119,9 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin
   const logoUrl = await logoDataUri(
     resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo,
+    signal,
   )
+  signal.throwIfAborted()
   const initial = project.name.charAt(0).toUpperCase() || 'J'
   const payments = project.paymentsCount.toLocaleString('en-US')
   const statSize = statFontSize(project.balance, payments)

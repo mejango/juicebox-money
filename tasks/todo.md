@@ -323,3 +323,21 @@ Codex (`gpt-6.1-sol`) came back CLEAN on the first pass. `npm run check` gates p
 Review (R1): 300 sequential and 400 parallel localhost requests from one `X-Real-IP` were cut off at the burst with 429 and `Retry-After: 1` while a second address and static assets answered 200; 40 simultaneous card renders gave 8 images and 32 answers of 503. Not done here: robots changes, longer card caching, Railway CDN or edge rules (owner settings, not in `railway.json`).
 
 Review (R1, 2026-12-01): `clientLimit` now owns the path exclusions and the 429, and the module and test are formatted so the same bytes pass every sibling client (revnet-money, homerun, succulent, eth-shop, metalog).
+
+## 2026-12-01: Crawler defence, review fixes (R2)
+
+- [x] R2a `clientLimit` is the only owner of path selection and counts everything except `/_next/static/`; the proxy has no matcher.
+- [x] R2b `X-Real-IP` is validated with `net.isIP`; anything else is not limited.
+- [x] R2c A turned-away answer is readable cross-origin (`Access-Control-Allow-Origin: *`, `Retry-After` exposed).
+- [x] R2d The gated routes run through `gatedResponse`: the client's abort or a 20 second limit stops the request waiting on shared indexer reads, cancels its own fetches and frees the slot; a handler-level test holds eight, sheds the ninth and readmits after completion, failure and abort.
+
+## Plan refinement
+
+- **Objective:** Close the review's findings on the six crawler defence pull requests without changing the thresholds: no path shape escapes the per-client limit, malformed addresses are not bucketed, a turned-away answer is readable cross-origin, and a gated slot cannot be held by a client that has gone.
+- **System fit:** `src/lib/request-limits.ts` stays the single owner and stays byte-identical across the six clients; the proxy loses its matcher so path selection has one home, and the indexer reads remain shared and uncancelled by any one visitor, as their owner requires.
+- **Reuse and simplicity:** `net.isIP`, `AbortSignal.any` and `AbortSignal.timeout` from the platform replace hand-written parsing and timers; no dependency and no new file beyond the handler-level tests the review asked for.
+- **Evidence and unknowns:** The reviewer's bypass URLs were confirmed against the old rule (any dotted path returned before counting); under the new rule a cold juicebox.money home view costs 22 counted requests (13 of them optimized images) and a project view 15, so 240 and 4 per second still hold; whether Railway's edge propagates a client disconnect to the container was not observed, so the 20 second limit is the backstop.
+- **Verification:** The shared test now covers malformed addresses, every path shape through the real proxy, the absent matcher, CORS headers and abort; then each repository's checks, a localhost burst including the former bypass URLs, and CI where it exists.
+- **Resource budget:** One pass over six branches with the module edited once and copied; replan only if a proxy without a matcher changes an existing route's behaviour.
+
+Review (R2): the former bypass URLs answer 429 past the burst on a localhost standalone build while a second address and `/_next/static/` do not; a malformed `X-Real-IP` is not limited; the 429 carries the CORS headers. A cold page view costs 12 to 22 counted requests (measured on juicebox.money, revnet.money and metalog.money), so the thresholds are unchanged.
