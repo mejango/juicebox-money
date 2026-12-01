@@ -9,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import dynamic from "next/dynamic";
+import { MarkdownField } from "./MarkdownField";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import congratsIllustration from "@/assets/illustrations/congrats.png";
 import createIllustration from "@/assets/illustrations/create.png";
@@ -3468,34 +3469,19 @@ export function CreateForm() {
               />
             </label>
 
-            <label className="mt-4 block">
-              <span className="field-label">Description</span>
-              <textarea
+            <div className="mt-4">
+              <label htmlFor="create-description" className="field-label">
+                Description
+              </label>
+              <MarkdownField
+                id="create-description"
                 value={description}
-                onChange={(e) =>
-                  setDescription(
-                    e.target.value.slice(0, MAX_DESCRIPTION_LENGTH),
-                  )
+                onChange={(next) =>
+                  setDescription(next.slice(0, MAX_DESCRIPTION_LENGTH))
                 }
-                onPaste={(e) => {
-                  const files = Array.from(e.clipboardData?.files ?? []);
-                  if (files.some((file) => file.type.startsWith("image/"))) {
-                    e.preventDefault();
-                    void addDescriptionImages(files, e.currentTarget);
-                  }
-                }}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const files = Array.from(e.dataTransfer?.files ?? []);
-                  if (files.some((file) => file.type.startsWith("image/"))) {
-                    e.preventDefault();
-                    void addDescriptionImages(files, e.currentTarget);
-                  }
-                }}
+                onImages={(files, target) => void addDescriptionImages(files, target)}
                 disabled={busy}
-                rows={4}
                 placeholder="Tell supporters what you're building and why it matters (optional)"
-                className="input-well mt-1.5 resize-y px-4 py-3 text-sm leading-relaxed disabled:opacity-60"
               />
               <span className="mt-1 block text-xs text-smoke-700">
                 {descriptionUploading
@@ -3507,7 +3493,7 @@ export function CreateForm() {
                   {descriptionImageError}
                 </span>
               ) : null}
-            </label>
+            </div>
 
             <div className="mt-4">
               <span className="field-label">Logo</span>
@@ -3592,7 +3578,7 @@ export function CreateForm() {
                 </button>
               ) : null}
               <p className="text-xs text-smoke-700">
-                Banner across your project page. Wide works best — optional.
+                Banner across your project page. 2208 × 352 px works best. Optional.
               </p>
             </div>
             {coverError ? (

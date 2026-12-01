@@ -2,7 +2,7 @@ import type { JBChainId } from "@bananapus/nana-sdk-core";
 import { ChainIcon } from "@/components/ChainIcon";
 import { Expandable } from "@/components/Expandable";
 import { ProjectLink } from "@/components/ProjectLink";
-import { RichContent } from "@/components/RichContent";
+import { RICH_CONTENT_CLASS, RichContent } from "@/components/RichContent";
 import { CopyProjectAuditPrompt } from "@/components/project/CopyProjectAuditPrompt";
 import { FundingChart } from "@/components/project/FundingChart";
 import { RevnetPriceCard } from "@/components/project/RevnetPriceCard";
@@ -151,7 +151,7 @@ export function OverviewTab({
               <RichContent
                 html={description}
                 fallback={descriptionFallback}
-                className="text-sm leading-relaxed text-ink/90 [&>*+*]:mt-3 [&_a]:break-words [&_a]:font-medium [&_a]:text-bluebs-600 [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-smoke-300 [&_blockquote]:pl-3 [&_img]:rounded-lg [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5"
+                className={RICH_CONTENT_CLASS}
               />
             </Expandable>
           ) : null}
