@@ -252,8 +252,9 @@ async function exerciseCreateWizard(page: Page, viewport: string) {
     await expectCreateDraftsSurviveEditorNavigation(page)
   }
 
+  // A revnet's operator defaults to the launching wallet, which is not connected here.
   await expect(
-    page.getByText('No operator', { exact: true }),
+    page.getByText('Wallet connected at launch', { exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in to launch' })).toBeVisible()
 }
