@@ -1,3 +1,4 @@
+import { assertShopCallPolicy } from '@/lib/shop-call-policy'
 import { jb721TiersHookAbi } from '@bananapus/nana-sdk-core'
 import { decodeFunctionData, encodeFunctionData, parseUnits, zeroAddress, type Address, type Hex } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,20 +75,23 @@ describe('shop batch destination review', () => {
     expect(configs.map(config => config.args![1])).toEqual([[], []])
     expect(snapshots.map(snapshot => snapshot.maxTierId)).toEqual(['19', '38'])
   })
-  it('rejects paid tiers in a voting-locked collection without changing the price-based flag', async () => {
+  it('adds paid items with no voting power to a voting-locked collection', async () => {
     const snapshot = await readShopSnapshot(targets[0], ACCOUNT, false, 'shop-add-items')
     const value = JSON.parse(snapshot.state)
     value.flags.noNewTiersWithVotes = true
     snapshot.state = JSON.stringify(value)
     const draft = { ...newDraftItem(), name: 'One', price: '1', votingUnits: '19' }
-    expect(() => buildShopAddCalls([snapshot], ACCOUNT, [{ draft, encodedIpfsUri: URI }])).toThrow('new paid items')
+    const call = buildShopAddCalls([snapshot], ACCOUNT, [{ draft, encodedIpfsUri: URI }])[0]
+    // The store rejects a new paid item under the lock unless it carries explicit units of zero.
+    expect((call.args![0] as unknown as object[])[0]).toMatchObject({ votingUnits: 0, flags: { useVotingUnits: true } })
+    expect(() => assertShopCallPolicy(call.data)).not.toThrow()
   })
   it.each(['custom-votes', 'reserved-single'] as const)('refuses new authorization of legacy %s bytes but allows passive revalidation', async policy => {
     const snapshot = await readShopSnapshot(targets[0], ACCOUNT, false, 'shop-add-items')
     const call = buildShopAddCalls([snapshot], ACCOUNT, [{ draft: { ...newDraftItem(), name: 'One', price: '1', supply: '2' }, encodedIpfsUri: URI }])[0]
     const decoded = decodeFunctionData({ abi: jb721TiersHookAbi, data: call.data })
     if (decoded.functionName !== 'adjustTiers') throw new Error('wrong builder')
-    const tiers = decoded.args[0].map(tier => ({ ...tier, flags: { ...tier.flags, useVotingUnits: policy === 'custom-votes' }, ...(policy === 'reserved-single' ? { initialSupply: 1, reserveFrequency: 2 } : {}) }))
+    const tiers = decoded.args[0].map(tier => ({ ...tier, flags: { ...tier.flags, useVotingUnits: policy === 'custom-votes' }, ...(policy === 'custom-votes' ? { votingUnits: 19 } : { initialSupply: 1, reserveFrequency: 2 }) }))
     call.data = encodeFunctionData({ abi: jb721TiersHookAbi, functionName: 'adjustTiers', args: [tiers, []] })
     await expect(reverifyShopCall(call, ACCOUNT)).resolves.toBeUndefined()
     await expect(reverifyShopCall(call, ACCOUNT, true)).rejects.toThrow(policy === 'custom-votes' ? 'price-based' : 'at least 2')
