@@ -310,18 +310,6 @@ function wizardStepsOf(flavor: CreateDraft["flavor"]): string[] {
     : ["Flavor", "Look & Feel", flavor === "revnet" ? "Stages" : "Rules", "Shop", "Launch"];
 }
 
-function StepBadge({ n }: { n: number }) {
-  return (
-    <span
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-agrandir text-sm font-medium ${
-        STEP_TILES[(n - 1) % STEP_TILES.length]
-      }`}
-    >
-      {n}
-    </span>
-  );
-}
-
 function defaultFlavorRules(flavor: CreateDraft["flavor"]): DraftRules {
   return {
     stages: [
@@ -3009,7 +2997,6 @@ export function CreateForm() {
       {/* 0 — Flavor: what kind of thing is this? */}
       <section className={step === 0 ? STEP_CARD : "hidden"}>
         <div className="flex items-center gap-3">
-          <StepBadge n={1} />
           <h2 className="font-agrandir text-xl font-medium">
             What are you launching?
           </h2>
@@ -3030,7 +3017,7 @@ export function CreateForm() {
           </select>
           <p className="mt-2 text-xs leading-relaxed text-smoke-700">
             {flavor === "simple"
-              ? "Use flexible preset rules. Your Custom rules stay saved."
+              ? "Start taking in funds, change rules when you want."
               : flavor === "revnet"
                 ? "A revnet commits to its token rules and stages at launch. Money it receives backs token cash outs and loans. Returns depend on available funds and the rules."
                 : "The project owner sets how funds are paid out and tokens are created or cashed out. They can change the rules or lock them."}
@@ -3041,9 +3028,27 @@ export function CreateForm() {
           <span className="field-label">Chains</span>
           <p className="mt-1 text-xs leading-relaxed text-smoke-700">
             Your {flavor === "revnet" ? "revnet" : "project"} lives on every
-            chain you pick. The{" "}
-            {flavor === "revnet" ? "revnet operator" : "project owner"} can add
-            more chains later.
+            chain you pick
+            {selected.length > 1 ? (
+              <>
+                ,{" "}
+                <button
+                  onClick={() => !busy && setBridgeOpen((o) => !o)}
+                  disabled={busy}
+                  aria-expanded={linkingOpen}
+                  className="font-medium text-ink underline underline-offset-2 hover:text-smoke-700 disabled:opacity-60"
+                >
+                  {linkChains ? "linked" : "unlinked"}
+                </button>{" "}
+                {linkChains
+                  ? `so your token${
+                      customOn ? "" : " and balance"
+                    } can move between them`
+                  : "so each chain launches its own project and nothing moves between them"}
+              </>
+            ) : null}
+            . The {flavor === "revnet" ? "revnet operator" : "project owner"}{" "}
+            can add more chains later.
           </p>
           <label className="mt-2.5 block w-fit">
             <span className="sr-only">Deployment environment</span>
@@ -3073,24 +3078,7 @@ export function CreateForm() {
             </p>
           ) : null}
           {selected.length > 1 ? (
-            <div className="mt-3">
-              <p className="text-xs leading-relaxed text-smoke-700">
-                Your {flavor === "revnet" ? "revnet" : "project"} will exist on{" "}
-                {selected.length} chains,{" "}
-                <button
-                  onClick={() => !busy && setBridgeOpen((o) => !o)}
-                  disabled={busy}
-                  aria-expanded={linkingOpen}
-                  className="font-medium text-ink underline underline-offset-2 hover:text-smoke-700 disabled:opacity-60"
-                >
-                  {linkChains ? "linked" : "unlinked"}
-                </button>{" "}
-                {linkChains
-                  ? `so your token${
-                      customOn ? "" : " and balance"
-                    } can move between them.`
-                  : "— each chain launches its own project and nothing moves between them."}
-              </p>
+            <div>
               {linkingOpen ? (
                 <div className="mt-3">
                   <CheckRow
@@ -3248,16 +3236,12 @@ export function CreateForm() {
               </button>
               {routingOpen ? (
                 <div className="mt-2">
-                  <p className="text-xs leading-relaxed text-smoke-700">
-                    Choose what payers can send. This does not change the
-                    accounting tokens held in your project&apos;s balance.
-                  </p>
                   <CheckRow
                     checked={allowAnyToken}
                     onToggle={() => !busy && setAllowAnyToken((on) => !on)}
                     disabled={busy}
                     title="Accept any token"
-                    blurb="Adds a payment contract that can convert other tokens into the tokens selected above. Payments need an available trade route."
+                    blurb="Convert any token paid into your chosen accounting token."
                   />
                 </div>
               ) : null}
@@ -3411,7 +3395,6 @@ export function CreateForm() {
       {/* 1 — Identity + treasury + chains */}
       <section className={step === 1 ? STEP_CARD : "hidden"}>
         <div className="flex items-center gap-3">
-          <StepBadge n={2} />
           <h2 className="font-agrandir text-xl font-medium">
             How should it appear?
           </h2>
@@ -3712,7 +3695,6 @@ export function CreateForm() {
         }
       >
         <div className="flex items-center gap-3">
-          <StepBadge n={3} />
           <h2 className="font-agrandir text-xl font-medium">
             How should it work?
           </h2>
@@ -3978,7 +3960,6 @@ export function CreateForm() {
         className={step === storeStep ? STEP_CARD : "hidden"}
       >
         <div className="flex items-center gap-3">
-          <StepBadge n={storeStep + 1} />
           <h2 className="font-agrandir text-xl font-medium">Stock your shop</h2>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
@@ -4216,7 +4197,6 @@ export function CreateForm() {
         className={step === launchStep ? STEP_CARD : "hidden"}
       >
         <div className="flex items-center gap-3">
-          <StepBadge n={launchStep + 1} />
           <h2 className="font-agrandir text-xl font-medium">Ready to launch?</h2>
         </div>
 
