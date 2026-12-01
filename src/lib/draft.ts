@@ -345,14 +345,13 @@ export function parseDraft(text: string): CreateDraft {
   const rules = sanitizeRules(d)
   const savedRules = sanitizeSavedRules(d.savedRules)
   const customAddress = str(d.customAddress, 64)
+  const flavor = d.flavor === 'simple' ? 'simple' : d.flavor === 'revnet' ? 'revnet' : 'project'
+  // A simple project always keeps an owner: a saved "no owner" becomes the launching wallet.
+  const ownerless =
+    flavor === 'simple' && str(d.owner, 64).trim().toLowerCase() === PERMANENTLY_DISABLED_AUTHORITY
   return {
     v: 1,
-    flavor:
-      d.flavor === 'simple'
-        ? 'simple'
-        : d.flavor === 'revnet'
-          ? 'revnet'
-          : 'project',
+    flavor,
     ...(savedRules ? { savedRules } : {}),
     name: str(d.name, 100),
     ticker: str(d.ticker, 11).toUpperCase().replace(/[^A-Z0-9]/g, ''),
@@ -366,8 +365,8 @@ export function parseDraft(text: string): CreateDraft {
     logoUri: str(d.logoUri, 500),
     coverUri: str(d.coverUri, 500),
     links,
-    owner: str(d.owner, 64),
-    ownerPerChain: sanitizeChainMap(d.ownerPerChain),
+    owner: ownerless ? '' : str(d.owner, 64),
+    ownerPerChain: ownerless ? {} : sanitizeChainMap(d.ownerPerChain),
     authorityMode: d.authorityMode === 'create' ? 'create' : 'existing',
     // Preserve invalid policies as invalid form input. Never truncate a signer
     // set into a different, launchable Safe or silently change its threshold.

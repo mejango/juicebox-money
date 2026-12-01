@@ -438,7 +438,8 @@ export function CreateForm() {
   const [flavor, setFlavor] = useState<CreateDraft["flavor"]>("simple");
   /** Project owner (or revnet operator). The dead address permanently disables
    *  retained authority; an empty enabled field uses the connected wallet. */
-  const [owner, setOwner] = useState(PERMANENTLY_DISABLED_AUTHORITY);
+  // Empty means the wallet connected at launch: every flavor starts with an owner or operator.
+  const [owner, setOwner] = useState("");
   const [authorityMode, setAuthorityMode] = useState<"create" | "existing">("existing");
   const [authoritySigners, setAuthoritySigners] = useState<string[]>(["", "", ""]);
   const [authorityThreshold, setAuthorityThreshold] = useState(2);
@@ -1037,6 +1038,8 @@ export function CreateForm() {
         ? defaultFlavorRules(next)
         : savedRules[next] ?? defaultFlavorRules(next),
     );
+    // Simple always keeps an owner.
+    if (next === "simple" && !authorityEnabled) setAuthorityEnabled(true);
     setFlavor(next);
   };
 
@@ -3263,7 +3266,7 @@ export function CreateForm() {
         </div>
 
         <div className="mt-6 border-t border-smoke-200 pt-5">
-          <CheckRow
+          {isSimpleProject ? null : <CheckRow
             checked={authorityEnabled}
             onToggle={() => !busy && setAuthorityEnabled(!authorityEnabled)}
             disabled={busy}
@@ -3293,7 +3296,7 @@ export function CreateForm() {
                 "One address owns the project, and can change its rules and withdraw funds. Off means nobody can, ever."
               )
             }
-          />
+          />}
           {authorityEnabled ? (
             <div className="mt-4 pl-1">
               <span className="field-label">

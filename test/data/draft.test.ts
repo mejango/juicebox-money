@@ -57,6 +57,22 @@ describe('.jb draft authority Safe policy', () => {
   })
 })
 
+describe('.jb draft ownerless flavors', () => {
+  const dead = '0xDEAD000000000000000000000000000000000000'
+  const read = (flavor: string) =>
+    parseDraft(JSON.stringify({ name: 'x', flavor, owner: dead, ownerPerChain: { 10: dead }, chains: [10], stages: [{}] }))
+
+  it('gives a simple project an owner, since it has no "no owner" option', () => {
+    expect(read('simple')).toMatchObject({ owner: '', ownerPerChain: {} })
+  })
+
+  it('keeps "no owner" for custom projects and revnets', () => {
+    for (const flavor of ['project', 'revnet']) {
+      expect(read(flavor)).toMatchObject({ owner: dead, ownerPerChain: { 10: dead } })
+    }
+  })
+})
+
 describe('.jb draft approval deadline', () => {
   it('round-trips a custom approval hook — deadline AND address', () => {
     // 'custom' is a legal ApprovalDeadline the wizard and the project exporter

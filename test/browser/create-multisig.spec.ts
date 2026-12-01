@@ -9,13 +9,20 @@ const signers = [
 
 test.use({ viewport: { width: 320, height: 720 } })
 
-test('creates owner and operator policies without enabling authority by default', async ({ page }) => {
+test('creates owner and operator policies, with the connected wallet as the default authority', async ({ page }) => {
   await page.goto('/create')
   await expect(page.locator('[data-create-ready="true"]')).toBeVisible()
   const allowChanges = page.getByRole('checkbox', { name: /Allow changes/ })
-  await expect(allowChanges).not.toBeChecked()
-  await expect(page.getByLabel('Owner signer 1', { exact: true })).toHaveCount(0)
-  await allowChanges.click()
+  // Simple always keeps an owner, so it offers no switch. The other flavors start with theirs on.
+  await expect(allowChanges).toHaveCount(0)
+  await expect(page.getByLabel('Project owner', { exact: true })).toBeVisible()
+  await page.getByLabel('Project flavor').selectOption('revnet')
+  await expect(page.getByRole('checkbox', { name: /Enable limited operator controls/ })).toBeChecked()
+  await expect(page.getByLabel('Revnet operator', { exact: true })).toHaveValue('')
+  await page.getByLabel('Project flavor').selectOption('project')
+  await expect(allowChanges).toBeChecked()
+  await page.getByLabel('Project flavor').selectOption('simple')
+  await expect(allowChanges).toHaveCount(0)
   await expect(page.getByLabel('Project owner', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Create a multisig' }).click()
   await expect(page.getByLabel('Owner approval policy')).toHaveValue('2')
@@ -70,7 +77,6 @@ test('restores legacy authority addresses and per-chain overrides in existing mo
 test('persists a new approval policy across a reload', async ({ page }) => {
   await page.goto('/create')
   await expect(page.locator('[data-create-ready="true"]')).toBeVisible()
-  await page.getByRole('checkbox', { name: /Allow changes/ }).click()
   await page.getByRole('button', { name: 'Create a multisig' }).click()
   for (const [index, signer] of signers.entries()) {
     await page.getByLabel(`Owner signer ${index + 1}`, { exact: true }).fill(signer)
@@ -89,7 +95,6 @@ for (const role of ['owner', 'operator'] as const) {
     await page.goto('/create')
     await expect(page.locator('[data-create-ready="true"]')).toBeVisible()
     if (role === 'operator') await page.getByLabel('Project flavor').selectOption('revnet')
-    await page.getByRole('checkbox', { name: role === 'owner' ? /Allow changes/ : /Enable limited operator controls/ }).click()
     await page.getByRole('button', { name: 'Create a multisig' }).click()
     const roleLabel = role === 'owner' ? 'Owner' : 'Operator'
     for (const index of [0, 1]) {

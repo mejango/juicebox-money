@@ -14,9 +14,6 @@ describe('create flow draft levers', () => {
   it('uses the requested 0xdead address when retained authority is disabled', () => {
     expect(PERMANENTLY_DISABLED_AUTHORITY).toBe('0xdead000000000000000000000000000000000000')
     expect(source).toContain(
-      'useState(PERMANENTLY_DISABLED_AUTHORITY)',
-    )
-    expect(source).toContain(
       'setOwner(enabled ? "" : PERMANENTLY_DISABLED_AUTHORITY)',
     )
   })
