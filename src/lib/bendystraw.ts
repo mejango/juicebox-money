@@ -93,6 +93,8 @@ export async function bendystraw<T>(
     failOnRateLimit?: boolean
     /** For a read an action waits on: it is sent even while the browser holds reads back after a 429. */
     fresh?: boolean
+    /** Server reads only: the waits before each retry. `[]` asks once. The SDK's default retries twice. */
+    retryDelaysMs?: readonly number[]
   } = {},
 ): Promise<T> {
   const contract = compileBendystrawOperation(query)
@@ -158,6 +160,7 @@ export async function bendystraw<T>(
         return response
       },
       operationName: contract.operationName,
+      retryDelaysMs: opts.retryDelaysMs,
       signal: opts.signal,
       validateData: (value): value is T => contract.validateData(value),
       validateVariables: contract.validateVariables,
@@ -240,7 +243,7 @@ const PARTICIPANTS_BY_FILTER_QUERY = `query ParticipantsByFilter(
 export async function getProject(
   chainId: number,
   projectId: number,
-  options: { policy?: 'no-store'; signal?: AbortSignal } = {},
+  options: { policy?: 'no-store'; signal?: AbortSignal; retryDelaysMs?: readonly number[] } = {},
 ): Promise<BsProject | null> {
   const data = await bendystraw<{ project: BsProject | null }>(
     `query($chainId: Float!, $projectId: Float!) {
@@ -1330,7 +1333,7 @@ export async function getOwnedShopItems(
 export async function getSuckerGroupProjects(
   suckerGroupId: string,
   chainId?: number,
-  options: { policy?: 'no-store'; signal?: AbortSignal } = {},
+  options: { policy?: 'no-store'; signal?: AbortSignal; retryDelaysMs?: readonly number[] } = {},
 ): Promise<BsProject[]> {
   // A sucker group spans one row per chain per version, so 10 truncated real groups — and the
   // members that fell off vanished from project-page siblings, the wallet's cross-chain
