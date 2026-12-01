@@ -828,6 +828,13 @@ export function CreateForm() {
         approvalCustomAddress: resolvedAddress(approvalPerChain[chainId]?.trim() || approvalCustom),
       }, chainId) ?? 0))
       : 0;
+  /** Seconds from launch to a project's default first start. 0 starts at launch. */
+  const projectDefaultStartDelay = (notice = noticeSeconds) => {
+    const count = stages.length + Number(afterApplies && afterMode !== "cycle");
+    return selected.length > 1 || count > 1
+      ? count > 1 && notice ? SCHEDULE_PREPARATION_SECONDS : LAUNCH_START_DELAY_SECONDS
+      : 0;
+  };
   /** The chart and encoder use the same explicit stage boundaries, including Afterwards. */
   const projectStageStarts = (
     now: number,
@@ -836,11 +843,8 @@ export function CreateForm() {
     const first = stages[0];
     const closes = afterApplies && afterMode !== "cycle";
     const count = stages.length + Number(closes);
-    const firstMust =
-      scheduledStart(first) ??
-      (selected.length > 1 || count > 1
-        ? now + (count > 1 && notice ? SCHEDULE_PREPARATION_SECONDS : LAUNCH_START_DELAY_SECONDS)
-        : 0);
+    const delay = projectDefaultStartDelay(notice);
+    const firstMust = scheduledStart(first) ?? (delay ? now + delay : 0);
     if (count < 2) return { musts: [firstMust], starts: [firstMust || now] };
     return orderedRulesetSchedule({
       firstStart: firstMust,
@@ -3702,7 +3706,7 @@ export function CreateForm() {
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
           {flavor === "revnet"
             ? "Each stage sets the rules for a period of time. Revnet stages are fixed at launch. Token returns still depend on payments and available funds."
-            : "Each group of rules is a ruleset. Give it a duration to set when the owner can introduce the next ruleset."}
+            : "Projects are made up of rulesets that can evolve over time."}
         </p>
 
         <div className="mt-5">
@@ -3781,6 +3785,9 @@ export function CreateForm() {
                     flavor={rulesFlavor}
                     tokenLabel={tokenLabel}
                     multiToken={multiToken}
+                    defaultStartDelay={
+                      flavor === "revnet" ? LAUNCH_START_DELAY_SECONDS : projectDefaultStartDelay()
+                    }
                   />
                 </div>
               ) : null}
@@ -3862,7 +3869,7 @@ export function CreateForm() {
             <div className="mt-5 border-t border-smoke-200 pt-4">
               <span className="field-label">Rule-change notice</span>
               <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-                The condition a queued rule change must satisfy before it takes
+                The condition a queued ruleset change must satisfy before it takes
                 effect, giving supporters time to review changes.
               </p>
               <select
@@ -3881,13 +3888,6 @@ export function CreateForm() {
                 <option value="none">No notice</option>
                 <option value="custom">Custom contract…</option>
               </select>
-              {noticeSeconds > 0 ? (
-                <p className="mt-2 text-xs leading-relaxed text-smoke-700">
-                  Notice can delay later rulesets to the next eligible cycle
-                  boundary. The chart estimates starts; deployment timing sets
-                  the final schedule.
-                </p>
-              ) : null}
               {approvalDeadline === "custom" ? (
                 <div className="mt-3">
                   <p className="mb-2 text-xs leading-relaxed text-smoke-700">

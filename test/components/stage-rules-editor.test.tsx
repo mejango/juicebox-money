@@ -34,6 +34,7 @@ async function mount(initial: DraftStage) {
       flavor="project"
       tokenLabel="tokens"
       multiToken={false}
+      defaultStartDelay={0}
     />
   )
   await act(async () => {
