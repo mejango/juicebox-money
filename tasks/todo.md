@@ -290,3 +290,16 @@ Codex (`gpt-6.1-sol`) came back CLEAN on the first pass. `npm run check` gates p
 - **Resource budget:** One small pull request per client.
 - **Authority and recovery:** jango said yes to the port on 2026-11-16; pull requests, merge on his word.
 - **Agent-system impact:** None.
+
+## 2026-11-30: Server memory hardening (M1)
+
+- [x] M1 Runner image sets `MALLOC_ARENA_MAX=2` and adds `--max-old-space-size=2048` to `NODE_OPTIONS`; the project OG route sets `sharp.concurrency(1)` and `sharp.cache(false)`.
+
+## Plan refinement
+
+- **Objective:** Bound the server's resident memory under crawler load, after one crawler at about 15 req/s for three hours took production juicebox.money from 1.4 GB to 8.6 GB and left 5.75 GB of anonymous memory for days.
+- **System fit:** The Dockerfile runner stage owns the runtime environment and the OG route owns its sharp use; the build stages, the route's output and every other consumer are unaffected.
+- **Reuse and simplicity:** Two environment values and two calls into the already-installed sharp, with no new module, dependency or setting; the heap cap goes in the runner stage only so `next build` keeps its default heap.
+- **Evidence and unknowns:** The image is glibc bookworm-slim with no arena cap or heap cap, and `NODE_OPTIONS` is defined only in the Dockerfile base stage; the share of the growth owed to arenas, the V8 heap and libvips was not measured separately, and a Railway `NODE_OPTIONS` variable would override the image value.
+- **Verification:** The repository's deployment definition check, lint, typecheck, tests and build, a local `docker build` reading the runner environment, then CI's container smoke test; production memory is confirmed only after the owner merges.
+- **Resource budget:** One small pull request per client, no rate limiting or image caching, and replan only if a gate rejects the runner `NODE_OPTIONS`.

@@ -35,7 +35,9 @@ RUN node scripts/check-deployment-env.mjs build && npm run build
 FROM base AS runner
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
-    PORT=3000
+    PORT=3000 \
+    MALLOC_ARENA_MAX=2 \
+    NODE_OPTIONS="--no-experimental-webstorage --max-old-space-size=2048"
 
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_BENDYSTRAW_URL
