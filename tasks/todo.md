@@ -355,3 +355,17 @@ Review (R2): the former bypass URLs answer 429 past the burst on a localhost sta
 - **Evidence and unknowns:** A slot is now held for as long as the route's own upstream work takes even if the client has gone; from the code that is up to about 100 seconds for a card (two indexer reads at three 15 second attempts each, a 6 second logo fetch, the render) and about a minute for revnet-money's image route, while localhost runs with early disconnects freed all slots within 0.5 to 6.5 seconds.
 - **Verification:** The shared test covers shedding, release after success and after a rethrown error, a slot held while a body is still streaming, and a pre-aborted caller; route-level tests cover the same per gated route; then each repository's checks, the gate burst on the two gated clients, and CI.
 - **Resource budget:** One module edit copied to six branches and one push each; capping the worst-case hold belongs in the routes and is left for the owner to decide.
+
+## 2026-12-01: Preview reads ask the indexer once (P1)
+
+- [x] P1a The gated preview routes read the indexer with one attempt (`retryDelaysMs: []`, 15 s) through a preview loader kept under `project-once` and `siblings-once` query keys; pages keep their retries and their own entries.
+- [x] P1b Tests: a failing indexer read is sent once on the preview path and three times on the page path; the route still gives its existing answer when the indexer is down.
+
+## Plan refinement
+
+- **Objective:** A render-gate slot can no longer be held for about 100 s by slow indexer reads: each preview read is one 15 s attempt, so the worst case drops to about 47 s for the card (identity 25 s, set by the on-chain read; siblings 15 s; logo 6 s; render), and a link-preview bot still gets today's fallback or clean error (owner approved, 2026-12-01).
+- **System fit:** The SDK's `requestBendystraw` owns retrying and already takes `retryDelaysMs`; the display cache owns sharing and dedupes in-flight reads by key, so the preview loader uses its own keys and can neither join a page's retrying read nor hand a page a single-attempt answer; pages, metadata and every other caller are unchanged.
+- **Reuse and simplicity:** One option passed through the existing read functions and one preview variant of the existing loaders; no new client, no timers, no cancellation, and the gate is untouched.
+- **Evidence and unknowns:** SDK 6.10.3 declares `retryDelaysMs` and `timeoutMs` on `BendystrawRequestOptions` with defaults `[250, 750]` and 15 s; separate keys cost one extra indexer request when a page and a preview for the same project arrive within 30 s of each other; worst-case times are read from the code, not measured against a slow indexer.
+- **Verification:** A test stubs a failing indexer and counts attempts on both paths and through the route handler; then lint, typecheck, tests and the container or deployment checks, and CI.
+- **Resource budget:** One small pull request per client; stop and report rather than fork the client if the option cannot be passed through cleanly.

@@ -7,7 +7,13 @@ import {
 } from '@/lib/bendystraw'
 import { formatTokenAmount, formatUsd18 } from '@/lib/format'
 import { knownTokenSymbol } from '@/lib/token-symbol'
-import { getProjectPageData, getProjectSiblings, getProjectMetadata } from '@/lib/project-server-data'
+import {
+  getPreviewPageData,
+  getPreviewSiblings,
+  getProjectMetadata,
+  getProjectPageData,
+  getProjectSiblings,
+} from '@/lib/project-server-data'
 
 type ProjectLinkPreview = {
   name: string
@@ -126,16 +132,19 @@ export function formatProjectPreviewBalance(
   return `${formatted.slice(0, 2).join(' + ')} + ${formatted.length - 2} more`
 }
 
-export const getProjectLinkPreview = cache(
+const linkPreview = (
+  pageData: typeof getProjectPageData,
+  siblingsOf: typeof getProjectSiblings,
+) => cache(
   async (chainId: number, projectId: number): Promise<ProjectLinkPreview | null> => {
-    const result = await getProjectPageData(chainId, projectId)
+    const result = await pageData(chainId, projectId)
     if (!result) return null
 
     const project = result.project
     const [metadata, siblings] = await Promise.all([
       getProjectMetadata(project.metadataUri),
       !result.degraded && project.suckerGroupId
-        ? getProjectSiblings(chainId, projectId, project.suckerGroupId).catch(() => null)
+        ? siblingsOf(chainId, projectId, project.suckerGroupId).catch(() => null)
         : Promise.resolve(result.degraded && project.suckerGroupId ? null : []),
     ])
     const deployments = resolveProjectDeployments(project, siblings ?? [])
@@ -154,6 +163,12 @@ export const getProjectLinkPreview = cache(
     }
   },
 )
+
+/** The page's own preview: its indexer reads are retried. */
+export const getProjectLinkPreview = linkPreview(getProjectPageData, getProjectSiblings)
+
+/** The share card route's preview: each indexer read is asked once. */
+export const getCardLinkPreview = linkPreview(getPreviewPageData, getPreviewSiblings)
 
 /** Cache key for the share card: changes exactly when the numbers on it do. */
 export function previewVersion(

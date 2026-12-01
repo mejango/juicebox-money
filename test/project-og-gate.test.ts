@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { OG_MAX_IN_FLIGHT } from '@/lib/request-limits'
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn() }))
-vi.mock('@/lib/project-link-preview', () => ({ getProjectLinkPreview: mocks.preview }))
+vi.mock('@/lib/project-link-preview', () => ({ getCardLinkPreview: mocks.preview }))
 import { GET } from '@/app/api/project-og/[chainId]/[projectId]/route'
 
 const read = (signal?: AbortSignal) =>

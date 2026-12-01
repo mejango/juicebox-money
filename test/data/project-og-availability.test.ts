@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn() }))
-vi.mock('@/lib/project-link-preview', () => ({ getProjectLinkPreview: mocks.preview }))
+vi.mock('@/lib/project-link-preview', () => ({ getCardLinkPreview: mocks.preview }))
 import { GET } from '@/app/api/project-og/[chainId]/[projectId]/route'
 
 const read = () => GET(new NextRequest('https://juicebox.money/api/project-og/1/45'), { params: Promise.resolve({ chainId: '1', projectId: '45' }) })

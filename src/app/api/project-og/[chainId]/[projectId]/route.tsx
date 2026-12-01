@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og'
 import type { NextRequest } from 'next/server'
 import sharp from 'sharp'
 import { projectLogoUrl } from '@/lib/format'
-import { getProjectLinkPreview } from '@/lib/project-link-preview'
+import { getCardLinkPreview } from '@/lib/project-link-preview'
 import {
   createGate,
   OG_MAX_IN_FLIGHT,
@@ -103,7 +103,7 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
     return new Response(null, { status: 400 })
   }
 
-  const preview = await getProjectLinkPreview(chainId, projectId)
+  const preview = await getCardLinkPreview(chainId, projectId)
     .then(project => ({ project, unavailable: false }))
     .catch(() => ({ project: null, unavailable: true }))
   if (preview.unavailable) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })

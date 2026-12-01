@@ -55,13 +55,24 @@ async function displayRead<T>(
   }
 }
 
-export const getIndexedProjectDisplay = cache(async (chainId: number, projectId: number) =>
+/**
+ * The share card holds a render slot while it reads, so its indexer reads are
+ * asked once (15 seconds) instead of retried (up to 46). They are kept under
+ * their own keys: a card never joins a page's retrying read, and a page never
+ * receives a card's single attempt.
+ */
+const PREVIEW_READ = { retryDelaysMs: [] } as const
+
+const indexedProjectDisplay = (preview: boolean) => cache(async (chainId: number, projectId: number) =>
   (await displayRead(
-    ['project-display', 'project', chainId, projectId],
-    () => getProject(chainId, projectId, { policy: 'no-store' }),
+    ['project-display', preview ? 'project-once' : 'project', chainId, projectId],
+    () => getProject(chainId, projectId, { policy: 'no-store', ...(preview ? PREVIEW_READ : {}) }),
     project => project !== null,
   )).value,
 )
+
+export const getIndexedProjectDisplay = indexedProjectDisplay(false)
+const getPreviewProjectDisplay = indexedProjectDisplay(true)
 
 const getOnChainProjectDisplay = cache(async (chainId: number, projectId: number) =>
   (await displayRead(
@@ -79,15 +90,26 @@ export const getProjectPageData = cache((chainId: number, projectId: number) =>
   }),
 )
 
-export const getProjectSiblings = cache(async (
+/** The page's identity read with the card's single-attempt indexer read. */
+export const getPreviewPageData = cache((chainId: number, projectId: number) =>
+  readProjectPageData(chainId, projectId, {
+    getProject: getPreviewProjectDisplay,
+    readOnChainProject: getOnChainProjectDisplay,
+  }),
+)
+
+const projectSiblings = (preview: boolean) => cache(async (
   chainId: number,
   projectId: number,
   suckerGroupId: string,
 ) => (await displayRead(
-  ['project-display', 'siblings', chainId, projectId, suckerGroupId],
-  () => getSuckerGroupProjects(suckerGroupId, chainId, { policy: 'no-store' }),
+  ['project-display', preview ? 'siblings-once' : 'siblings', chainId, projectId, suckerGroupId],
+  () => getSuckerGroupProjects(suckerGroupId, chainId, { policy: 'no-store', ...(preview ? PREVIEW_READ : {}) }),
   projects => !projectGroupIsIncomplete({ chainId, projectId, version: 6, suckerGroupId }, projects),
 )).value)
+
+export const getProjectSiblings = projectSiblings(false)
+export const getPreviewSiblings = projectSiblings(true)
 
 /** The timestamp belongs to the successful upstream read, even on cache hits. */
 export const getProjectActivityDisplay = cache((
