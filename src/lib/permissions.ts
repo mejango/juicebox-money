@@ -26,7 +26,7 @@ const PERMISSION_COPY = [
   ['MIGRATE_TERMINAL', 'Migrate terminal', 'Move project funds to a new terminal version.'],
   ['SET_PROJECT_URI', 'Set project metadata', 'Update the project name, logo, description, and other metadata.'],
   ['DEPLOY_ERC20', 'Deploy ERC-20', 'Deploy the project’s transferable ERC-20 token.'],
-  ['SET_TOKEN', 'Set custom token', 'Replace the project token with a custom ERC-20.'],
+  ['SET_TOKEN', 'Set custom token', 'Use your own ERC-20 as the project token, if it has none yet.'],
   ['MINT_TOKENS', 'Mint tokens', 'Mint project tokens to any account without a payment.'],
   ['BURN_TOKENS', 'Burn tokens', 'Burn project tokens from a holder’s balance.'],
   ['CLAIM_TOKENS', 'Claim tokens', 'Claim a holder’s credits into the project ERC-20.'],

@@ -231,7 +231,7 @@ export const POWERS: PowerDescriptor[] = [
   {
     flag: 'allowSetCustomToken',
     label: 'Set custom token',
-    desc: 'Replace the project token with a custom ERC-20 (it must conform to IJBToken).',
+    desc: 'Use your own ERC-20 as the project token, if it has none yet (it must conform to IJBToken).',
     actionLabel: 'Set token',
     danger:
       'Irreversible: replacing the project token is permanent and affects every holder.',

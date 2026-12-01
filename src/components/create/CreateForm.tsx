@@ -343,7 +343,7 @@ export function CreateForm() {
   useEffect(() => setMounted(true), []);
   const connected = mounted && isConnected && !!address;
 
-  // --- 1: Identity + treasury + chains ---
+  // --- 1: Identity + balance + chains ---
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
@@ -828,6 +828,13 @@ export function CreateForm() {
         approvalCustomAddress: resolvedAddress(approvalPerChain[chainId]?.trim() || approvalCustom),
       }, chainId) ?? 0))
       : 0;
+  /** Seconds from launch to a project's default first start. 0 starts at launch. */
+  const projectDefaultStartDelay = (notice = noticeSeconds) => {
+    const count = stages.length + Number(afterApplies && afterMode !== "cycle");
+    return selected.length > 1 || count > 1
+      ? count > 1 && notice ? SCHEDULE_PREPARATION_SECONDS : LAUNCH_START_DELAY_SECONDS
+      : 0;
+  };
   /** The chart and encoder use the same explicit stage boundaries, including Afterwards. */
   const projectStageStarts = (
     now: number,
@@ -836,11 +843,8 @@ export function CreateForm() {
     const first = stages[0];
     const closes = afterApplies && afterMode !== "cycle";
     const count = stages.length + Number(closes);
-    const firstMust =
-      scheduledStart(first) ??
-      (selected.length > 1 || count > 1
-        ? now + (count > 1 && notice ? SCHEDULE_PREPARATION_SECONDS : LAUNCH_START_DELAY_SECONDS)
-        : 0);
+    const delay = projectDefaultStartDelay(notice);
+    const firstMust = scheduledStart(first) ?? (delay ? now + delay : 0);
     if (count < 2) return { musts: [firstMust], starts: [firstMust || now] };
     return orderedRulesetSchedule({
       firstStart: firstMust,
@@ -3019,8 +3023,8 @@ export function CreateForm() {
             {flavor === "simple"
               ? "Start taking in funds, change rules when you want."
               : flavor === "revnet"
-                ? "A revnet commits to its token rules and stages at launch. Money it receives backs token cash outs and loans. Returns depend on available funds and the rules."
-                : "The project owner sets how funds are paid out and tokens are created or cashed out. They can change the rules or lock them."}
+                ? "Tokens backed by a balance sheet with no admin."
+                : "Specify exactly what rules you want and how rules can evolve."}
           </p>
         </div>
 
@@ -3392,7 +3396,7 @@ export function CreateForm() {
         </div>
       </section>
 
-      {/* 1 — Identity + treasury + chains */}
+      {/* 1 — Identity + balance + chains */}
       <section className={step === 1 ? STEP_CARD : "hidden"}>
         <div className="flex items-center gap-3">
           <h2 className="font-agrandir text-xl font-medium">
@@ -3702,7 +3706,7 @@ export function CreateForm() {
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
           {flavor === "revnet"
             ? "Each stage sets the rules for a period of time. Revnet stages are fixed at launch. Token returns still depend on payments and available funds."
-            : "Each group of rules is a ruleset. Give it a duration to set when the owner can introduce the next ruleset."}
+            : "Projects are made up of rulesets that can evolve over time."}
         </p>
 
         <div className="mt-5">
@@ -3781,6 +3785,9 @@ export function CreateForm() {
                     flavor={rulesFlavor}
                     tokenLabel={tokenLabel}
                     multiToken={multiToken}
+                    defaultStartDelay={
+                      flavor === "revnet" ? LAUNCH_START_DELAY_SECONDS : projectDefaultStartDelay()
+                    }
                   />
                 </div>
               ) : null}
@@ -3862,7 +3869,7 @@ export function CreateForm() {
             <div className="mt-5 border-t border-smoke-200 pt-4">
               <span className="field-label">Rule-change notice</span>
               <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-                The condition a queued rule change must satisfy before it takes
+                The condition a queued ruleset change must satisfy before it takes
                 effect, giving supporters time to review changes.
               </p>
               <select
@@ -3881,13 +3888,6 @@ export function CreateForm() {
                 <option value="none">No notice</option>
                 <option value="custom">Custom contract…</option>
               </select>
-              {noticeSeconds > 0 ? (
-                <p className="mt-2 text-xs leading-relaxed text-smoke-700">
-                  Notice can delay later rulesets to the next eligible cycle
-                  boundary. The chart estimates starts; deployment timing sets
-                  the final schedule.
-                </p>
-              ) : null}
               {approvalDeadline === "custom" ? (
                 <div className="mt-3">
                   <p className="mb-2 text-xs leading-relaxed text-smoke-700">
@@ -3963,16 +3963,14 @@ export function CreateForm() {
           <h2 className="font-agrandir text-xl font-medium">Stock your shop</h2>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
-          Sell things right from your project page. Each sale pays your
-          treasury, and the buyer gets the item plus {tokenLabel}. Optional —
-          the {flavor === "revnet" ? "revnet operator" : "project owner"} can
-          stock the shop any time after launch.
+          Sell things from your project. The{" "}
+          {flavor === "revnet" ? "revnet operator" : "project owner"} can also
+          stock the shop later.
         </p>
         <div className="mt-4">
           <span className="field-label">Pricing currency</span>
           <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-            The currency your items are priced in — buyers can still pay with
-            anything.
+            The currency your shop items are priced in.
           </p>
           <div
             role="radiogroup"
@@ -4106,7 +4104,7 @@ export function CreateForm() {
                     [
                       "preventOverspending",
                       "Require exact payment",
-                      "Buyers must pay exactly the item price — no overpaying for extra credit.",
+                      "Buyers must pay exactly the item price, they can't contribute extra to the project's balance.",
                     ],
                     [
                       "noNewTiersWithReserves",
@@ -4120,8 +4118,8 @@ export function CreateForm() {
                     ],
                     [
                       "noNewTiersWithOwnerMinting",
-                      "Lock owner minting after launch",
-                      "New items added later can never let the owner mint for free.",
+                      `Lock ${flavor === "revnet" ? "operator" : "owner"} taking copies after launch`,
+                      `New items added later can never let the ${flavor === "revnet" ? "operator" : "owner"} take copies for free.`,
                     ],
                     [
                       "issueTokensForSplits",

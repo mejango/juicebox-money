@@ -159,6 +159,7 @@ export function StageRulesEditor({
   flavor,
   tokenLabel,
   multiToken,
+  defaultStartDelay,
 }: {
   stage: DraftStage;
   onChange: (stage: DraftStage) => void;
@@ -184,6 +185,8 @@ export function StageRulesEditor({
   tokenLabel: string;
   /** ETH+USDC accounting: payouts configure per token. */
   multiToken: boolean;
+  /** Seconds from launch to the default first start. 0 starts at launch. */
+  defaultStartDelay: number;
 }) {
   const isRevnet = flavor === "revnet";
   const holders = isRevnet ? "Owners" : "Holders";
@@ -279,7 +282,11 @@ export function StageRulesEditor({
               onToggle={() => set({ scheduleOn: !stage.scheduleOn })}
               disabled={disabled}
               title="Use the default start"
-              blurb="Review the prepared start time before signing. Uncheck to choose a date."
+              blurb={`Starts ${
+                defaultStartDelay === 0
+                  ? "at launch"
+                  : `about ${defaultStartDelay >= 3600 ? `${defaultStartDelay / 3600} hour` : `${defaultStartDelay / 60} minutes`} after launch`
+              }. Uncheck to choose a date.`}
             />
             {stage.scheduleOn ? (
               <DateTimeField
@@ -392,7 +399,7 @@ export function StageRulesEditor({
                 onToggle={() => set({ acceptPayments: !stage.acceptPayments })}
                 disabled={disabled}
                 title="Accept payments"
-                blurb="Uncheck to pause payments (and token issuance) for this ruleset — useful for a deliberate quiet period."
+                blurb="Uncheck to pause payments this ruleset."
               />
             </div>
             <span className="field-label">Duration</span>
@@ -987,8 +994,7 @@ export function StageRulesEditor({
           <div className="mt-5 border-t border-smoke-200 pt-4">
             <span className="field-label">Contract controls</span>
             <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-              Choose which contracts and assets the owner can change. These
-              powers can affect how supporter funds are used.
+              Choose which contracts and assets the owner can change.
             </p>
             <div className="mt-2.5 space-y-2">
               {(
@@ -1010,8 +1016,8 @@ export function StageRulesEditor({
                   ],
                   [
                     "setCustomToken",
-                    "Replace the token",
-                    "Swap the project's token for a custom ERC-20.",
+                    "Set a custom token",
+                    "Use your own ERC-20 as the project's token, if it has none yet.",
                   ],
                   [
                     "addAccountingContext",

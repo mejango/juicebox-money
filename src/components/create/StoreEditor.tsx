@@ -388,7 +388,7 @@ export function StoreEditor({
               <div>
                 <span className="field-label">Category</span>
                 <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-                  Group items into named shelves on your store page.
+                  Group items in your store.
                 </p>
                 <select
                   value={newCategory?.itemId === item.id ? "new" : String(item.category)}
@@ -544,15 +544,15 @@ export function StoreEditor({
                   [
                     [
                       "allowOwnerMint",
-                      "Owner can create this item for free",
-                      "The project owner or revnet operator can create this item without paying.",
+                      `${isRevnet ? "Operator" : "Owner"} can take this item for free`,
+                      `The ${isRevnet ? "revnet operator" : "project owner"} can take copies of this item without paying.`,
                     ],
                     [
                       "transfersPausable",
                       isRevnet ? "Non-transferable" : "Allow rulesets to pause transfers",
                       isRevnet
                         ? "This item can be created or destroyed, but cannot move between wallets."
-                        : "The current rules can stop holders from sending this item to another wallet. Creating and destroying it stay allowed.",
+                        : "The current rules can stop holders from sending this item to another wallet.",
                     ],
                     [
                       "cantBeRemoved",
@@ -562,7 +562,7 @@ export function StoreEditor({
                     [
                       "allowCredits",
                       "Allow credit purchases",
-                      "Buyers can spend leftover pay credits on this item.",
+                      "When someone pays into the project without buying from the store, they get store credits. Allow buyers to spend store credits on this item.",
                     ],
                     [
                       "ownerCanEditDiscount",

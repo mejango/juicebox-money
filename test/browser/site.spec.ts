@@ -218,15 +218,15 @@ async function exerciseCreateWizard(page: Page, viewport: string) {
   await expect(stepper.getByRole('button')).toHaveCount(5)
   await expect(stepper.getByRole('button', { name: 'Rules', exact: true })).toBeVisible()
   await expect(
-    page.getByText('The project owner sets how funds are paid out', { exact: false }),
-  ).toContainText('They can change the rules or lock them.')
+    page.getByText('Specify exactly what rules you want and how rules can evolve.', { exact: true }),
+  ).toBeVisible()
   await flavor.selectOption('revnet')
   await expect(flavor).toHaveValue('revnet')
   await expect(stepper.getByRole('button')).toHaveCount(5)
   await expect(stepper.getByRole('button', { name: 'Stages', exact: true })).toBeVisible()
   await expect(stepper.getByRole('button', { name: 'Rules', exact: true })).toHaveCount(0)
   await expect(
-    page.getByText('A revnet commits to its token rules and stages at launch.', { exact: false }),
+    page.getByText('Tokens backed by a balance sheet with no admin.', { exact: true }),
   ).toBeVisible()
 
   const steps = [
