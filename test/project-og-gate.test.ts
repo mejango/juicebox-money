@@ -19,17 +19,17 @@ function pendingRead() {
 }
 
 describe('project card gate', () => {
-  it('sheds past the limit and admits again after completion, failure and abort', async () => {
-    const caller = new AbortController()
-    const held = Array.from({ length: OG_MAX_IN_FLIGHT }, (_, index) => {
+  it('sheds past the limit and admits again after completion and failure', async () => {
+    const held = Array.from({ length: OG_MAX_IN_FLIGHT }, () => {
       const upstream = pendingRead()
-      return { upstream, response: read(index === 2 ? caller.signal : undefined) }
+      return { upstream, response: read() }
     })
     await vi.waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(OG_MAX_IN_FLIGHT))
 
     const shed = await read()
     expect(shed.status).toBe(503)
     expect(shed.headers.get('retry-after')).toBe('5')
+    expect(shed.headers.get('access-control-allow-origin')).toBe('*')
     expect(mocks.preview).toHaveBeenCalledTimes(OG_MAX_IN_FLIGHT)
 
     // Completion frees a slot.
@@ -44,22 +44,21 @@ describe('project card gate', () => {
     mocks.preview.mockResolvedValueOnce(null)
     expect((await read()).status).toBe(404)
 
-    // So does a client that goes away while its read is still pending.
-    caller.abort()
-    const aborted = await held[2].response
-    expect(aborted.status).toBe(503)
-    expect(aborted.headers.get('retry-after')).toBe('5')
-    mocks.preview.mockResolvedValueOnce(null)
-    expect((await read()).status).toBe(404)
+    // A client that has already gone is not started and takes no slot.
+    const gone = new AbortController()
+    gone.abort()
+    const calls = mocks.preview.mock.calls.length
+    expect((await read(gone.signal)).status).toBe(503)
+    expect(mocks.preview.mock.calls.length).toBe(calls)
 
-    // Five are still held, so three more fit and the next is shed.
-    const more = [pendingRead(), pendingRead(), pendingRead()]
+    // Six are still held, so two more fit and the next is shed.
+    const more = [pendingRead(), pendingRead()]
     const moreResponses = more.map(() => read())
-    await vi.waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(OG_MAX_IN_FLIGHT + 6))
+    await vi.waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(OG_MAX_IN_FLIGHT + 4))
     expect((await read()).status).toBe(503)
 
-    for (const { upstream } of held.slice(3)) upstream.resolve()
+    for (const { upstream } of held.slice(2)) upstream.resolve()
     for (const upstream of more) upstream.resolve()
-    await Promise.all([...held.slice(3).map(entry => entry.response), ...moreResponses])
+    await Promise.all([...held.slice(2).map(entry => entry.response), ...moreResponses])
   })
 })
