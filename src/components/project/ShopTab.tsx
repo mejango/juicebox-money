@@ -106,7 +106,7 @@ const SHOP_CONFIG_ROWS: [keyof ShopConfigFlags, string][] = [
   ['preventOverspending', 'Require exact payment'],
   ['noNewTiersWithReserves', 'Lock reserved items after launch'],
   ['noNewTiersWithVotes', 'Lock voting items after launch'],
-  ['noNewTiersWithOwnerMinting', 'Lock owner minting after launch'],
+  ['noNewTiersWithOwnerMinting', 'Lock owner taking copies after launch'],
   ['issueTokensForSplits', SPLIT_SALES_TOKEN_CREDIT_TITLE],
 ]
 

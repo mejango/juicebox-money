@@ -343,7 +343,7 @@ export function CreateForm() {
   useEffect(() => setMounted(true), []);
   const connected = mounted && isConnected && !!address;
 
-  // --- 1: Identity + treasury + chains ---
+  // --- 1: Identity + balance + chains ---
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
@@ -3019,7 +3019,7 @@ export function CreateForm() {
             {flavor === "simple"
               ? "Start taking in funds, change rules when you want."
               : flavor === "revnet"
-                ? "A revnet commits to its token rules and stages at launch. Money it receives backs token cash outs and loans. Returns depend on available funds and the rules."
+                ? "Tokens backed by a balance sheet with no admin."
                 : "Specify exactly what rules you want and how rules can evolve."}
           </p>
         </div>
@@ -3392,7 +3392,7 @@ export function CreateForm() {
         </div>
       </section>
 
-      {/* 1 — Identity + treasury + chains */}
+      {/* 1 — Identity + balance + chains */}
       <section className={step === 1 ? STEP_CARD : "hidden"}>
         <div className="flex items-center gap-3">
           <h2 className="font-agrandir text-xl font-medium">
@@ -3963,16 +3963,14 @@ export function CreateForm() {
           <h2 className="font-agrandir text-xl font-medium">Stock your shop</h2>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
-          Sell things right from your project page. Each sale pays your
-          treasury, and the buyer gets the item plus {tokenLabel}. Optional —
-          the {flavor === "revnet" ? "revnet operator" : "project owner"} can
-          stock the shop any time after launch.
+          Sell things from your project. The{" "}
+          {flavor === "revnet" ? "revnet operator" : "project owner"} can also
+          stock the shop later.
         </p>
         <div className="mt-4">
           <span className="field-label">Pricing currency</span>
           <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-            The currency your items are priced in — buyers can still pay with
-            anything.
+            The currency your shop items are priced in.
           </p>
           <div
             role="radiogroup"
@@ -4106,7 +4104,7 @@ export function CreateForm() {
                     [
                       "preventOverspending",
                       "Require exact payment",
-                      "Buyers must pay exactly the item price — no overpaying for extra credit.",
+                      "Buyers must pay exactly the item price, they can't contribute extra to the project's balance.",
                     ],
                     [
                       "noNewTiersWithReserves",
@@ -4120,8 +4118,8 @@ export function CreateForm() {
                     ],
                     [
                       "noNewTiersWithOwnerMinting",
-                      "Lock owner minting after launch",
-                      "New items added later can never let the owner mint for free.",
+                      `Lock ${flavor === "revnet" ? "operator" : "owner"} taking copies after launch`,
+                      `New items added later can never let the ${flavor === "revnet" ? "operator" : "owner"} take copies for free.`,
                     ],
                     [
                       "issueTokensForSplits",
