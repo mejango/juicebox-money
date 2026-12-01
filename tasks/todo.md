@@ -369,3 +369,5 @@ Review (R2): the former bypass URLs answer 429 past the burst on a localhost sta
 - **Evidence and unknowns:** SDK 6.10.3 declares `retryDelaysMs` and `timeoutMs` on `BendystrawRequestOptions` with defaults `[250, 750]` and 15 s; separate keys cost one extra indexer request when a page and a preview for the same project arrive within 30 s of each other; worst-case times are read from the code, not measured against a slow indexer.
 - **Verification:** A test stubs a failing indexer and counts attempts on both paths and through the route handler; then lint, typecheck, tests and the container or deployment checks, and CI.
 - **Resource budget:** One small pull request per client; stop and report rather than fork the client if the option cannot be passed through cleanly.
+
+Review (P1, 2026-12-01): the preview keys are now built from one family definition that invalidation also reads, so preview entries are evicted with the page entries. Tests cover the second read (one attempt for a preview, three for a page), page and preview reads of the same project and group in flight and warm in both orders, and eviction of both variants. Full suite clean on Node 26.13.1.

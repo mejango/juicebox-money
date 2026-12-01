@@ -63,9 +63,18 @@ async function displayRead<T>(
  */
 const PREVIEW_READ = { retryDelaysMs: [] } as const
 
+/**
+ * The key family of a display read: the page's, or the card's own. Every key
+ * is built here and invalidation asks `isFamily`, so the card's entries are
+ * evicted with the page's and a further variant cannot be left out.
+ */
+const PREVIEW_SUFFIX = '-once'
+const family = (name: 'project' | 'siblings', preview: boolean) => preview ? `${name}${PREVIEW_SUFFIX}` : name
+const isFamily = (key: unknown, name: 'project' | 'siblings') => key === name || key === `${name}${PREVIEW_SUFFIX}`
+
 const indexedProjectDisplay = (preview: boolean) => cache(async (chainId: number, projectId: number) =>
   (await displayRead(
-    ['project-display', preview ? 'project-once' : 'project', chainId, projectId],
+    ['project-display', family('project', preview), chainId, projectId],
     () => getProject(chainId, projectId, { policy: 'no-store', ...(preview ? PREVIEW_READ : {}) }),
     project => project !== null,
   )).value,
@@ -103,7 +112,7 @@ const projectSiblings = (preview: boolean) => cache(async (
   projectId: number,
   suckerGroupId: string,
 ) => (await displayRead(
-  ['project-display', preview ? 'siblings-once' : 'siblings', chainId, projectId, suckerGroupId],
+  ['project-display', family('siblings', preview), chainId, projectId, suckerGroupId],
   () => getSuckerGroupProjects(suckerGroupId, chainId, { policy: 'no-store', ...(preview ? PREVIEW_READ : {}) }),
   projects => !projectGroupIsIncomplete({ chainId, projectId, version: 6, suckerGroupId }, projects),
 )).value)
@@ -135,7 +144,7 @@ export async function invalidateProjectDisplay(chainId: number, projectId: numbe
     predicate: (query: import('@tanstack/react-query').Query) => query.queryKey[0] === 'project-display' && (
       (query.queryKey[2] === chainId && query.queryKey[3] === projectId) ||
       (!!suckerGroupId && query.queryKey[4] === suckerGroupId) ||
-      (query.queryKey[1] === 'siblings' &&
+      (isFamily(query.queryKey[1], 'siblings') &&
         !!(query.state.data as { value: BsProject[] } | undefined)?.value.some(
           project => project.chainId === chainId && project.projectId === projectId,
         ))
