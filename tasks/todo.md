@@ -303,3 +303,21 @@ Codex (`gpt-6.1-sol`) came back CLEAN on the first pass. `npm run check` gates p
 - **Evidence and unknowns:** The image is glibc bookworm-slim with no arena cap or heap cap, and `NODE_OPTIONS` is defined only in the Dockerfile base stage; the share of the growth owed to arenas, the V8 heap and libvips was not measured separately, and a Railway `NODE_OPTIONS` variable would override the image value.
 - **Verification:** The repository's deployment definition check, lint, typecheck, tests and build, a local `docker build` reading the runner environment, then CI's container smoke test; production memory is confirmed only after the owner merges.
 - **Resource budget:** One small pull request per client, no rate limiting or image caching, and replan only if a gate rejects the runner `NODE_OPTIONS`.
+
+## 2026-11-30: Crawler defence (R1)
+
+- [x] R1a `src/lib/request-limits.ts` owns the limits: a per-client token bucket (burst 240, refill 4 per second, at most 10,000 tracked clients), the client key read from Railway's `X-Real-IP`, and an in-flight gate (8) for the project OG render.
+- [x] R1b `src/proxy.ts` answers 429 with `Retry-After` before any routing work once a client's bucket is empty; a request with no `X-Real-IP` is not limited.
+- [x] R1c The project OG route renders inside the gate and answers 503 with `Retry-After` when 8 renders are in flight.
+- [x] R1d Tests: refill, map bound, header parsing, gate shedding, proxy 429. Local burst against localhost shows one client limited and a second untouched.
+
+## Plan refinement
+
+- **Objective:** One client can no longer take most of the server: the 2026-11-25 crawler (one address, about 15 req/s for 3.5 hours, 93% of traffic) would have been held to 4 req/s with the rest answered 429 in the proxy, while visitors, wallets, link-preview bots and search engines see no change at ordinary rates.
+- **System fit:** Railway's edge reaches the container directly (no CDN or WAF rule is on; `server: railway-hikari`, no `x-cache`), so the app's own proxy is the only place a per-client rule can run today; `src/lib/request-limits.ts` owns every threshold, `src/proxy.ts` and the OG route only call it, and page rendering, API routes, robots and the container definition are unaffected.
+- **Reuse and simplicity:** No dependency: a `Map` in insertion order is the bounded least-recently-seen store and a counter is the gate; the existing proxy matcher already skips `/_next/` and dotted asset paths; robots, longer OG caching and an image-proxy allowlist are left out because robots did not bind this crawler, nothing in front caches today, and this app has no `/api/image` route (it answers 404).
+- **Evidence and unknowns:** Live page loads made 9 to 16 limited requests in the first 10 seconds and 3 to 8 in the next minute per tab, so 240 covers about 15 simultaneous page views from one address and 4 per second about 30 idle tabs; Railway documents `X-Real-IP` as the client address and a 2026-09 community measurement found the edge replaces client-sent values, but Railway's staff answers on `X-Forwarded-For` contradict each other, so only `X-Real-IP` is read and a missing or malformed value fails open; the buckets live in one process, so more than one replica multiplies the allowance.
+- **Verification:** Vitest cases that fail without the logic, then lint, `ts:check`, `container:check`, the full test run, and a standalone build on localhost with a burst from one `X-Real-IP` value and ordinary requests from another; production behaviour is confirmed only after the owner merges, since merging redeploys.
+- **Resource budget:** One module, two call sites, one test file and one pull request; replan only if the proxy bundle cannot hold module state across requests or a gate rejects the diff.
+
+Review (R1): 300 sequential and 400 parallel localhost requests from one `X-Real-IP` were cut off at the burst with 429 and `Retry-After: 1` while a second address and static assets answered 200; 40 simultaneous card renders gave 8 images and 32 answers of 503. Not done here: robots changes, longer card caching, Railway CDN or edge rules (owner settings, not in `railway.json`).

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { clientKey, retryAfterSeconds, turnedAway } from '@/lib/request-limits'
 import { legacyHref, legacyPageExists, parseUrn } from '@/lib/urn'
 
 /**
@@ -44,6 +45,10 @@ const isProjectTabPath = ([tab, subtab, ...more]: string[]) =>
 const NO_ROUTE_PATH = '/_/not-found'
 
 export async function proxy(request: NextRequest) {
+  // Before any routing work: one client past its allowance costs a Map lookup.
+  const client = clientKey(request.headers)
+  const wait = client ? retryAfterSeconds(client) : 0
+  if (wait) return turnedAway(429, wait)
   const { pathname, search } = request.nextUrl
   const [first, ...rest] = pathname.split('/').filter(Boolean)
   if (!first || APP_ROUTES.has(first)) return
