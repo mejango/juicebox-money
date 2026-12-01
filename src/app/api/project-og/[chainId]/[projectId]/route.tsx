@@ -4,6 +4,10 @@ import sharp from 'sharp'
 import { projectLogoUrl } from '@/lib/format'
 import { getProjectLinkPreview } from '@/lib/project-link-preview'
 
+// One libvips thread and no operation cache: this route runs per request.
+sharp.concurrency(1)
+sharp.cache(false)
+
 export const runtime = 'nodejs'
 
 const LOGO_MAX_BYTES = 8 * 1024 * 1024
