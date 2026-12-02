@@ -1283,11 +1283,13 @@ function payoutLimitFor(
 export function build721TierConfigs(
   items: StoreItem[],
   chainId: JBChainId,
+  /** The shop locks new voting items: paid items are added with no voting power. */
+  noVotes = false,
 ) {
-  return tierConfigs(items, chainId, false)
+  return tierConfigs(items, chainId, false, noVotes)
 }
 
-function tierConfigs(items: StoreItem[], chainId: JBChainId, historicalStore: boolean) {
+function tierConfigs(items: StoreItem[], chainId: JBChainId, historicalStore: boolean, noVotes = false) {
   // Tiers must be sorted by category ascending; per-chain supply overrides
   // pick this chain's number (null = unlimited here).
   return [...items]
@@ -1315,7 +1317,9 @@ function tierConfigs(items: StoreItem[], chainId: JBChainId, historicalStore: bo
           // would take every item's reserves.
           useReserveBeneficiaryAsDefault: false,
           transfersPausable: item.flags.transfersPausable,
-          useVotingUnits: historicalStore && item.votingUnits > 0,
+          // An item's price is its voting power unless it carries explicit units. Zero explicit
+          // units is how a paid item joins a shop that locks new voting items.
+          useVotingUnits: (historicalStore && item.votingUnits > 0) || (noVotes && item.price > 0n),
           cantBeRemoved: item.flags.cantBeRemoved,
           cantIncreaseDiscountPercent: !item.flags.ownerCanEditDiscount,
           cantBuyWithCredits: !item.flags.allowCredits,

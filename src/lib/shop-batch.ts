@@ -164,11 +164,8 @@ export function buildShopAddCalls(snapshots: ShopSnapshot[], account: Address, p
       const fraction = draft.price.trim().split('.')[1]?.replace(/0+$/, '') ?? ''
       if (fraction.length > target.pricing.decimals) throw new Error(`“${draft.name.trim()}” has too many decimal places for ${chainName(target.chainId)}.`)
     }
-    const tiers = build721TierConfigs(storeItemsForChain(pinned, target.pricing.decimals, target.chainId), target.chainId)
     const { flags } = JSON.parse(snapshot.state) as { flags: { noNewTiersWithVotes: boolean } }
-    if (flags.noNewTiersWithVotes && tiers.some(tier => tier.price > 0n)) {
-      throw new Error(`${chainName(target.chainId)}: voting rules block new paid items.`)
-    }
+    const tiers = build721TierConfigs(storeItemsForChain(pinned, target.pricing.decimals, target.chainId), target.chainId, flags.noNewTiersWithVotes)
     const request = buildAdjustTiersRequest({ chainId: target.chainId, hook: target.hook, tiers })
     const items = [...pinned].sort((a, b) => a.draft.category - b.draft.category).map(({ draft }, index) => ({ name: draft.name.trim(), price: draft.price, supply: draft.perChainSupply[target.chainId]?.trim() || draft.supply, tierId: (BigInt(snapshot.maxTierId ?? '0') + BigInt(index) + 1n).toString() }))
     return { id: `${target.chainId}:${target.hook}:add`, projectId: target.projectId, chainId: target.chainId, authority: snapshot.authority, target: target.hook, data: encodeFunctionData(request), abi: request.abi, functionName: request.functionName, args: request.args, contractName: 'JB721TiersHook', label: 'Add shop items', context: { snapshot, items } satisfies ShopCallContext }

@@ -4100,7 +4100,7 @@ export function CreateForm() {
                     [
                       "noNewTiersWithVotes",
                       "Lock voting items after launch",
-                      "New items added later must be free, since paid items carry price-based voting power.",
+                      "New items added later can never carry voting power.",
                     ],
                     [
                       "noNewTiersWithOwnerMinting",

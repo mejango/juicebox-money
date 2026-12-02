@@ -5,7 +5,7 @@ import { ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import { decodeFunctionData, type Abi, type Address, type Hex } from 'viem'
 import { reservedSupplyOk } from '@/lib/shop-reserves'
 
-type Tiers = readonly { flags: { useVotingUnits: boolean }; initialSupply: number; reserveFrequency: number }[]
+type Tiers = readonly { flags: { useVotingUnits: boolean }; votingUnits: number; initialSupply: number; reserveFrequency: number }[]
 type Hook = { tiersConfig?: { tiers: Tiers } }
 const policyAbi: Abi = [...jb721TiersHookAbi, ...erc2771ForwarderAbi, ...SAFE_EXEC_ABI, ...jb721TiersHookProjectDeployerAbi, ...jbOmnichainDeployerAbi, ...revDeployerAbi]
 
@@ -29,7 +29,8 @@ export function assertShopCallPolicy(data: Hex, to?: Address, operation = 0): vo
     tiers = (args[4] as { baseline721HookConfiguration?: Hook }).baseline721HookConfiguration?.tiersConfig?.tiers ?? []
   }
   for (const tier of tiers) {
-    if (tier.flags.useVotingUnits) throw new ReviewLineError('Rebuild price-based items; keep authorizations for recovery.')
+    // Explicit units of zero carry no voting power: how a paid item joins a shop that locks voting items.
+    if (tier.flags.useVotingUnits && Number(tier.votingUnits) !== 0) throw new ReviewLineError('Rebuild price-based items; keep authorizations for recovery.')
     if (!reservedSupplyOk(tier.initialSupply, tier.reserveFrequency)) throw new ReviewLineError('Reserved inventory needs at least 2 items on every selected chain.')
   }
   if (decoded.functionName === 'execTransaction') {
