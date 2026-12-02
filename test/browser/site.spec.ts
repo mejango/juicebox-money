@@ -188,6 +188,15 @@ async function expectCreateDraftsSurviveEditorNavigation(page: Page) {
   await expect(page.getByLabel('Quantity on Ethereum', { exact: true })).toHaveValue('7')
   await expect(page.getByLabel('Quantity on Base', { exact: true })).toHaveValue('11')
   await page.getByRole('button', { name: 'Done', exact: true }).click()
+  // A second item can be moved above the first, and back.
+  await page.getByRole('button', { name: '+ Add an item', exact: true }).click()
+  await itemName.fill('Second item')
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Move item 2 up', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit item 1', exact: true }).click()
+  await expect(itemName).toHaveValue('Second item')
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Remove item 1', exact: true }).click()
   await next.click()
   await expect(itemName).toHaveCount(0)
 }

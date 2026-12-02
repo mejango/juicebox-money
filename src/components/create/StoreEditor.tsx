@@ -181,7 +181,12 @@ export function StoreEditor({
     const blank = (item: DraftItem) =>
       JSON.stringify({ ...item, id: "", moreOpen: false });
     const item = items[editingIndex];
-    if (item && blank(item) === blank(newDraftItem())) remove(item.id);
+    const kept =
+      item && blank(item) === blank(newDraftItem())
+        ? items.filter((entry) => entry.id !== item.id)
+        : items;
+    // The shop lists items by category, then in the order they were added.
+    onChange([...kept].sort((a, b) => a.category - b.category));
     setEditingId(null);
   };
 
@@ -602,6 +607,11 @@ export function StoreEditor({
         </div>
   );
 
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...items];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    onChange(next);
+  };
   const linkClass =
     "text-xs font-medium text-smoke-700 underline underline-offset-2 hover:text-ink disabled:opacity-60";
   const summary = (item: DraftItem, index: number) => {
@@ -634,6 +644,24 @@ export function StoreEditor({
               {item.name || `Item ${index + 1}`}
             </span>
             <span className="flex shrink-0 gap-3">
+              {items.length > 1
+                ? ([-1, 1] as const).map((by) => (
+                    <button
+                      key={by}
+                      type="button"
+                      onClick={() => move(index, by)}
+                      // The shop lists by category first, so an item moves within its own.
+                      disabled={
+                        disabled ||
+                        items[index + by]?.category !== item.category
+                      }
+                      aria-label={`Move item ${index + 1} ${by < 0 ? "up" : "down"}`}
+                      className={`${linkClass} no-underline disabled:opacity-30`}
+                    >
+                      {by < 0 ? "↑" : "↓"}
+                    </button>
+                  ))
+                : null}
               <button
                 type="button"
                 onClick={() => setEditingId(item.id)}
