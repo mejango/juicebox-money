@@ -30,8 +30,8 @@ export function MarkdownField({
   id: string;
   value: string;
   onChange: (value: string) => void;
-  /** Image files pasted or dropped onto the textarea. */
-  onImages: (files: File[], target: HTMLTextAreaElement) => void;
+  /** Image files pasted or dropped onto the textarea. Without it, pastes and drops behave natively. */
+  onImages?: (files: File[], target: HTMLTextAreaElement) => void;
   disabled: boolean;
   placeholder: string;
 }) {
@@ -56,7 +56,7 @@ export function MarkdownField({
   };
 
   const images = (files: File[]) =>
-    files.some((file) => file.type.startsWith("image/"));
+    !!onImages && files.some((file) => file.type.startsWith("image/"));
 
   return (
     <div className="mt-1.5">
@@ -114,15 +114,15 @@ export function MarkdownField({
             const files = Array.from(e.clipboardData?.files ?? []);
             if (images(files)) {
               e.preventDefault();
-              onImages(files, e.currentTarget);
+              onImages?.(files, e.currentTarget);
             }
           }}
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => onImages && e.preventDefault()}
           onDrop={(e) => {
             const files = Array.from(e.dataTransfer?.files ?? []);
             if (images(files)) {
               e.preventDefault();
-              onImages(files, e.currentTarget);
+              onImages?.(files, e.currentTarget);
             }
           }}
           disabled={disabled}
