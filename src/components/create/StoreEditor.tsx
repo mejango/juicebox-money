@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { AddressField } from "./AddressField";
 import { SplitsEditor } from "./SplitsEditor";
 import { AddButton, CheckMark, CheckRow } from "./ui";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { ChainIcon } from "@/components/ChainIcon";
 import { chainName } from "@/lib/urn";
 import { ipfsUrl } from "@/lib/format";
@@ -11,6 +12,7 @@ import { pinItemMedia } from "@/lib/store-items";
 import { JBCENTER_MAX_MEDIA_BYTES } from "@/lib/jbcenter-ipfs";
 import {
   newDraftItem,
+  itemOk,
   itemPriceOk,
   itemSupplyOk,
   itemDiscountOk,
@@ -103,6 +105,7 @@ export function StoreEditor({
   onAddCategory,
   chainIds,
   isRevnet = false,
+  inDialog = false,
 }: {
   items: DraftItem[];
   onChange: (items: DraftItem[]) => void;
@@ -115,7 +118,10 @@ export function StoreEditor({
   chainIds: number[];
   /** Revnet item transferability is fixed per item at launch. */
   isRevnet?: boolean;
+  /** List items as summaries and edit one at a time in a dialog. Off where the editor is already in one. */
+  inDialog?: boolean;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   // The item whose "+ Add category…" field is open, and what has been typed into it.
   const [newCategory, setNewCategory] = useState<{ itemId: string; name: string } | null>(null);
   // A category typed here and then left unused drops off the list.
@@ -169,14 +175,22 @@ export function StoreEditor({
     );
   };
 
-  return (
-    <div>
-      {items.map((item, index) => (
+  const editingIndex = items.findIndex((item) => item.id === editingId);
+  // An item added and closed untouched was not meant.
+  const closeItem = () => {
+    const blank = (item: DraftItem) =>
+      JSON.stringify({ ...item, id: "", moreOpen: false });
+    const item = items[editingIndex];
+    if (item && blank(item) === blank(newDraftItem())) remove(item.id);
+    setEditingId(null);
+  };
+
+  const editor = (item: DraftItem, index: number) => (
         <div
           key={item.id}
-          className="mt-4 rounded-xl border border-smoke-200 bg-bone p-4 sm:p-5 max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-bluebs-600 max-sm:bg-white max-sm:not-first:-mt-px"
+          className={inDialog ? "" : "mt-4 rounded-xl border border-smoke-200 bg-bone p-4 sm:p-5 max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-bluebs-600 max-sm:bg-white max-sm:not-first:-mt-px"}
         >
-          <div className="flex items-center justify-between">
+          <div className={inDialog ? "hidden" : "flex items-center justify-between"}>
             <span className="field-label">Item {index + 1}</span>
             <button
               onClick={() => remove(item.id)}
@@ -586,11 +600,108 @@ export function StoreEditor({
             </div>
           ) : null}
         </div>
-      ))}
+  );
+
+  const linkClass =
+    "text-xs font-medium text-smoke-700 underline underline-offset-2 hover:text-ink disabled:opacity-60";
+  const summary = (item: DraftItem, index: number) => {
+    const image =
+      item.mediaPreview ||
+      (item.mediaUri && item.mediaType.startsWith("image/")
+        ? ipfsUrl(item.mediaUri)
+        : null);
+    const split = item.splits.reduce(
+      (sum, row) => sum + (Number(row.value) || 0),
+      0,
+    );
+    const category = categories.find((cat) => cat.id === item.category);
+    return (
+      <div
+        key={item.id}
+        className="mt-4 flex gap-4 rounded-xl border border-smoke-200 bg-bone p-4"
+      >
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image}
+            alt=""
+            className="h-16 w-16 shrink-0 rounded-lg border border-smoke-200 object-cover"
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <span className="field-label truncate">
+              {item.name || `Item ${index + 1}`}
+            </span>
+            <span className="flex shrink-0 gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingId(item.id)}
+                disabled={disabled}
+                aria-label={`Edit item ${index + 1}`}
+                className={linkClass}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => remove(item.id)}
+                disabled={disabled}
+                aria-label={`Remove item ${index + 1}`}
+                className={linkClass}
+              >
+                Remove
+              </button>
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-smoke-700">
+            {[
+              item.price ? `${item.price} ${currencyLabel}` : null,
+              item.supply ? `${item.supply} available` : "Unlimited supply",
+              category ? category.name : null,
+              split > 0 ? `${split}% of each sale split` : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+          {itemOk(item, chainIds) ? null : (
+            <p className="mt-1 text-xs text-error-600">Not finished</p>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      {items.map(inDialog ? summary : editor)}
+      {inDialog && editingIndex >= 0 ? (
+        <ModalShell
+          title={`Item ${editingIndex + 1}`}
+          onClose={closeItem}
+          footer={
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={closeItem}
+                className="btn-primary min-h-[44px] px-5 text-sm"
+              >
+                Done
+              </button>
+            </div>
+          }
+        >
+          {editor(items[editingIndex], editingIndex)}
+        </ModalShell>
+      ) : null}
 
       <div className="mt-4">
         <AddButton
-          onClick={() => onChange([...items, newDraftItem()])}
+          onClick={() => {
+            const item = newDraftItem();
+            onChange([...items, item]);
+            if (inDialog) setEditingId(item.id);
+          }}
           disabled={disabled}
         >
           Add an item
