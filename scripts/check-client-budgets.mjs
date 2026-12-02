@@ -58,8 +58,9 @@ const routes = [
   // Ordered stage preparation and receipt verification: measured 399.4 KiB.
   // /create 409 -> 411: items pin their media on choose and the shared .jb draft is exported in place; the
   // draft schema and mapper load only when a file is imported or exported. Measured 410.0.
-  // /create 411 -> 412: the description's formatting buttons and preview. Measured 411.8.
-  { route: '/create', path: '/create', kib: 412, text: 'Start a project' },
+  // /create 411 -> 413: the description's formatting buttons and preview, shared with the
+  // project's edit form. Measured 412.7.
+  { route: '/create', path: '/create', kib: 413, text: 'Start a project' },
   // 499 -> 502: the pay card decodes why a payment reverted (SDK 3.3.0 decodePayFailure) and offers a looser minimum.
   // 502 -> 503: activity labels amounts with the event's own token symbol and the floor history prices from balanceUsd.
   // 503 -> 504: the pay card and its review say when the pool's price couldn't be read (SDK 3.5.1 quoteFailed).

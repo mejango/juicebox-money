@@ -1,5 +1,6 @@
 'use client'
 
+import { MarkdownField } from '@/components/create/MarkdownField'
 import { refreshProjectDisplay } from '@/app/actions/project-display'
 
 import {
@@ -978,19 +979,19 @@ export function MetadataEditor({
           disabled={busy || locked}
           placeholder="One line about the project"
         />
-        <label className="block">
-          <span className="field-label">Description</span>
-          <textarea
+        <div>
+          <label htmlFor="edit-description" className="field-label">Description</label>
+          <MarkdownField
+            id="edit-description"
             value={description}
-            onChange={event => {
-              setDescription(event.target.value.slice(0, 10000))
+            onChange={value => {
+              setDescription(value.slice(0, 10000))
               invalidate()
             }}
             disabled={busy || locked}
-            rows={4}
-            className="input-well mt-1.5 w-full resize-y px-3 py-2.5 text-sm leading-relaxed disabled:opacity-60"
+            placeholder=""
           />
-        </label>
+        </div>
         <label className="block">
           <span className="field-label">Payment notice</span>
           <textarea
