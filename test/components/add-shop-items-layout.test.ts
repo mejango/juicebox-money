@@ -17,7 +17,7 @@ describe('add shop items layout', () => {
     // The wrapper finds StoreEditor's cards by their corner class.
     expect(source).toContain('max-sm:[&>div>.rounded-xl]:-mx-5 max-sm:[&>div>.rounded-xl]:px-5')
     expect(readFileSync('src/components/create/StoreEditor.tsx', 'utf8')).toContain(
-      'className="mt-4 rounded-xl border border-smoke-200 bg-bone p-4 sm:p-5 max-sm:-mx-4',
+      '"mt-4 rounded-xl border border-smoke-200 bg-bone p-4 sm:p-5 max-sm:-mx-4',
     )
   })
 

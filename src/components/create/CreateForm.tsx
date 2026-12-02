@@ -4045,6 +4045,7 @@ export function CreateForm() {
           }}
           chainIds={selected}
           isRevnet={flavor === "revnet"}
+          inDialog
         /> : null}
 
         <div className="mt-5">

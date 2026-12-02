@@ -170,9 +170,12 @@ async function expectCreateDraftsSurviveEditorNavigation(page: Page) {
   await page.getByRole('button', { name: 'Set per chain', exact: true }).click()
   await page.getByLabel('Quantity on Ethereum', { exact: true }).fill('7')
   await page.getByLabel('Quantity on Base', { exact: true }).fill('11')
+  // The item is edited in a dialog and listed as a summary once closed.
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(itemName).toHaveCount(0)
+  await expect(page.getByText('Saved shop draft', { exact: true })).toBeVisible()
 
   await back.click()
-  await expect(itemName).toHaveCount(0)
   await expect(issuance).toHaveAttribute('aria-expanded', 'true')
   await expect(rate).toHaveValue('12345.6789')
   await back.click()
@@ -180,9 +183,11 @@ async function expectCreateDraftsSurviveEditorNavigation(page: Page) {
   await next.click()
   await expect(rate).toHaveValue('12345.6789')
   await next.click()
+  await page.getByRole('button', { name: 'Edit item 1', exact: true }).click()
   await expect(itemName).toHaveValue('Saved shop draft')
   await expect(page.getByLabel('Quantity on Ethereum', { exact: true })).toHaveValue('7')
   await expect(page.getByLabel('Quantity on Base', { exact: true })).toHaveValue('11')
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
   await next.click()
   await expect(itemName).toHaveCount(0)
 }
