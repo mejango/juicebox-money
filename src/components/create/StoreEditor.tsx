@@ -448,8 +448,8 @@ export function StoreEditor({
               <div>
                 <span className="field-label">Split sales</span>
                 <p className="mt-1 text-xs leading-relaxed text-smoke-700">
-                  Route a share of each sale of this item to other accounts or
-                  projects.
+                  Route a share of each sale of this item to other accounts,
+                  projects or hooks.
                 </p>
                 <SplitsEditor
                   splits={item.splits}
@@ -458,6 +458,8 @@ export function StoreEditor({
                   bucketLabel="sale proceeds"
                   remainderNote="stay with the project"
                   chainIds={chainIds}
+                  allowHook
+                  showRouting
                 />
                 {item.splits.length > 0 && item.allowCredits ? (
                   <p className="mt-2 rounded-lg bg-split-50 px-3 py-2 text-[11px] leading-relaxed text-split-800">

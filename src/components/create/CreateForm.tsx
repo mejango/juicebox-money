@@ -918,7 +918,7 @@ export function CreateForm() {
   // revnet (REVDeployer deploys one) can send reserved tokens to Sticky holders, and shop
   // items can't pay Sticky holders at all (the distributor only takes terminals and the
   // controller). Every token is checked on every selected chain before launch.
-  const stickySplits = isSimpleProject
+  const stageSplits = isSimpleProject
     ? []
     : stages.flatMap((stage, index) => {
         const label = `${flavor === "revnet" ? "Stage" : "Ruleset"} #${index + 1}`;
@@ -929,8 +929,9 @@ export function CreateForm() {
           ...(routed && multiToken
             ? stage.payoutSplitsUsdc.map((row) => ({ row, label: `${label} USDC payouts` }))
             : []),
-        ].filter(({ row }) => isStickyRow(row));
+        ];
       });
+  const stickySplits = stageSplits.filter(({ row }) => isStickyRow(row));
   const stickySyncBlock =
     flavor !== "revnet" &&
     !isSimpleProject &&
@@ -946,14 +947,41 @@ export function CreateForm() {
       projectId: stickyDraftGroupId(row),
     }));
   // The onchain checks load on demand; most launches have no Sticky rows.
+  const checkClient = (chainId: number) => {
+    const client = getPublicClient(config, {
+      chainId: chainId as SupportedChainId,
+    }) as PublicClient | undefined;
+    if (!client) throw new Error(`Could not connect to ${chainName(chainId)}.`);
+    return client;
+  };
   const readStickyProblem = async () =>
-    (await import("@/lib/sticky-check")).stickySplitsProblem(stickyTargets, selected, (chainId) => {
-      const client = getPublicClient(config, {
-        chainId: chainId as SupportedChainId,
-      }) as PublicClient | undefined;
-      if (!client) throw new Error(`Could not connect to ${chainName(chainId)}.`);
-      return client;
-    });
+    (await import("@/lib/sticky-check")).stickySplitsProblem(stickyTargets, selected, checkClient);
+  // A hook named by address must have code on every selected chain: a call to a codeless
+  // address reverts the sale, payout or reserved-token distribution it is part of.
+  const hookAddresses = [
+    ...new Set(
+      [...stageSplits.map(({ row }) => row), ...items.flatMap((item) => item.splits)]
+        .filter((row) => row.kind === "hook" && row.hookKind !== "fundmarket" && !isStickyRow(row))
+        .map((row) => resolvedAddress(row.hookAddress)?.toLowerCase())
+        .filter((hook): hook is string => !!hook),
+    ),
+  ].sort();
+  const hookCheck = useQuery({
+    queryKey: ["createSplitHooks", selected.join(","), hookAddresses.join("|")],
+    enabled: hookAddresses.length > 0 && selected.length > 0,
+    staleTime: 60_000,
+    // Loaded on demand, like the Sticky check: most launches name no hook.
+    queryFn: async () =>
+      (await import("@/lib/split-hook-check")).splitHookProblem(
+        hookAddresses.map((hookAddress) => ({ kind: "hook", hookAddress })),
+        selected,
+        checkClient,
+      ),
+  });
+  const hookOk = hookAddresses.length === 0 || (hookCheck.isSuccess && hookCheck.data === null);
+  const hookBlock = hookCheck.isError
+    ? "Could not check the hook recipients. Try again in a moment."
+    : (hookCheck.data ?? "Checking hook recipients on every selected chain…");
   const stickyCheck = useQuery({
     queryKey: [
       "createStickySplits",
@@ -992,6 +1020,7 @@ export function CreateForm() {
     [bridgeOk, "Native linking needs ETH on Ethereum and one L2. Otherwise use CCIP.", 0],
     [lpHookOk, `Market maker is unavailable on ${missingLpHookChains.map(chainName).join(", ")}. Remove its recipients or change chains.`, 0],
     [fundMarketPlacedOk, "Market maker accepts reserved tokens and payouts only. Remove it from shop recipients.", storeStep],
+    [hookOk, hookBlock, items.some(item => item.splits.some(row => row.kind === "hook")) ? storeStep : 2],
     [stickyOk, stickyBlock ?? "Checking Sticky recipients on every selected chain…", items.some(item => item.splits.some(isStickyRow)) ? storeStep : 2],
     [selected.length > 0, "Choose at least one chain.", 0],
     [stagesOk, `Complete ${flavor === "revnet" ? "stage" : "ruleset"} #${invalidStage + 1} settings and recipients.`, 2],

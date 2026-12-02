@@ -42,6 +42,7 @@ import { TxError } from '@/components/ui/TxError'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
+import { splitHookProblem } from '@/lib/split-hook-check'
 import { clientFor, runAuthorityCalls, safeOutcomeMessage, type AuthorityCall, type AuthorityResult } from '@/lib/authority'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
 import { fence, type TabLocks } from '@/lib/tab-locks'
@@ -874,6 +875,8 @@ function EditSplitsModal({
       const now = lockSnapshotAt ?? Math.floor(Date.now() / 1000)
       // The distributor never reverts, so an unregistered token or a missing ERC-20 would
       // quietly misroute. Check each destination chain before anything is signed.
+      const hookProblem = await splitHookProblem(drafts, snapshots.map(snapshot => snapshot.chainId), id => clientFor(id as Parameters<typeof clientFor>[0]))
+      if (hookProblem) throw new Error(hookProblem)
       for (const snapshot of snapshots) {
         const problem = await stickyDestinationProblem({
           client: clientFor(snapshot.chainId),

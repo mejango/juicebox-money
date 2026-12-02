@@ -18,6 +18,8 @@ import { pinStoreItemDrafts, type PinnedStoreItemDraft } from '@/lib/store-items
 import { byChainOrder } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
 import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
+import { clientFor } from '@/lib/authority'
+import { splitHookProblem } from '@/lib/split-hook-check'
 import { buildShopAddCalls, distinctShopTargets, pendingShopBatch, readShopSnapshot, reverifyShopCall, type ShopCallContext, type ShopSnapshot, type ShopWriteTarget } from '@/lib/shop-batch'
 
 export type { ShopWriteTarget } from '@/lib/shop-batch'
@@ -86,6 +88,8 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
       if (pending) { setBatch(pending); setPhase('review'); return }
       const snapshots = await Promise.all(chosen.map(target => readShopSnapshot(target, address, isRevnet, 'shop-add-items')))
       const frozenItems = items.map(cloneDraftItem)
+      const hookProblem = await splitHookProblem(frozenItems.flatMap(item => item.splits), chosen.map(target => target.chainId), id => clientFor(id as Parameters<typeof clientFor>[0]))
+      if (hookProblem) throw new Error(hookProblem)
       // Validate exact per-chain prices, supplies and recipient mappings before uploading.
       buildShopAddCalls(snapshots, address, frozenItems.map(draft => ({ draft, encodedIpfsUri: `0x${'1'.repeat(64)}` })))
       // A fresh review never sends an earlier review's uploads.
