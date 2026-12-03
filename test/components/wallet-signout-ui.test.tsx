@@ -3,7 +3,6 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WalletButton } from '@/components/WalletButton'
-import { ParaLocalDisconnectError, ParaSessionLogoutError } from '@/providers/para-logout'
 
 const state = vi.hoisted(() => ({ disconnect: vi.fn() }))
 vi.mock('@/hooks/useWallet', () => ({ useWallet: () => ({ isConnected: true, address: '0x1111111111111111111111111111111111111111', disconnect: state.disconnect, openSignIn: vi.fn() }) }))
@@ -26,12 +25,13 @@ async function menu() {
 const button = () => Array.from(host!.querySelectorAll('button')).find(node => /Sign(?:ing)? out/.test(node.textContent ?? ''))!
 
 describe('wallet sign-out feedback', () => {
-  it.each([new ParaSessionLogoutError(), new ParaLocalDisconnectError()])('keeps failures visible and supports retry: %s', async error => {
+  it('keeps failures visible and supports retry', async () => {
+    const error = new Error('Local reset failed')
     let finish!: () => void
     state.disconnect.mockReset().mockRejectedValueOnce(error).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
     await menu()
     await act(async () => button().click())
-    expect(host!.querySelector('[role="alert"]')?.textContent).toBe(error.message)
+    expect(host!.querySelector('[role="alert"]')?.textContent).toBe('The wallet could not sign out. Try again.')
     expect(button().disabled).toBe(false)
     await act(async () => button().click())
     expect(button().textContent).toBe('Signing out…')

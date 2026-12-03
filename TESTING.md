@@ -39,7 +39,7 @@ npm run test:browser
 npm run check:deploy
 ```
 
-The checked-in local defaults use real Bendystraw mainnet and testnet data, Para beta, and
+The checked-in local defaults use real Bendystraw mainnet and testnet data and
 `https://dev.juicebox.center` for RPC reads and IPFS writes. No provider credential or Center API
 key is required.
 
@@ -190,9 +190,8 @@ are deliberately just above the audited baseline:
 
 The audited build measured 305.9 KiB home, 518.5 KiB project, 421.7 KiB create,
 1402.4 KiB aggregate JavaScript, a 410.4 KiB largest chunk, and 28.4 KiB CSS
-(all gzip). Para's connector, client, modal, and styles load only after sign-in;
-the budget gate asserts the wallet runtime/styles exist but are absent from all
-initial routes, and Playwright rejects anonymous wallet traffic. Versus the
+(all gzip). The budget gate asserts vendor wallet SDKs are absent from all initial routes,
+and Playwright rejects anonymous wallet traffic. Versus the
 pre-upgrade routes, eager JavaScript fell roughly 61% on home, 43% on project,
 and 49% on create. Aggregate emitted JavaScript fell about 36% and the largest
 chunk about 27% from the initial upgraded build. Budgets prevent

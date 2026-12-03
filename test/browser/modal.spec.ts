@@ -230,34 +230,3 @@ test('a backdrop click closes the modal but a click inside it does not', async (
   await page.mouse.click(box.x + 4, box.y + box.height - 4)
   await expect(page.locator('dialog')).toHaveCount(0)
 })
-
-test('a body-level overlay is inert under an open modal, a dialog-hosted one is not', async ({
-  page,
-}) => {
-  // The reason `ParaModalHost` owns a `showModal()` dialog. Everything that is
-  // not a descendant of the topmost open dialog is inert — z-index cannot buy
-  // its way out, and neither can a body-level portal, which is what a
-  // third-party sign-in overlay renders by default.
-  await page.getByTestId('open-modal').click()
-  await expect(page.locator('dialog[open]')).toHaveCount(1)
-
-  await page.getByTestId('mount-body-overlay').click()
-  await expect(page.getByTestId('body-overlay-button')).toBeAttached()
-  await expectRefusesFocus(page, '[data-testid="body-overlay-button"]')
-  await expect(async () => {
-    await page.getByTestId('body-overlay-button').click({ timeout: 1_000 })
-  }).rejects.toThrow()
-  await expect(page.getByTestId('body-overlay-button')).not.toHaveAttribute(
-    'data-clicked',
-    'true',
-  )
-
-  // The same overlay hosted in its own `showModal()` dialog is live.
-  await page.getByTestId('mount-hosted-overlay').click()
-  await expect(page.locator('dialog[open]')).toHaveCount(2)
-  const hosted = page.getByTestId('hosted-overlay-button')
-  await hosted.focus()
-  await expect(hosted).toBeFocused()
-  await hosted.click()
-  await expect(hosted).toHaveAttribute('data-clicked', 'true')
-})

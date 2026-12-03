@@ -17,38 +17,6 @@ const mocks = vi.hoisted(() => ({
   connectors: [] as { id: string; name: string; icon?: string }[],
 }))
 
-vi.mock('wagmi', () => ({ useConnectors: () => mocks.connectors }))
-vi.mock('@getpara/react-sdk-lite', () => ({
-  useAuthenticateWithEmailOrPhone: () => ({
-    authenticateWithEmailOrPhoneAsync: vi.fn(),
-    error: null,
-  }),
-  useAuthenticateWithOAuth: () => ({
-    authenticateWithOAuthAsync: vi.fn(),
-    error: null,
-  }),
-  useVerifyNewAccount: () => ({
-    verifyNewAccountAsync: vi.fn(),
-    isPending: false,
-    error: null,
-  }),
-  useResendVerificationCode: () => ({ resendVerificationCodeAsync: vi.fn() }),
-}))
-vi.mock('@/providers/para-config', () => ({
-  getParaClient: () => ({
-    onStatePhaseChange: (listener: (snapshot: unknown) => void) => {
-      listener({
-        authPhase: 'idle',
-        corePhase: 'unauthenticated',
-        authStateInfo: {},
-      })
-      return () => {}
-    },
-    waitForWalletCreation: vi.fn(),
-  }),
-  PARA_APP: { appName: 'Juicebox' },
-  PARA_PORTAL_THEME: { backgroundColor: '#FFF7E8' },
-}))
 vi.mock('@/hooks/useWallet', () => ({
   useWallet: () => ({
     connectors: mocks.connectors,
@@ -57,23 +25,15 @@ vi.mock('@/hooks/useWallet', () => ({
 }))
 vi.mock('@bananapus/nana-sdk-core/review/react', async original => ({ ...await original<object>(), useMobileWallet: () => null }))
 
-const { default: ParaAuthSheet } = await import('@/providers/ParaAuthSheet')
-const { SignInShell } = await import('@/providers/SignInShell')
+vi.mock('@/components/ui/ModalShell', () => ({
+  ModalShell: ({ children }: { children: React.ReactNode }) => children,
+}))
+vi.mock('@/components/ViewAsForm', () => ({ ViewAsForm: () => null }))
 
-const sheets = {
-  SignInShell: () =>
-    createElement(SignInShell, { entry: '', onEntryChange: () => {} }),
-  ParaAuthSheet: () =>
-    createElement(ParaAuthSheet, {
-      entry: '',
-      onEntryChange: () => {},
-      onClose: () => {},
-    }),
-}
+const { default: SignInSheet } = await import('@/providers/SignInSheet')
+const sheet = () => createElement(SignInSheet, { onClose: () => {} })
 
-describe.each(Object.keys(sheets) as (keyof typeof sheets)[])(
-  'the wallet tiles of %s',
-  name => {
+describe('the wallet rows of the sign-in sheet', () => {
     it('draw an inline image icon, and nothing a wallet could point at a remote host', async () => {
       mocks.connectors = [
         { id: 'io.rabby', name: 'Rabby', icon: RABBY_ICON },
@@ -85,11 +45,11 @@ describe.each(Object.keys(sheets) as (keyof typeof sheets)[])(
       ]
       let renderer!: TestRenderer.ReactTestRenderer
       await act(async () => {
-        renderer = TestRenderer.create(sheets[name]())
+        renderer = TestRenderer.create(sheet())
       })
       const tile = (label: string) =>
         renderer.root.findAll(
-          node => node.type === 'button' && node.props['aria-label'] === label,
+          node => node.type === 'button' && [node.props.children].flat().includes(label),
         )[0]
 
       expect(
@@ -112,10 +72,10 @@ describe.each(Object.keys(sheets) as (keyof typeof sheets)[])(
       mocks.connectors = [{ id: 'probe', name: 'Probe', icon }]
       let renderer!: TestRenderer.ReactTestRenderer
       await act(async () => {
-        renderer = TestRenderer.create(sheets[name]())
+        renderer = TestRenderer.create(sheet())
       })
       return renderer.root.findAll(
-        node => node.type === 'button' && node.props['aria-label'] === 'Probe',
+        node => node.type === 'button' && [node.props.children].flat().includes('Probe'),
       )[0]
     }
 
@@ -144,5 +104,4 @@ describe.each(Object.keys(sheets) as (keyof typeof sheets)[])(
       expect(tile.findAllByType('img')).toHaveLength(0)
       expect(tile.findAllByType('svg')).toHaveLength(1)
     })
-  },
-)
+})

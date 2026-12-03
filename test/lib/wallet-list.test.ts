@@ -43,13 +43,4 @@ describe("offerableWallets", () => {
 
     expect(list.map((c) => c.id)).toEqual(["injected"]);
   });
-
-  it("never offers Para, which is not a wallet the user picks here", () => {
-    const list = offerableWallets([
-      configured("para", "Para"),
-      announced("io.metamask", "MetaMask"),
-    ]);
-
-    expect(list.map((c) => c.id)).toEqual(["io.metamask"]);
-  });
 });

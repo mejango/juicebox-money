@@ -11,8 +11,6 @@ export function deterministicEnvironment(appPort) {
     NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL: `${fixtureOrigin}/graphql`,
     NEXT_PUBLIC_BROWSER_FIXTURE_ORIGIN: fixtureOrigin,
     NEXT_PUBLIC_DETERMINISTIC_BROWSER: 'true',
-    NEXT_PUBLIC_PARA_ENV: 'BETA',
     NEXT_PUBLIC_VERSION: 'browser-test',
-    NEXT_PUBLIC_PARA_API_KEY: 'deterministic-browser-key',
   }
 }

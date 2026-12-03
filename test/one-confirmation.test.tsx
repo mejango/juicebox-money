@@ -91,10 +91,6 @@ vi.mock('@bananapus/nana-sdk-core', async original => ({
   resolveSuckers: async () => [],
 }))
 vi.mock('@/hooks/useTokenBalance', () => ({ useTokenBalance: () => ({ balance: 10n ** 24n }) }))
-vi.mock('@/hooks/useTokenBalances', () => ({
-  useTokenBalances: () => ({ balances: new Map([['0x7777777777777777777777777777777777777777', 10n ** 24n]]) }),
-}))
-vi.mock('@/components/GetFunds', () => ({ useOnRamp: () => ({ supported: false, buy: () => {} }) }))
 vi.mock('@/hooks/usePayPublicClient', async () => {
   const { usePublicClient } = await import('wagmi')
   return { usePayPublicClient: (chainId: number) => usePublicClient({ chainId } as never) }
@@ -111,7 +107,7 @@ vi.mock('@/lib/project-token-batch', () => ({
   })),
   reverifyClaimCall: async () => {},
 }))
-vi.mock('@/providers/preload-para', () => ({ preloadParaHost: () => {} }))
+vi.mock('@/providers/preload-sign-in', () => ({ preloadSignIn: () => {} }))
 vi.mock('@/components/project/Tabs', () => ({ replaceProjectTabHash: () => {} }))
 vi.mock('@/hooks/useCashOutFloor', () => ({ useCashOutFloor: () => ({ data: null }) }))
 vi.mock('@/components/project/LiquidityRangePreview', () => ({ LiquidityRangePreview: () => null }))

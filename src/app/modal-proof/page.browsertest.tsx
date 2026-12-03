@@ -20,36 +20,6 @@ import { useEffect, useState } from 'react'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { promptReviewForTests } from '@bananapus/nana-sdk-core/testing'
 
-/**
- * Two ways a third-party overlay can mount itself while an app modal is open.
- * Only one of them stays usable — which is why `ParaModalHost` owns a
- * `showModal()` dialog instead of rendering into the body.
- */
-function mountOverlay(kind: 'body' | 'hosted') {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.textContent = `${kind} overlay action`
-  button.dataset.testid = `${kind}-overlay-button`
-  button.addEventListener('click', () => {
-    button.dataset.clicked = 'true'
-  })
-
-  if (kind === 'body') {
-    const node = document.createElement('div')
-    node.style.cssText =
-      'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center'
-    node.append(button)
-    document.body.append(node)
-    return
-  }
-
-  const node = document.createElement('dialog')
-  node.className = 'ui-modal-host'
-  node.append(button)
-  document.body.append(node)
-  node.showModal()
-}
-
 export default function ModalProofPage() {
   const [open, setOpen] = useState(false)
   const [background, setBackground] = useState(0)
@@ -156,24 +126,6 @@ export default function ModalProofPage() {
           <p className="mt-4 text-sm text-smoke-700" data-testid="review-state">
             {review}
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              data-testid="mount-body-overlay"
-              onClick={() => mountOverlay('body')}
-              className="btn-secondary min-h-[44px] px-5 text-sm"
-            >
-              Mount body-level overlay
-            </button>
-            <button
-              type="button"
-              data-testid="mount-hosted-overlay"
-              onClick={() => mountOverlay('hosted')}
-              className="btn-secondary min-h-[44px] px-5 text-sm"
-            >
-              Mount dialog-hosted overlay
-            </button>
-          </div>
         </ModalShell>
       ) : null}
     </main>

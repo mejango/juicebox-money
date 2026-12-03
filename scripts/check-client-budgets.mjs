@@ -98,7 +98,6 @@ const budgets = {
   // Acquisition and generic Safe policy guards: measured 2677.6 KiB, rounded up only.
   // Exact loan-source units and frozen repayment metadata: measured 2678.0 KiB, just above2678.
   // SDK 5.0.0 (in-place follow, Relayr proof retry): measured 2679.1 KiB, rounded up only.
-  // node-forge 1.4.3 (Para SDK security patch, lazy wallet chunk): measured 2682.8 KiB, rounded up only.
   // Buyback 2.0.0 rollout presets and LP move: measured 2686.6 KiB, rounded up only.
   // SDK 6.1.0 published (run vocabulary, held writes, tab locks): measured 2701.2 KiB, rounded up only.
   // SDK 6.2.0 (run wrapper, lock fencing) and fenced journal saves: measured 2705.0 KiB locally and on CI, rounded up only.
@@ -121,7 +120,8 @@ const budgets = {
   // 2748 -> 2749: shared display reads (price references, Safe queue, pending payments in one request) and
   // tab-aware polling: measured 2748.1 KiB.
   // 2749 -> 2751: the description's formatting buttons and preview: measured 2750.3 KiB.
-  allScripts: 2751 * KIB,
+  // Para removed: measured 1973.1 KiB, rounded up only.
+  allScripts: 1974 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }
@@ -289,7 +289,6 @@ if (largest.size > budgets.largestChunk) fail(`largest client chunk exceeds budg
 const lazyCode = [
   ['transaction review dialog', ['Raw transaction payload'], true],
   ['deployment diagnostic dialog', ['Read-only checks of the selected project'], true],
-  ['Para wallet runtime', ['mpcWorker-bundle', 'api.beta.getpara', 'api.getpara'], true],
   ...vendorWallets.map(([label, markers]) => [label, markers, false]),
 ]
 for (const [label, markers, required] of lazyCode) {
@@ -304,12 +303,6 @@ for (const [label, markers, required] of lazyCode) {
 }
 
 const styles = filesBelow(join(distDir, 'static', 'css')).filter(path => path.endsWith('.css'))
-const compiledStyles = styles.map(path => readFileSync(path, 'utf8')).join('\n')
-if (compiledStyles.includes('--para-color-') || compiledStyles.includes('.para\\:')) {
-  fail('Para modal styles are back in the build — is a Para-rendered screen back too?')
-} else {
-  process.stdout.write('PASS no Para modal styles in the build\n')
-}
 const styleSize = styles.reduce((sum, path) => sum + gzipSync(readFileSync(path)).byteLength, 0)
 process.stdout.write(
   `${styleSize <= budgets.styles ? 'PASS' : 'FAIL'} all styles     ${formatKiB(styleSize)} / ${formatKiB(budgets.styles)}\n`,

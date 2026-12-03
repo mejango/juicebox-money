@@ -45,43 +45,6 @@ module.exports = phase => ({
       ? ['tsx', 'ts', 'jsx', 'js', 'browsertest.tsx']
       : ['tsx', 'ts', 'jsx', 'js'],
   webpack: (config, { webpack }) => {
-    // Para dynamically imports optional peers we don't use (Farcaster
-    // mini-apps, Cosmos + Solana wallets); resolve them to empty modules.
-    // Only the EVM connector is configured, so these paths never execute.
-    config.resolve.alias['@farcaster/miniapp-sdk'] = false
-    config.resolve.alias['@farcaster/miniapp-wagmi-connector'] = false
-    config.resolve.alias['@getpara/cosmos-wallet-connectors'] = false
-    config.resolve.alias['@getpara/evm-wallet-connectors'] = false
-    config.resolve.alias['@getpara/solana-wallet-connectors'] = false
-    // Para's Wagmi bridge imports the connector barrel for `injected`. Wagmi 3
-    // deliberately makes the barrel's vendor SDKs optional, so resolve that
-    // import to core's public connector export instead of requiring unused
-    // Tempo, Porto, MetaMask-SDK and Base-Account peers.
-    //
-    // The `$` anchors this to the barrel alone. Our own wallets import the
-    // per-connector subpaths (`wagmi/connectors/coinbaseWallet`, …), which are
-    // unaffected and pull no peer we have not installed.
-    config.resolve.alias['wagmi/connectors$'] = '@wagmi/core'
-    // Other optional integrations referenced by lazy Para modules are unused.
-    config.resolve.alias['@x402/core'] = false
-    config.resolve.alias['@x402/evm'] = false
-    config.resolve.alias['@x402/svm'] = false
-    config.resolve.alias['@react-native-async-storage/async-storage'] = false
-    config.resolve.alias['pino-pretty'] = false
-    for (const provider of [
-      'alchemy',
-      'biconomy',
-      'cdp',
-      'gelato',
-      'pimlico',
-      'porto',
-      'rhinestone',
-      'safe',
-      'thirdweb',
-      'zerodev',
-    ]) {
-      config.resolve.alias[`@getpara/aa-${provider}`] = false
-    }
     // @coinbase/wallet-sdk's HeartbeatWorker ends in `export {}`, which the
     // minifier rejects in a classic worker script. Use our vendored copy
     // (identical, minus the module marker).
