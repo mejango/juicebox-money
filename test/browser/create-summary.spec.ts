@@ -1,26 +1,31 @@
 import { expect, test } from '@playwright/test'
+import { simpleLaunchPlan } from '../support/launch-plan'
 
 for (const width of [320, 1280]) {
   test(`launch modal keeps separate labels and left-aligns all values at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.addInitScript(() => {
-      const chains = [11155111, 11155420, 421614, 84532]
+    const chains = [11155111, 11155420, 421614, 84532]
+    const plan = simpleLaunchPlan(chains, '0x1111111111111111111111111111111111111111')
+    plan.projectName = 'Frozen launch'
+    const session = JSON.stringify({
+      salt: `0x${'12'.repeat(32)}`, transport: 'direct', projectUri: 'ipfs://QmModalAlignment',
+      store: plan.store, plans: Object.fromEntries(chains.map(chainId => [chainId, plan])),
+      chains, statuses: Object.fromEntries(chains.map(chainId => [chainId, { phase: 'failed' }])),
+      createdAt: 1_800_000_000_000,
+    }, (_key, value) => typeof value === 'bigint' ? `${value}#bigint` : value)
+    await page.addInitScript(({ chains, session }) => {
       localStorage.setItem('jbm-create-draft', JSON.stringify({
-        v: 1, flavor: 'simple', name: 'Modal alignment', owner: '', authorityMode: 'existing',
+        v: 1, flavor: 'simple', name: 'Editable draft', owner: '', authorityMode: 'existing',
         accepts: ['eth'], chains, stages: [{}],
       }))
-      localStorage.setItem('jbm-launch-pending-v1', JSON.stringify({
-        salt: `0x${'12'.repeat(32)}`, transport: 'direct', projectUri: 'ipfs://QmModalAlignment',
-        store: { name: 'Modal collection' },
-        plans: Object.fromEntries(chains.map(chainId => [chainId, { projectName: 'Modal alignment' }])),
-        chains, statuses: Object.fromEntries(chains.map(chainId => [chainId, { phase: 'failed' }])),
-        createdAt: 1_800_000_000_000,
-      }))
-    })
+      localStorage.setItem('jbm-launch-pending-v1', session)
+    }, { chains, session })
     await page.goto('/create')
     const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
     await expect(dialog).toBeVisible()
-    const grid = dialog.getByText('Launching', { exact: true }).locator('..')
+    const group = dialog.getByText('On every chain', { exact: true })
+    await expect(group).toBeVisible()
+    const grid = group.locator('..')
     const rows = await grid.evaluate(node => Array.from(node.children).filter((_, index) => index % 2 === 0).map(label => {
       const value = label.nextElementSibling!
       const text = document.createRange()
@@ -35,12 +40,14 @@ for (const width of [320, 1280]) {
         labelWhiteSpace: getComputedStyle(label).whiteSpace,
       }
     }))
-    expect(rows.map(row => row.label)).toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'Rules', 'Creation fees'])
-    expect(rows.find(row => row.label === 'Launching')?.value).toBe('Simple project')
-    expect(rows.find(row => row.label === 'Accounting')?.value).toBe('ETH')
-    expect(rows.find(row => row.label === 'Rules')?.value).toContain('Issues 10,000 tokens per ETH')
+    expect(rows.map(row => row.label)).toEqual(['Project', 'On every chain'])
+    expect(rows[0].value).toBe('Frozen launch')
+    expect(rows[1].value).toContain('Ruleset #1')
+    expect(rows[1].value).toContain('Issues 10000 tokens per ETH')
+    expect(rows[1].value).toContain('0x1111111111111111111111111111111111111111')
+    expect(rows[1].value).toContain('Collection Launch (TEST), priced in ETH')
     for (const chain of ['Sepolia', 'Optimism Sepolia', 'Arbitrum Sepolia', 'Base Sepolia']) {
-      expect(rows.find(row => row.label === 'Chains')?.value).toContain(chain)
+      expect(rows[1].value).toContain(chain)
     }
     for (const row of rows) {
       expect(['left', 'start']).toContain(row.valueAlign)
