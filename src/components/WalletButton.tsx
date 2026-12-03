@@ -139,7 +139,9 @@ export function WalletButton() {
       {menuOpen ? (
         <div className="card absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden py-1.5 shadow-[0_12px_32px_rgba(32,30,26,0.12)]">
           {viewAsOpen ? (
-            <ViewAsForm onDone={closeMenu} />
+            <div className="px-3 py-2">
+              <ViewAsForm onDone={closeMenu} />
+            </div>
           ) : activeViewAs ? (
             <>
               {accountAddress && balanceChainId ? (
@@ -207,7 +209,9 @@ export function WalletButton() {
           ) : (
             // Signing in is the button's own job now; the only thing left that
             // needs a surface here is impersonation.
-            <ViewAsForm onDone={closeMenu} />
+            <div className="px-3 py-2">
+              <ViewAsForm onDone={closeMenu} />
+            </div>
           )}
         </div>
       ) : null}

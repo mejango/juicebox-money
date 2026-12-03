@@ -46,7 +46,7 @@ export function ViewAsForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2 px-3 py-2">
+    <form onSubmit={submit} className="space-y-2">
       <div>
         <input
           value={value}
@@ -58,13 +58,11 @@ export function ViewAsForm({ onDone }: { onDone: () => void }) {
         />
         {error ? <p className="mt-1.5 text-xs text-error-500">{error}</p> : null}
       </div>
-      <button
-        type="submit"
-        disabled={busy}
-        className="btn-secondary h-9 w-full px-3 text-xs disabled:opacity-60"
-      >
-        {busy ? 'Resolving…' : 'View'}
-      </button>
+      <div className="flex justify-end">
+        <button type="submit" disabled={busy} className="btn-secondary h-8 px-4 text-xs disabled:opacity-60">
+          {busy ? 'Resolving…' : 'View'}
+        </button>
+      </div>
     </form>
   )
 }

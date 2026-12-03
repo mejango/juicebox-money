@@ -157,7 +157,9 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
             <p className="mt-1.5 text-xs text-smoke-500">
               You can browse the site as if you were a different account.
             </p>
-            <ViewAsForm onDone={onClose} />
+            <div className="mt-2">
+              <ViewAsForm onDone={onClose} />
+            </div>
           </>
         ) : null}
       </div>
