@@ -160,11 +160,6 @@ export function buildShopAddCalls(snapshots: ShopSnapshot[], account: Address, p
   return snapshots.map(snapshot => {
     if (snapshot.account.toLowerCase() !== account.toLowerCase()) throw new Error('The shop review belongs to another wallet.')
     const { target } = snapshot
-    for (const { draft } of pinned) {
-      // viem parseUnits rounds excess precision; this editor must reject it.
-      const fraction = draft.price.trim().split('.')[1]?.replace(/0+$/, '') ?? ''
-      if (fraction.length > target.pricing.decimals) throw new Error(`“${draft.name.trim()}” has too many decimal places for ${chainName(target.chainId)}.`)
-    }
     const { flags } = JSON.parse(snapshot.state) as { flags: { noNewTiersWithVotes: boolean } }
     const tiers = build721TierConfigs(storeItemsForChain(pinned, target.pricing.decimals, target.chainId), target.chainId, flags.noNewTiersWithVotes)
     const request = buildAdjustTiersRequest({ chainId: target.chainId, hook: target.hook, tiers })

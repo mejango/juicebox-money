@@ -388,10 +388,12 @@ Review (P1, 2026-12-01): the preview keys are now built from one family definiti
 
 ### Review, 2026-12-03
 
-1. Launch confirmation reads the same per-chain plans used for encoding and sending. Direct, Safe and Relayr reviews retain the frozen terms, metadata URI and fee during recovery. Six launch suites passed, including different payout amounts and recipients on two networks.
+1. Launch confirmation reads the same per-chain plans used for encoding and sending. Direct, Safe and Relayr reviews retain the frozen terms, metadata URI and fee during recovery. Seven launch suites passed, including different payout amounts and recipients on two networks.
 2. Only an explicit distribution caller selection can compile a core split without a wallet, hook or project. Existing core caller files and old saved drafts preserve wallet overrides in both directions. Current drafts preserve invalid zero-wallet input during reload and refuse to export it. Shop splits require a recipient. Tests exercise form validation and compilation separately.
 3. Treasury and checkout identify canonical USDC by its network and contract. Other assets need an available price feed for valuation.
 4. Payment and add-to-balance require a fresh selection and amount after losing the selected contract or route. The same native or canonical asset can carry forward only within the same mainnet or testnet environment. Conflicting ticker options show their contract and route.
 5. Payment, add-to-balance and surplus withdrawals reject nonzero digits below the token's smallest unit. Tier discounts accept exact half-percent increments. Shop reviews use each chain's encoded price, discount and quantity, including when reopening an older saved batch.
 
-The production dependency audit required DOMPurify 3.4.18. The sanitizer tests, production dependency tree, and audit with its existing reviewed exceptions passed. Focused regressions include 204 launch tests, 90 payment tests and 23 effective-draft and allowance tests.
+The production dependency audit required DOMPurify 3.4.18. The sanitizer tests, production dependency tree, and audit with its existing reviewed exceptions passed. Focused regressions include 210 launch tests, 90 payment tests and 23 effective-draft and allowance tests.
+
+The production build and rendered-route budgets passed. The create page loads 410.5 KiB gzip within its 413 KiB limit. The 4.3 KiB launch review module loads when review opens. Total JavaScript is 1980.7 KiB gzip, and the aggregate budget rounds to 1981 KiB. The full unit run passed 3690 of 3691 cases before a test-only correction to await the lazy wallet balance component. All 17 balance tests then passed.

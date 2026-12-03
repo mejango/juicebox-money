@@ -122,7 +122,7 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
-import { launchReview, launchWalletRows, type LaunchReviewSection } from "@/lib/launch-review";
+import type { LaunchReviewSection } from "@/lib/launch-review";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
@@ -511,6 +511,13 @@ export function CreateForm() {
   /** A chain's saved launch the SDK's recovery is showing: held with its exit, or its one check. */
   const [launchRecovery, setLaunchRecovery] = useState<{ chainId: number; attempt: SavedAttempt<unknown>; kind?: "setup" | "relayr" } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const reviewFormatter = useQuery({
+    queryKey: ["launchReviewFormatter"],
+    queryFn: () => import("@/lib/launch-review").then(module => module.launchReview),
+    enabled: confirmOpen,
+    staleTime: Infinity,
+    retry: false,
+  });
   // Everything pinned + the assembled plan, once per run; retries reuse it
   // (inputs lock while busy). Building the plan up front also keeps its
   // validation throws inside launch()'s try.
@@ -1770,7 +1777,9 @@ export function CreateForm() {
           launchHoldRef.current = writeHolds.open({
             chainId, account: address!, safe: viaSafe, namespace: launchNamespace(launch), call: launchCall,
           });
-          const { sendReviewedWrite } = await import("@/lib/reviewed-send");
+          const [{ sendReviewedWrite }, { launchWalletRows }] = await Promise.all([
+            import("@/lib/reviewed-send"), import("@/lib/launch-review"),
+          ]);
           await sendReviewedWrite({
             account: address!,
             calls: [{
@@ -2627,14 +2636,14 @@ export function CreateForm() {
   // ones pressing Launch would build from the form as it stands, chain overrides resolved.
   const frozenPlans = pinnedRef.current?.plans ?? restoredSessionRef.current?.plans;
   const compiled = ((): { sections: LaunchReviewSection[] } | { error: string } | null => {
-    if (!confirmOpen) return null;
+    if (!confirmOpen || !reviewFormatter.data) return null;
     try {
       const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
       const plans = frozenPlans ??
         buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
       const chains = restoredSessionRef.current?.chains ?? selected;
       return {
-        sections: launchReview(plans, chains, {
+        sections: reviewFormatter.data(plans, chains, {
           // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
           items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
           customSymbol: frozenPlans ? undefined : customMeta?.symbol,
@@ -2889,8 +2898,8 @@ export function CreateForm() {
           : undefined
       }
       activeIndex={launchActiveIndex}
-      status={phase === "pinning" ? "Saving your project details…" : relayrProgress}
-      error={launchError ?? stalledChain?.error ?? null}
+      status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
+      error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? null}
       busy={launchLocked}
       complete={phase === "done"}
       onClose={() => {
@@ -2899,7 +2908,11 @@ export function CreateForm() {
         if (phase === "form") setLaunchError(null);
       }}
       start={phase === "form" && !launchRecovery && compiled && "sections" in compiled ? () => void launch() : undefined}
-      next={phase === "failed" ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() } : null}
+      next={reviewFormatter.isError
+        ? { label: "Reload review", onClick: () => void reviewFormatter.refetch() }
+        : phase === "failed" && reviewFormatter.data
+          ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
+          : null}
     >
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />

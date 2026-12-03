@@ -116,6 +116,14 @@ function launchButton(root: ReactTestInstance) {
   return root.findAllByType('button').find(node => /^Launch on \d+ chains$/.test(textOf(node)))!
 }
 
+async function openLaunchReview(root: ReactTestInstance) {
+  await act(async () => launchButton(root).props.onClick())
+  await act(async () => {
+    await import('@/lib/launch-review')
+    await vi.advanceTimersByTimeAsync(10)
+  })
+}
+
 function launchSection(root: ReactTestInstance) {
   return root.findAllByType('section').find(node => textOf(node).includes('Ready to launch?'))!
 }
@@ -123,7 +131,7 @@ function launchSection(root: ReactTestInstance) {
 describe('multichain launch validation', () => {
   it('keeps Launching, Chains, Accounting and Rules as separate confirmation rows with their values', async () => {
     const root = await mountDraft(draft())
-    await act(async () => launchButton(root).props.onClick())
+    await openLaunchReview(root)
     const modal = root.findByProps({ 'data-tx-confirm': true })
     expect(modal.findAll(node => typeof node.props['data-row'] === 'string').map(node => node.props['data-row']))
       .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'On every chain', 'Timing', 'Creation fees'])
@@ -256,7 +264,7 @@ describe('multichain launch validation', () => {
     const root = await mountDraft(saved)
     expect(launchButton(root).props.disabled).toBe(false)
     expect(textOf(root.findByProps({ 'aria-label': 'Launch summary' }))).not.toContain('Payouts: none set')
-    await act(async () => launchButton(root).props.onClick())
+    await openLaunchReview(root)
     const text = textOf(root.findByProps({ 'data-tx-confirm': true }))
     expect(text).toContain(`2 ETH (100%) to ${alice}`)
     expect(text).toContain(`4 ETH (100%) to ${bob}`)
@@ -275,7 +283,7 @@ describe('multichain launch validation', () => {
     }
     const root = await mountDraft(saved)
     const summary = root.findByProps({ 'aria-label': 'Launch summary' })
-    await act(async () => launchButton(root).props.onClick())
+    await openLaunchReview(root)
     const modal = root.findByProps({ 'data-tx-confirm': true })
     for (const text of [textOf(summary), textOf(modal)]) {
       expect(text).toContain('Multichain regression')

@@ -1,5 +1,6 @@
 import { reservedSupplyOk } from "@/lib/shop-reserves"
-import { exactUnits } from './format'
+import { exactUnits } from '@/lib/format'
+import { chainName } from '@/lib/urn'
 import type {
   DraftItem,
   StoreCategory,
@@ -90,12 +91,12 @@ export function storeItemsForChain(
       price = exactUnits(item.price, decimals)
     } catch {
       throw new Error(
-        `“${item.name.trim()}” has too many decimal places for this store.`,
+        `“${item.name.trim()}” has too many decimal places for ${chainName(chainId)}.`,
       )
     }
     if (price <= 0n) {
       throw new Error(
-        `The price of “${item.name.trim()}” is too small — it rounds to 0.`,
+        `The price of “${item.name.trim()}” must be greater than zero.`,
       )
     }
     if (price > (1n << 104n) - 1n) {
