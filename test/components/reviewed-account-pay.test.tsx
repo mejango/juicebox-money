@@ -71,7 +71,11 @@ const m = vi.hoisted(() => ({
   resolveSuckers: (async () => []) as (...args: unknown[]) => Promise<unknown>,
   /** The chain the fake wallet is on; a switch moves it. */
   walletChain: 1,
+  /** The SDK's fresh read of the chain's active pay hook, when a test changes it; otherwise the inventory's own collection. */
+  resolveActiveHook: null as null | ((...args: unknown[]) => Promise<unknown>),
 }))
+/** The collection the inventory fixture shows, which payments mint from unless a test says otherwise. */
+const inventoryCollection = () => (m.queries.nativeInventory as { data?: { hook?: Address } | null } | undefined)?.data?.hook ?? null
 
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: {} }))
 vi.mock('@wagmi/core', async importOriginal => {
@@ -139,6 +143,11 @@ vi.mock('@bananapus/nana-sdk-core', async original => ({
 vi.mock('@bananapus/nana-sdk-core/v6', async original => {
   const actual = await original<typeof import('@bananapus/nana-sdk-core/v6')>()
   return { ...actual, getProjectNftInventory: vi.fn(async () => null),
+    resolveProject721Hook: async (...args: unknown[]) => {
+      if (m.resolveActiveHook) return m.resolveActiveHook(...args)
+      const hook = inventoryCollection()
+      return hook ? { hook, store: hook, ruleset: null } : null
+    },
     prepareUserPay: (...args: unknown[]) => m.prepareUserPay(...args),
     prepareBestUserPay: (...args: unknown[]) => m.prepareBestUserPay(...args),
     prepareDefifaPay: (...args: Parameters<typeof actual.prepareDefifaPay>) => m.nativePrepared ? Promise.resolve(m.nativePrepared) : actual.prepareDefifaPay(...args),
@@ -200,6 +209,9 @@ function query(key: string) {
       return { data: undefined, refetch: vi.fn(async () => ({ data: undefined })) }
     case 'payShopCredits':
       return { data: 0n, isLoading: false }
+    // The chain's active pay hook: the inventory's own collection unless a test says otherwise.
+    case 'payActiveNftHook':
+      return { data: inventoryCollection(), isSuccess: true, isError: false, isFetching: false, refetch: vi.fn() }
     default:
       return {
         data: undefined, isFetching: false, isFetched: false, isError: false, isLoading: false,
@@ -212,6 +224,8 @@ import { sentHash, wallet } from '../support/fake-wallet'
 import { PayPanel } from '@/components/project/PayPanel'
 import { clearSuckerGroups } from '@/lib/sucker-group'
 import { REVIEW_CLOSED_LINE } from '@/hooks/useReviewedAction'
+import { NFT_AUTHORITY_UNREAD_LINE, NFT_COLLECTION_CHANGED_LINE } from '@/lib/nft-checkout-authority'
+import { chainName } from '@/lib/urn'
 
 let host: HTMLDivElement
 let root: Root
@@ -228,6 +242,7 @@ beforeEach(() => {
   m.prepareUserPay = vi.fn(async () => PREPARED)
   m.prepareBestUserPay = vi.fn(async () => null)
   m.realCart = false
+  m.resolveActiveHook = null
   m.resolveSuckers = async () => []
   m.walletChain = 1
   clearSuckerGroups()
@@ -846,9 +861,9 @@ describe('a checkout whose items change at the same total', () => {
       .map(call => (call as unknown[])[1] as { amount: bigint; tiers?: { tierIdsToMint: bigint[] } })
       .filter(args => args.tiers && args.amount > 0n)
       .map(args => args.tiers!.tierIdsToMint)
-    await act(async () => cart.setQuantity(1, 1))
+    await act(async () => cart.setQuantity(1, 1, undefined, USDC))
     await waitUntil(() => tierCalls().length > 0 && button('Pay', false)?.disabled === false)
-    await act(async () => { cart.setQuantity(1, 0); cart.setQuantity(2, 1) })
+    await act(async () => { cart.setQuantity(1, 0); cart.setQuantity(2, 1, undefined, USDC) })
     await waitUntil(() => tierCalls().some(ids => ids[0] === 2n) && button('Pay', false)?.disabled === false)
     expect(tierCalls()[0]).toEqual([1n])
     expect(tierCalls().at(-1)).toEqual([2n])
@@ -876,7 +891,7 @@ describe('a checkout whose items change at the same total', () => {
           <PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />
         </ShopCartProvider>,
       ))
-      await act(async () => cart.setQuantity(1, 1))
+      await act(async () => cart.setQuantity(1, 1, undefined, USDC))
     }
     const supported = { data: { [`${NATIVE.toLowerCase()}:false:${TERMINAL.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } }, isLoading: false }
     afterEach(() => { window.location.hash = '' })
@@ -921,7 +936,7 @@ describe('a checkout whose items change at the same total', () => {
       </ShopCartProvider>,
     ))
     await render()
-    await act(async () => cart.setQuantity(1, 1))
+    await act(async () => cart.setQuantity(1, 1, undefined, USDC))
     await waitUntil(() => button('Pay', false)?.disabled === false)
     m.queries.nativeInventory = shopAt(TERMINAL_2)
     await render()
@@ -940,7 +955,7 @@ describe('a checkout whose shop read fails', () => {
     const { ShopCartProvider, useShopCart } = await vi.importActual<typeof import('@/components/project/ShopCartProvider')>('@/components/project/ShopCartProvider')
     function AddOne() {
       const { setQuantity } = useShopCart()
-      return <button type="button" onClick={() => setQuantity(1, 1)}>Add one</button>
+      return <button type="button" onClick={() => setQuantity(1, 1, undefined, USDC)}>Add one</button>
     }
     await act(async () => root.render(
       <ShopCartProvider chainId={1}>
@@ -971,7 +986,7 @@ describe('a checkout whose shop read fails', () => {
     function AddNamed() {
       const cart = useShopCart()
       items = cart.items
-      return <button type="button" onClick={() => cart.setQuantity(1, 1, { tierId: 1, name: 'Hat' })}>Add named</button>
+      return <button type="button" onClick={() => cart.setQuantity(1, 1, { tierId: 1, name: 'Hat' }, USDC)}>Add named</button>
     }
     await act(async () => root.render(
       <ShopCartProvider chainId={1}>
@@ -1004,7 +1019,7 @@ describe('changing chain with items in the cart', () => {
     const { ShopCartProvider, useShopCart } = await vi.importActual<typeof import('@/components/project/ShopCartProvider')>('@/components/project/ShopCartProvider')
     function AddOne() {
       const { setQuantity, count } = useShopCart()
-      return <button type="button" data-count={count} onClick={() => setQuantity(1, 1)}>Add one</button>
+      return <button type="button" data-count={count} onClick={() => setQuantity(1, 1, undefined, USDC)}>Add one</button>
     }
     await act(async () => root.render(
       <ShopCartProvider chainId={1}>
@@ -1127,7 +1142,7 @@ describe('a checkout whose items are all gone', () => {
       </ShopCartProvider>
     )
     await act(async () => root.render(panel()))
-    await act(async () => cart.setQuantity(1, 2))
+    await act(async () => cart.setQuantity(1, 2, undefined, USDC))
     // A checkout prepares with its tiers: the hook's id target and one id per item.
     const withTiers = () => vi.mocked(m.prepareUserPay).mock.calls.map(call => (call as unknown[])[1] as { tiers?: unknown }).find(args => args.tiers)
     await waitUntil(() => !!withTiers())
@@ -1920,7 +1935,8 @@ describe('an ERC-20 payment authorized through Permit2', () => {
     await confirmReview()
     await waitUntil(() => wallet.awaits(sentHash(1)))
     // Nothing reached the wallet before the signature.
-    expect(permit.sign).toHaveBeenCalledWith(authorization, ALICE)
+    // The third argument is the panel's own last check, which core runs as the signature is asked for.
+    expect(permit.sign).toHaveBeenCalledWith(authorization, ALICE, expect.any(Function))
     expect(sent(0)).toMatchObject({ address: USDC, functionName: 'approve', args: [PERMIT2, 2n ** 256n - 1n] })
     await act(async () => wallet.confirm(sentHash(1)))
     await waitUntil(() => wallet.writes().length === 2)
@@ -1946,5 +1962,360 @@ describe('an ERC-20 payment authorized through Permit2', () => {
     await waitUntil(() => vi.mocked(permit.sign).mock.calls.length === 1)
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
     expect(wallet.writes()).toEqual([])
+  })
+})
+
+/**
+ * The inventory shows a collection whether or not payments reach it. Items are added and bought
+ * only while the chain's active pay hook is that same collection; a payment that buys none is
+ * never held up by it.
+ */
+describe('NFT purchases and the active collection', () => {
+  const COLLECTION = '0x7777777777777777777777777777777777777777' as Address
+  const REPLACEMENT = '0x8888888888888888888888888888888888888888' as Address
+  const UNAVAILABLE = `NFT purchases are unavailable on ${chainName(1)}.`
+  const NO_MINT = 'This payment won’t mint an NFT.'
+  const hat = { id: 1, price: 10n ** 15n, discountPercent: 0, remaining: 5, initial: 10, cantBuyWithCredits: false }
+  const shopOf = (hook: Address, pricing = { currency: 61166, decimals: 18 }, price = hat.price) =>
+    inventoryOf({ hook, idTarget: hook, pricingCurrency: pricing.currency, pricingDecimals: pricing.decimals, tiers: [{ ...hat, price }] })
+  const routeFor = (token: Address, unit: bigint) =>
+    ({ data: { [`${token.toLowerCase()}:false:${TERMINAL.toLowerCase()}`]: { supported: true, pricePerUnit: unit } }, isLoading: false })
+  const activeRead = (hook: Address | null, patch: Record<string, unknown> = {}) =>
+    ({ data: hook, isSuccess: true, isError: false, isFetching: false, refetch: vi.fn(), ...patch })
+  const resolved = (hook: Address | null) => vi.fn(async () => (hook ? { hook, store: hook, ruleset: null } : null))
+  const amountField = () => host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!
+  const cardButtons = () => [...host.querySelectorAll<HTMLButtonElement>('[data-nft-checkout-tier="1"] button')]
+  const tierCalls = () => vi.mocked(m.prepareUserPay).mock.calls
+    .map(call => (call as unknown[])[1] as { amount: bigint; tiers?: { metadataIdTarget: Address; tierIdsToMint: bigint[] } })
+
+  type Cart = ReturnType<typeof import('@/components/project/ShopCartProvider').useShopCart>
+  let cart!: Cart
+  let panel!: () => ReactNode
+  /** The pay card beside the page's real cart. */
+  async function mount(chains: [number, number][] = [[1, 42]]) {
+    m.realCart = true
+    const { ShopCartProvider, useShopCart } = await vi.importActual<typeof import('@/components/project/ShopCartProvider')>('@/components/project/ShopCartProvider')
+    function Probe() {
+      cart = useShopCart()
+      return null
+    }
+    panel = () => (
+      <ShopCartProvider chainId={1}>
+        <Probe />
+        <PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={chains} />
+      </ShopCartProvider>
+    )
+    await act(async () => root.render(panel()))
+  }
+  const rerender = () => act(async () => root.render(panel()))
+  /** A hat chosen from the active collection, priced and ready to pay. */
+  async function chooseHat(quantity = 1) {
+    await act(async () => cart.setQuantity(1, quantity, { tierId: 1, name: 'Hat' }, COLLECTION))
+    await waitUntil(() => tierCalls().some(args => !!args.tiers) && button('Pay', false)?.disabled === false)
+    expect(button('Pay').disabled).toBe(false)
+  }
+
+  beforeEach(() => {
+    m.queries.nativeInventory = shopOf(COLLECTION)
+    m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it('keeps an inactive collection browsable, adds nothing from it, and pays the project without reading it', async () => {
+    m.queries.payActiveNftHook = activeRead(null)
+    m.resolveActiveHook = resolved(null)
+    await mount()
+    expect(cardButtons().length).toBeGreaterThan(0)
+    expect(cardButtons().every(item => item.disabled)).toBe(true)
+    await act(async () => cardButtons().forEach(item => item.click()))
+    expect(cart.count).toBe(0)
+    expect(host.textContent).toContain(`${UNAVAILABLE} ${NO_MINT}`)
+    expect(host.textContent).not.toContain('Clear cart and pay project')
+
+    await typeAmount('1')
+    await waitUntil(() => button('Pay', false)?.disabled === false)
+    const request = await confirmAndSend()
+    expect(request.args[2]).toBe(10n ** 18n)
+    expect(request.args[6]).toBe(PREPARED.metadata)
+    expect(tierCalls().every(args => args.tiers === undefined)).toBe(true)
+    // An ordinary contribution is never held up by the collection read.
+    expect(m.resolveActiveHook).not.toHaveBeenCalled()
+  })
+
+  it('adds from the active collection, bound to it', async () => {
+    await mount()
+    expect(cardButtons().some(item => !item.disabled)).toBe(true)
+    await act(async () => cardButtons()[0].click())
+    expect(cart.count).toBe(1)
+    expect(cart.collection).toBe(COLLECTION.toLowerCase())
+    await waitUntil(() => tierCalls().some(args => !!args.tiers))
+    expect(tierCalls().find(args => args.tiers)!.tiers).toEqual({ metadataIdTarget: COLLECTION, tierIdsToMint: [1n] })
+  })
+
+  it('keeps the selected quantity when an inactive collection refresh also reports an empty inventory', async () => {
+    await mount()
+    await chooseHat(2)
+    m.queries.payActiveNftHook = activeRead(null)
+    m.queries.nativeInventory = inventoryOf({
+      hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18, tiers: [],
+    })
+    await rerender()
+    expect(cart.quantities).toEqual({ 1: 2 })
+    expect(button('Pay').disabled).toBe(true)
+    expect(button('Clear cart and pay project')).toBeDefined()
+  })
+
+  it('adds a separately entered amount to the balance while the stranded cart stays selected', async () => {
+    await mount()
+    await chooseHat(2)
+    m.queries.payActiveNftHook = activeRead(null)
+    m.queries.payShopRoutes = { data: {}, isLoading: false }
+    m.queries.payShopCredits = { isError: true, isLoading: false }
+    await rerender()
+    const modeSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Payment mode"]')!
+    await act(async () => {
+      modeSelect.value = 'addbalance'
+      modeSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(amountField().value).toBe('')
+    await typeAmount('1')
+    await waitUntil(() => !button('Add').disabled)
+    expect(button('Add').disabled).toBe(false)
+    await click('Add')
+    await confirmReview()
+    await waitUntil(() => wallet.awaits(sentHash(1)))
+    expect(wallet.writes()).toEqual([{ functionName: 'addToBalanceOf', account: ALICE }])
+    await act(async () => wallet.confirm(sentHash(1)))
+    await waitUntil(() => !!button('Done', false))
+    await click('Done')
+    expect(cart.quantities).toEqual({ 1: 2 })
+  })
+
+  it('keeps a cart whose collection stops being active, refuses checkout, and pays the project only after an explicit clear', async () => {
+    await mount()
+    await chooseHat(2)
+    expect(amountField().value).toBe('0.002')
+
+    m.queries.payActiveNftHook = activeRead(null)
+    await rerender()
+    expect(cart.count).toBe(2)
+    expect(cart.items[1].name).toBe('Hat')
+    expect(host.textContent).toContain(`${UNAVAILABLE} ${NO_MINT}`)
+    expect(host.textContent).toContain('Hat')
+    expect(host.textContent).not.toContain('Amount due')
+    expect(button('Pay').disabled).toBe(true)
+    expect(host.querySelector<HTMLButtonElement>('[aria-label="Add one Hat"]')!.disabled).toBe(true)
+    await click('Pay')
+    expect(host.querySelector('[data-tx-confirm]')).toBeNull()
+
+    await click('Clear cart and pay project')
+    expect(cart.count).toBe(0)
+    // The items' total never becomes a plain payment's amount.
+    expect(amountField().value).toBe('')
+    expect(button('Pay').disabled).toBe(true)
+    const before = tierCalls().length
+    await typeAmount('1')
+    await waitUntil(() => tierCalls().length > before && button('Pay', false)?.disabled === false)
+    const request = await confirmAndSend()
+    expect(request.args[2]).toBe(10n ** 18n)
+    expect(tierCalls().at(-1)!.tiers).toBeUndefined()
+  })
+
+  it('offers no way to pay the project from a kept cart while payments are paused', async () => {
+    await mount()
+    await chooseHat()
+    m.queries.payActiveNftHook = activeRead(null)
+    m.queries.paySurface = surfaceWith({ pausePay: true })
+    await rerender()
+    expect(cart.count).toBe(1)
+    expect(host.textContent).toContain(UNAVAILABLE)
+    expect(host.textContent).not.toContain(NO_MINT)
+    expect(host.textContent).not.toContain('Clear cart and pay project')
+  })
+
+  it('tells a failed collection read apart from an unavailable one, with a retry, and still takes a plain payment', async () => {
+    const refetch = vi.fn()
+    m.queries.payActiveNftHook = activeRead(null, { isSuccess: false, isError: true, refetch })
+    await mount()
+    expect(host.textContent).toContain(`Couldn't check whether NFT purchases are available on ${chainName(1)}.`)
+    expect(host.textContent).not.toContain(UNAVAILABLE)
+    expect(cardButtons().every(item => item.disabled)).toBe(true)
+    await click('Retry')
+    expect(refetch).toHaveBeenCalled()
+    await typeAmount('1')
+    await waitUntil(() => button('Pay', false)?.disabled === false)
+    expect(button('Pay').disabled).toBe(false)
+  })
+
+  it('adds nothing while the collection read is still unanswered', async () => {
+    m.queries.payActiveNftHook = activeRead(null, { data: undefined, isSuccess: false })
+    await mount()
+    expect(cardButtons().every(item => item.disabled)).toBe(true)
+    expect(host.textContent).not.toContain(UNAVAILABLE)
+  })
+
+  it('never moves a cart onto a replacement collection that reuses its tier IDs', async () => {
+    await mount()
+    await chooseHat()
+    // The project now sells another collection, active, whose tier 1 is another item.
+    m.queries.nativeInventory = shopOf(REPLACEMENT)
+    await rerender()
+    await settle()
+    expect(cart.count).toBe(1)
+    expect(cart.collection).toBe(COLLECTION.toLowerCase())
+    expect(cart.items[1].name).toBe('Hat')
+    expect(host.textContent).toContain(`The items in your cart are no longer sold on ${chainName(1)}.`)
+    expect(host.textContent).not.toContain('Amount due')
+    expect(button('Pay').disabled).toBe(true)
+    expect(cardButtons().every(item => item.disabled)).toBe(true)
+    // Neither a background registration nor an add from the replacement touches the chosen item.
+    await act(async () => {
+      cart.registerItem({ tierId: 1, name: 'Impostor' }, REPLACEMENT)
+      cart.setQuantity(1, 5, { tierId: 1, name: 'Impostor' }, REPLACEMENT)
+    })
+    expect(cart.quantities).toEqual({ 1: 1 })
+    expect(cart.items[1].name).toBe('Hat')
+    expect(tierCalls().some(args => args.tiers?.metadataIdTarget === REPLACEMENT)).toBe(false)
+    expect(wallet.writeContract).not.toHaveBeenCalled()
+  })
+
+  it('offers another chain for the items only once that chain is verified to sell them, and chooses nothing there', async () => {
+    m.resolveSuckers = async () => [{ peerChainId: 8453, projectId: 42n }]
+    await mount([[1, 42], [8453, 42]])
+    await chooseHat()
+    m.queries.payActiveNftHook = activeRead(null)
+    await rerender()
+    const offer = `Choose these items on ${chainName(8453)}`
+    expect(button(offer, false)).toBeUndefined()
+
+    m.queries.payNftRoutes = { data: [8453] }
+    await rerender()
+    await click(offer)
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Chain"]')!.value).toBe('8453')
+    // Nothing is carried over by tier ID: the item waits in its own chain's cart.
+    expect(cart.quantities).toEqual({ 1: 1 })
+    expect(host.textContent).not.toContain('Amount due')
+    expect(wallet.writeContract).not.toHaveBeenCalled()
+  })
+
+  describe('at the wallet', () => {
+    it('wallet-action:pay-a-project reads the active collection from the chain and sends the purchase while it still matches', async () => {
+      await mount()
+      await chooseHat()
+      m.resolveActiveHook = resolved(COLLECTION)
+      const request = await confirmAndSend()
+      expect(m.resolveActiveHook).toHaveBeenCalled()
+      expect((vi.mocked(m.resolveActiveHook!).mock.calls[0] as unknown[])[1]).toEqual({ chainId: 1, projectId: 42n, isRevnet: false })
+      expect(request.args[2]).toBe(10n ** 15n)
+    })
+
+    it('sends nothing when the active collection changed after the review, whatever the cached read says', async () => {
+      await mount()
+      await chooseHat()
+      await click('Pay')
+      await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+      // The form's cached read still names the reviewed collection; the chain no longer does.
+      m.resolveActiveHook = resolved(REPLACEMENT)
+      await confirmReview()
+      await waitUntil(() => !!dialogError() || wallet.writeContract.mock.calls.length > 0)
+      expect(wallet.writeContract).not.toHaveBeenCalled()
+      expect(dialogError()).toBe(NFT_COLLECTION_CHANGED_LINE)
+      expect(m.resolveActiveHook).toHaveBeenCalled()
+      expect(cart.count).toBe(1)
+    })
+
+    it('sends nothing when the chain has no active collection any more', async () => {
+      await mount()
+      await chooseHat()
+      await click('Pay')
+      await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+      m.resolveActiveHook = resolved(null)
+      await confirmReview()
+      await waitUntil(() => !!dialogError() || wallet.writeContract.mock.calls.length > 0)
+      expect(wallet.writeContract).not.toHaveBeenCalled()
+      expect(dialogError()).toBe(NFT_COLLECTION_CHANGED_LINE)
+    })
+
+    it('sends nothing when the last collection read fails', async () => {
+      await mount()
+      await chooseHat()
+      await click('Pay')
+      await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+      m.resolveActiveHook = vi.fn(async () => { throw new Error('rpc unavailable') })
+      await confirmReview()
+      await waitUntil(() => !!dialogError() || wallet.writeContract.mock.calls.length > 0)
+      expect(wallet.writeContract).not.toHaveBeenCalled()
+      expect(dialogError()).toBe(NFT_AUTHORITY_UNREAD_LINE)
+    })
+
+    describe('paying with an ERC-20', () => {
+      const USDC_CURRENCY = 909516616
+      beforeEach(() => {
+        m.token = 'erc20'
+        m.queries.nativeInventory = shopOf(COLLECTION, { currency: USDC_CURRENCY, decimals: 6 }, 1_000_000n)
+        m.queries.payShopRoutes = routeFor(USDC, 10n ** 6n)
+      })
+
+      it('reads again after the approval confirms, and never sends the payment once the collection changed', async () => {
+        await mount()
+        await chooseHat()
+        m.resolveActiveHook = resolved(COLLECTION)
+        await click('Pay')
+        await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+        await confirmReview()
+        await waitUntil(() => wallet.awaits(sentHash(1)))
+        expect(wallet.writes()).toEqual([{ functionName: 'approve', account: ALICE }])
+        // Read from the chain before the approval was asked for.
+        expect(m.resolveActiveHook).toHaveBeenCalled()
+
+        m.resolveActiveHook = resolved(REPLACEMENT)
+        await act(async () => wallet.confirm(sentHash(1)))
+        await waitUntil(() => !!dialogError() || wallet.writes().length > 1)
+        expect(wallet.writes()).toEqual([{ functionName: 'approve', account: ALICE }])
+        expect(dialogError()).toBe(NFT_COLLECTION_CHANGED_LINE)
+        expect(m.resolveActiveHook).toHaveBeenCalled()
+      })
+
+      it('never asks for the approval once the collection changed', async () => {
+        await mount()
+        await chooseHat()
+        await click('Pay')
+        await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+        m.resolveActiveHook = resolved(REPLACEMENT)
+        await confirmReview()
+        await waitUntil(() => !!dialogError() || wallet.writeContract.mock.calls.length > 0)
+        expect(wallet.writeContract).not.toHaveBeenCalled()
+        expect(dialogError()).toBe(NFT_COLLECTION_CHANGED_LINE)
+      })
+
+      it('never asks for the payment signature once the collection changed', async () => {
+        const authorization = {
+          chainId: 1 as const, token: USDC, spender: TERMINAL, amount: 1_000_000n,
+          expiration: 2_000_000_000, nonce: 3, sigDeadline: 2_000_000_000n,
+        }
+        const data = { kind: 'permit2', needsTokenApproval: false, authorization }
+        m.queries.payAuthorization = { data, refetch: vi.fn(async () => ({ data })) }
+        // As the real signing does: the panel's own last check runs before the wallet is asked.
+        const signed = vi.fn()
+        const allowanceReview = Promise.withResolvers<void>()
+        permit.sign = vi.fn(async (_authorization: unknown, _account: unknown, lastCheck: () => Promise<void>) => {
+          await allowanceReview.promise
+          await lastCheck()
+          signed()
+          return { owner: ALICE, authorization, signature: `0x${'cd'.repeat(65)}` }
+        }) as never
+        await mount()
+        await chooseHat()
+        await click('Pay')
+        await waitUntil(() => vi.mocked(permit.sign).mock.calls.length > 0)
+        expect(permit.sign).toHaveBeenCalledTimes(1)
+        m.resolveActiveHook = resolved(REPLACEMENT)
+        await act(async () => allowanceReview.resolve())
+        await waitUntil(() => !!dialogError() || signed.mock.calls.length > 0)
+        expect(m.resolveActiveHook).toHaveBeenCalled()
+        expect(signed).not.toHaveBeenCalled()
+        expect(wallet.writeContract).not.toHaveBeenCalled()
+        expect(dialogError()).toBe(NFT_COLLECTION_CHANGED_LINE)
+      })
+    })
   })
 })

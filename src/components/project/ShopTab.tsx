@@ -82,6 +82,8 @@ import {
   type TierMedia,
 } from '@/hooks/useShop721'
 import { readShop } from '@/lib/shop-read'
+import { useActiveNftHook } from '@/hooks/useActiveNftHook'
+import { nftPurchaseStatus, sameCollection } from '@/lib/nft-checkout-authority'
 import { DefifaInventory } from '@/components/project/DefifaInventory'
 import dynamic from 'next/dynamic'
 import { isStickyHook } from '@/lib/sticky'
@@ -173,7 +175,7 @@ export function ShopTab({
   const { deployments: chains, line: pairLine } = useLinkedDeployments([chainId, projectId], listed)
   const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
   const { address } = useViewedAccount()
-  const { quantities: cart, count: cartCount } = useShopCart()
+  const { quantities: cart, count: cartCount, collection: cartCollection } = useShopCart()
   const [category, setCategory] = useState<number | null>(null)
   const [addItemsOpen, setAddItemsOpen] = useState(false)
   const [detailTierId, setDetailTierId] = useState<number | null>(null)
@@ -181,6 +183,9 @@ export function ShopTab({
   const [itemEdit, setItemEdit] = useState<{ tierId: number; mode: ShopItemMode } | null>(null)
 
   const { data: shop, isLoading, isError, isFetching, refetch } = useShop721(chainId, projectId, isRevnet)
+  // The inventory shows a collection whether or not payments reach it: items are added only while
+  // the chain's active pay hook is this collection. A native market sells through its own checkout.
+  const authority = useActiveNftHook(chainId, projectId, isRevnet, !!shop && shop.protocol !== 'defifa')
 
   // Collection name/symbol — the 721 hook is itself the collection contract.
   const { data: collectionMeta } = useReadContracts({
@@ -232,7 +237,8 @@ export function ShopTab({
       : shop.tiers.filter(tier => tier.category === activeCategory)
   }, [shop, activeCategory])
   const cartTotal = useMemo(() => {
-    if (!shop) return 0n
+    // Items chosen in another collection are not priced by this one's tiers.
+    if (!shop || !sameCollection(cartCollection, shop.hook)) return 0n
     return shop.tiers.reduce(
       (total, tier) =>
         total +
@@ -240,7 +246,7 @@ export function ShopTab({
           BigInt(cart[tier.id] ?? 0),
       0n,
     )
-  }, [shop, cart])
+  }, [shop, cart, cartCollection])
   const detailTier =
     detailTierId == null
       ? null
@@ -333,6 +339,11 @@ export function ShopTab({
     return <div className="space-y-4"><DefifaInventory shop={shop} /><DefifaOwnedNfts chainId={chainId} projectId={projectId} shop={shop} /></div>
   }
 
+  const purchaseStatus = nftPurchaseStatus(authority, shop.hook)
+  const cartHere = cartCount > 0 && sameCollection(cartCollection, shop.hook)
+  // One collection per cart, and only the one payments mint from now.
+  const canAdd = purchaseStatus === 'active' && (cartCount === 0 || cartHere)
+
   const collectionName = String(collectionMeta?.[0]?.result ?? '').trim()
   const collectionSymbol = String(collectionMeta?.[1]?.result ?? '').trim()
 
@@ -361,6 +372,21 @@ export function ShopTab({
     <div className="space-y-5">
       {isError ? <ShopReadFailed message="Couldn't refresh the shop." fetching={isFetching} retry={refetch} /> : null}
       <ShopMediaStatus failed={media.hasFailures} fetching={media.isFetching} retry={media.refetch} />
+      {shop.tiers.length === 0 ? null : purchaseStatus === 'unreadable' ? (
+        <ShopReadFailed
+          message={`Couldn't check whether NFT purchases are available on ${chainName(chainId)}.`}
+          fetching={authority.isFetching}
+          retry={authority.refetch}
+        />
+      ) : purchaseStatus === 'inactive' ? (
+        <p role="status" className="callout callout-info text-sm">
+          NFT purchases are unavailable on {chainName(chainId)}.
+        </p>
+      ) : purchaseStatus === 'active' && cartCount > 0 && !cartHere ? (
+        <p role="status" className="callout callout-info text-sm">
+          The items in your cart are no longer sold on {chainName(chainId)}.
+        </p>
+      ) : null}
       <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
         {shop.tiers.length > 0 ? addItemsButton : null}
         {addManagerLink}
@@ -416,6 +442,8 @@ export function ShopTab({
                 key={tier.id}
                 tier={tier}
                 media={mediaById?.[tier.id]}
+                collection={shop.hook}
+                canAdd={canAdd}
                 pricing={shop.pricing}
                 transfersPaused={
                   shop.transfersPaused && !!tier.flags?.transfersPausable
@@ -480,6 +508,7 @@ export function ShopTab({
           chainId={chainId}
           projectId={projectId}
           hook={shop.hook}
+          canAdd={canAdd}
           issueTokensForSplits={shop.configFlags?.issueTokensForSplits ?? false}
           chains={chains}
           tier={detailTier}
@@ -548,11 +577,10 @@ export function ShopTab({
           className="fixed bottom-4 left-4 right-4 z-50 flex min-h-[52px] items-center justify-between rounded-xl bg-bluebs-600 px-5 text-sm font-medium text-white shadow-xl lg:sticky lg:left-auto lg:right-auto lg:z-10 lg:w-full"
         >
           <span>
-            Checkout, {cartCount} item{cartCount === 1 ? '' : 's'}
+            {canAdd ? 'Checkout' : 'Review cart'}, {cartCount} item{cartCount === 1 ? '' : 's'}
           </span>
           <span className="tabular-nums">
-            {formatTokenAmount(cartTotal, shop.pricing.decimals)}{' '}
-            {shop.pricing.symbol} →
+            {canAdd ? `${formatTokenAmount(cartTotal, shop.pricing.decimals)} ${shop.pricing.symbol} ` : ''}→
           </span>
         </button>
       ) : null}
@@ -1369,9 +1397,10 @@ function StoreMediaPreview({
  * The cart-facing view of a tier both the card and the detail modal derive:
  * supply/discount state, the registered cart item, and its live quantity.
  */
-function useTierCartItem(tier: ShopTier, media: TierMedia | undefined) {
-  const { quantityOf, setQuantity, registerItem } = useShopCart()
-  const quantity = quantityOf(tier.id)
+function useTierCartItem(tier: ShopTier, media: TierMedia | undefined, collection: Address, canAdd: boolean) {
+  const { quantityOf, setQuantity, registerItem, collection: cartCollection } = useShopCart()
+  // A tier ID chosen in another collection is not this item.
+  const quantity = sameCollection(cartCollection, collection) ? quantityOf(tier.id) : 0
   const unlimited = tier.initial >= TIER_UNLIMITED_SUPPLY
   const soldOut = !unlimited && tier.remaining <= 0
   const cap = unlimited ? 99 : tier.remaining
@@ -1386,14 +1415,20 @@ function useTierCartItem(tier: ShopTier, media: TierMedia | undefined) {
     [tier.id, media?.name, media?.image],
   )
 
-  useEffect(() => registerItem(item), [item, registerItem])
+  useEffect(() => registerItem(item, collection), [item, collection, registerItem])
 
   return {
     quantity,
-    setQuantity,
+    /** Add one, only while this collection is the one payments mint from. */
+    add: () => {
+      if (canAdd && !soldOut && quantity < cap) setQuantity(tier.id, quantity + 1, item, collection)
+    },
+    remove: () => {
+      if (quantity > 0) setQuantity(tier.id, quantity - 1, item, collection)
+    },
+    addDisabled: !canAdd || soldOut || quantity >= cap,
     unlimited,
     soldOut,
-    cap,
     discounted,
     effective,
     item,
@@ -1403,26 +1438,33 @@ function useTierCartItem(tier: ShopTier, media: TierMedia | undefined) {
 function TierCard({
   tier,
   media,
+  collection,
+  canAdd,
   pricing,
   transfersPaused,
   onOpen,
 }: {
   tier: ShopTier
   media: TierMedia | undefined
+  /** The collection this item belongs to. */
+  collection: Address
+  /** Payments mint from this collection now, and the cart holds no other's items. */
+  canAdd: boolean
   pricing: Shop['pricing']
   transfersPaused: boolean | null
   onOpen: () => void
 }) {
   const {
     quantity,
-    setQuantity,
+    add,
+    remove,
+    addDisabled,
     unlimited,
     soldOut,
-    cap,
     discounted,
     effective,
     item,
-  } = useTierCartItem(tier, media)
+  } = useTierCartItem(tier, media, collection, canAdd)
 
   return (
     <div
@@ -1497,10 +1539,10 @@ function TierCard({
           <QuantityStepper
             quantity={quantity}
             itemName={item.name}
-            onRemove={() => setQuantity(tier.id, quantity - 1, item)}
-            onAdd={() => setQuantity(tier.id, Math.min(cap, quantity + 1), item)}
+            onRemove={remove}
+            onAdd={add}
             disabledRemove={quantity <= 0}
-            disabledAdd={soldOut || quantity >= cap}
+            disabledAdd={addDisabled}
           />
         </div>
 
@@ -1519,6 +1561,7 @@ function TierDetailModal({
   chainId,
   projectId,
   hook,
+  canAdd,
   issueTokensForSplits,
   chains,
   tier,
@@ -1536,6 +1579,8 @@ function TierDetailModal({
   chainId: JBChainId
   projectId: number
   hook: Address
+  /** Payments mint from this collection now, and the cart holds no other's items. */
+  canAdd: boolean
   issueTokensForSplits: boolean
   chains: [number, number][]
   tier: ShopTier
@@ -1550,14 +1595,15 @@ function TierDetailModal({
 }) {
   const {
     quantity,
-    setQuantity,
+    add,
+    remove,
+    addDisabled,
     unlimited,
     soldOut,
-    cap,
     discounted,
     effective,
     item,
-  } = useTierCartItem(tier, media)
+  } = useTierCartItem(tier, media, hook, canAdd)
   const pausedEveryStage =
     isRevnet &&
     !!transferPauseByStage?.length &&
@@ -1689,7 +1735,7 @@ function TierDetailModal({
             <div className="mt-4 flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setQuantity(tier.id, quantity - 1, item)}
+                onClick={remove}
                 disabled={quantity <= 0}
                 aria-label={`Remove one ${item.name}`}
                 className="btn-secondary flex h-10 w-10 items-center justify-center !px-0 disabled:opacity-40"
@@ -1701,10 +1747,8 @@ function TierDetailModal({
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  setQuantity(tier.id, Math.min(cap, quantity + 1), item)
-                }
-                disabled={soldOut || quantity >= cap}
+                onClick={add}
+                disabled={addDisabled}
                 aria-label={`Add one ${item.name}`}
                 className="btn-primary flex h-10 min-w-10 items-center justify-center !px-3 disabled:opacity-40"
               >

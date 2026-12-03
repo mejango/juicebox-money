@@ -397,3 +397,23 @@ Review (P1, 2026-12-01): the preview keys are now built from one family definiti
 The production dependency audit required DOMPurify 3.4.18. The sanitizer tests, production dependency tree, and audit with its existing reviewed exceptions passed. Focused regressions include 210 launch tests, 90 payment tests and 23 effective-draft and allowance tests.
 
 The production build and rendered-route budgets passed. The create page loads 410.5 KiB gzip within its 413 KiB limit. The 4.3 KiB launch review module loads when review opens. Total JavaScript is 1980.7 KiB gzip, and the aggregate budget rounds to 1981 KiB. The full unit run passed 3690 of 3691 cases before a test-only correction to await the lazy wallet balance component. All 17 balance tests then passed.
+
+## NFT collection checkout authority, December 3 2026
+
+## Plan refinement
+- **Objective:** Keep inactive collections browsable and require an active matching collection for every NFT order, preserving the user's cart and plain contributions.
+- **System fit:** Resolve active pay-hook authority per selected chain, bind cart items to that verified collection, and re-read it immediately before wallet actions.
+- **Reuse and simplicity:** Use the SDK's active shop resolution, the existing shop/cart owners, and the established payment review sequence.
+- **Evidence and unknowns:** Current published SDK and client regression fixtures establish configuration and failure behavior. UI preflight cannot enforce inclusion-time execution.
+- **Verification:** Cover active/inactive/changed/unknown collections, free and ordinary checkout, explicit contribution recovery and real client UI entry points. Run release checks and review the full diff before publishing.
+- **Resource budget:** Fable implements only this client, with independent diff review and bounded local workers. Use existing release CI and avoid contract changes.
+
+- [x] Implement agreed checkout behavior and regressions with Claude Fable.
+- [x] Independently review purchase, approval, signature, recovery and ordinary contribution paths.
+- [x] Verify the active, inactive, unreadable and replacement-collection behavior with component and wallet tests.
+
+### Review
+
+The storefront keeps inventory visible and gates purchases on the effective collection for the selected chain. The cart retains its original collection when availability changes. Contribution and balance-addition paths accept an explicitly entered amount. Linked purchase suggestions require the same collection, selected tiers and metadata, an accepted direct payment asset and a simulated purchase at the destination price.
+
+Independent review covered signed Permit2 allowances, post-approval payment, Safe proposals and recovery of both current and legacy saved checkout identities. The final wallet check can refuse a changed collection before signing. A ruleset change after submission remains subject to protocol execution. The release workflow runs the locked production build, coverage, browser checks and bundle budgets on the pull request.

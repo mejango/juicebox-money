@@ -41,6 +41,7 @@ export async function invalidateProjectDisplayQueries(
           'yourPosition',
           'market',
           'payMarket',
+          'payActiveNftHook',
           'cashOutMarket',
           'marketFloor',
         ].includes(String(root))

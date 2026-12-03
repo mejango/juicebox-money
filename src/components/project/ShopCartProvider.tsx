@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
+import type { Address } from 'viem'
 
 type ShopCartItem = {
   tierId: number
@@ -21,19 +22,25 @@ type ShopCartItem = {
 type ChainCart = {
   quantities: Record<number, number>
   items: Record<number, ShopCartItem>
+  /** The collection (721 hook, lowercased) the quantities, names and artwork belong to. */
+  collection?: string
 }
 
-type ShopCartContextValue = ChainCart & {
+type ShopCartContextValue = Omit<ChainCart, 'collection'> & {
+  /** The collection the chosen items were chosen from: tier IDs mean nothing in any other. */
+  collection: Address | undefined
   count: number
   /** Items waiting in each chain's cart, this one's included. */
   countsByChain: Record<number, number>
   quantityOf: (tierId: number) => number
+  /** An increase names the collection it is chosen from; removing never needs one. */
   setQuantity: (
     tierId: number,
     quantity: number,
     item?: ShopCartItem,
+    collection?: Address,
   ) => void
-  registerItem: (item: ShopCartItem) => void
+  registerItem: (item: ShopCartItem, collection: Address) => void
   clear: () => void
 }
 
@@ -47,6 +54,16 @@ const ShopCartContext = createContext<{
 
 const itemCount = (cart: ChainCart) =>
   Object.values(cart.quantities).reduce((sum, quantity) => sum + quantity, 0)
+
+/**
+ * The cart as `collection` may change it. Chosen items stay with the collection they were chosen
+ * from (null: no change), so another collection reusing a tier ID never takes their place. An
+ * empty cart starts over for the new collection, without the last one's names and artwork.
+ */
+function cartFor(cart: ChainCart, collection: string): ChainCart | null {
+  if (cart.collection === collection) return cart
+  return itemCount(cart) > 0 ? null : { quantities: {}, items: {}, collection }
+}
 
 /**
  * One cart per chain of the mounted project page. Tier IDs belong to each chain's own 721 hook,
@@ -73,7 +90,7 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
   }
   const { carts, setCarts } = context
   const cartChainId = chainId ?? context.chainId
-  const { quantities, items } = carts[cartChainId] ?? EMPTY_CART
+  const { quantities, items, collection } = carts[cartChainId] ?? EMPTY_CART
 
   const update = useCallback(
     (next: (cart: ChainCart) => ChainCart) =>
@@ -85,8 +102,10 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
     [cartChainId, setCarts],
   )
 
-  const registerItem = useCallback((item: ShopCartItem) => {
-    update(cart => {
+  const registerItem = useCallback((item: ShopCartItem, itemCollection: Address) => {
+    update(current => {
+      const cart = cartFor(current, itemCollection.toLowerCase())
+      if (!cart) return current
       const previous = cart.items[item.tierId]
       if (
         previous &&
@@ -110,10 +129,14 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
   }, [update])
 
   const setQuantity = useCallback(
-    (tierId: number, rawQuantity: number, item?: ShopCartItem) => {
+    (tierId: number, rawQuantity: number, item?: ShopCartItem, itemCollection?: Address) => {
       const quantity = Math.max(0, Math.floor(rawQuantity || 0))
-      update(cart => {
-        if ((cart.quantities[tierId] ?? 0) === quantity) return cart
+      update(current => {
+        const held = current.quantities[tierId] ?? 0
+        if (held === quantity) return current
+        // Adding is choosing from a collection: unnamed, or not the cart's own, it adds nothing.
+        const cart = quantity < held ? current : itemCollection ? cartFor(current, itemCollection.toLowerCase()) : null
+        if (!cart) return current
         if (quantity === 0) {
           const next = { ...cart.quantities }
           delete next[tierId]
@@ -121,7 +144,7 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
         }
         return { ...cart, quantities: { ...cart.quantities, [tierId]: quantity } }
       })
-      if (item) registerItem(item)
+      if (item && itemCollection) registerItem(item, itemCollection)
     },
     [registerItem, update],
   )
@@ -141,6 +164,7 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
     () => ({
       quantities,
       items,
+      collection: collection as Address | undefined,
       count,
       countsByChain,
       quantityOf,
@@ -148,7 +172,7 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
       registerItem,
       clear,
     }),
-    [quantities, items, count, countsByChain, quantityOf, setQuantity, registerItem, clear],
+    [quantities, items, collection, count, countsByChain, quantityOf, setQuantity, registerItem, clear],
   )
 }
 
