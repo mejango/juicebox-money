@@ -64,13 +64,16 @@ import { useWallet } from "@/hooks/useWallet";
 import { preloadSignIn } from "@/providers/preload-sign-in";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import {
+  payTokenLabels,
+  pickedPayToken,
   pickedTokenIndex,
+  type PickedPayToken,
 } from "@/lib/pay-choices";
 import { useShopCart, useShopTabOpen } from "@/components/project/ShopCartProvider";
 import { contractReverted } from "@/lib/errors";
-import { formatTokenAmount, formatUsd18 } from "@/lib/format";
+import { exactUnits, excessDecimals, formatTokenAmount, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
-import { tokenSymbol } from "@/lib/token-symbol";
+import { isCanonicalUsdc, tokenSymbol } from "@/lib/token-symbol";
 import {
   buildAddToBalanceRequest,
   buildErc20ApproveRequest,
@@ -393,10 +396,9 @@ export function PayPanel({
   // ETH/USDC router option never shadows a USDC/ETH project's real token — the
   // documented fund-loss desync. (website/ chooseRefinedPayToken parity.)
   const [tokenTouched, setTokenTouched] = useState(false);
-  // The (address+route) identity of the user's pick, so a background refetch or
-  // chain switch remaps the index to the same token rather than clobbering it.
-  const selectedKeyRef = useRef<string | null>(null);
-  const selectedSymbolRef = useRef("");
+  // The identity of the token on screen, so a background refetch or chain switch
+  // keeps that exact token (or its verified equivalent) and never a lookalike.
+  const pickedRef = useRef<PickedPayToken | null>(null);
   /** A picked token the current chain does not accept, until the payer moves on. */
   const [droppedToken, setDroppedToken] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
@@ -527,8 +529,9 @@ export function PayPanel({
   // The empty fallback is only used before the queried pay surface exists.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const contexts = surface?.contexts ?? [];
-  const context = contexts[Math.min(tokenIndex, contexts.length - 1)] as
+  const context = (droppedToken === null ? contexts[Math.min(tokenIndex, contexts.length - 1)] : undefined) as
     PayContext | undefined;
+  const tokenLabels = payTokenLabels(contexts);
   const symbol = context?.symbol ?? nativeSymbol;
   const decimals = context?.decimals ?? 18;
   const isNative =
@@ -543,32 +546,28 @@ export function PayPanel({
     enabled: isConnected,
   });
 
-  // Keep the index in lock-step with the token list as it (re)resolves. If the
-  // user hasn't touched the selector, always default to list[0] (the real
-  // accounting token). If they have, re-find their exact pick (address+route);
-  // if it's gone, fall back to list[0] and forget the touch.
+  // Keep the index in lock-step with the token list as it (re)resolves. With no
+  // pick and no amount, default to list[0] (the real accounting token). A pick,
+  // or digits typed for the token on screen, stays with that exact token and
+  // route. When the list no longer has it, the digits go and the payer picks again.
   useEffect(() => {
     const list = surface?.contexts;
     if (!list || list.length === 0) return;
-    if (!tokenTouched) {
-      if (tokenIndex !== 0) setTokenIndex(0);
-      return;
-    }
-    const key = selectedKeyRef.current;
-    if (!key) return;
-    const idx = pickedTokenIndex(list, key, selectedSymbolRef.current, payTokenKey);
-    if (idx >= 0) {
-      if (idx !== tokenIndex) setTokenIndex(idx);
-      selectedKeyRef.current = payTokenKey(list[idx]);
-    } else {
+    const picked = pickedRef.current;
+    const found =
+      picked && (tokenTouched || amount.trim())
+        ? pickedTokenIndex(list, picked, chainId, payTokenKey)
+        : 0;
+    if (found < 0 && picked) {
       // The digits typed were for the dropped token.
-      setDroppedToken(selectedSymbolRef.current);
+      setDroppedToken(picked.symbol);
       setAmount("");
       setDebouncedAmount("");
-      selectedKeyRef.current = null;
       setTokenTouched(false);
-      setTokenIndex(0);
     }
+    const next = Math.max(found, 0);
+    if (next !== tokenIndex) setTokenIndex(next);
+    pickedRef.current = pickedPayToken(list[next], chainId, payTokenKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surface, tokenTouched]);
 
@@ -585,11 +584,13 @@ export function PayPanel({
     try {
       const trimmed = debouncedAmount.trim();
       if (!trimmed || Number(trimmed) <= 0) return 0n;
-      return parseUnits(trimmed, decimals);
+      // Never a rounded amount: digits the token cannot hold stop the payment instead.
+      return exactUnits(trimmed, decimals);
     } catch {
       return 0n;
     }
   }, [debouncedAmount, decimals]);
+  const amountTooFine = excessDecimals(debouncedAmount, decimals);
 
   const payActionLabel = notStarted
     ? "Soon"
@@ -792,7 +793,7 @@ export function PayPanel({
   // Selecting an item from either surface moves the currency selector to the
   // best verified checkout token instead of silently discarding the cart.
   useEffect(() => {
-    if (cartCount === 0 || shopRoutesLoading || shopMatchesToken) return;
+    if (droppedToken !== null || cartCount === 0 || shopRoutesLoading || shopMatchesToken) return;
     const preferred = supportedShopContextIndexes
       .map((index) => ({ index, context: contexts[index] }))
       .sort((a, b) => {
@@ -803,15 +804,20 @@ export function PayPanel({
                 candidate.token.toLowerCase() === NATIVE_TOKEN.toLowerCase()
               ? 2
               : shop?.pricingCurrency === BASE_CURRENCY_USD &&
-                  candidate.symbol.toUpperCase() === "USDC"
+                  isCanonicalUsdc(candidate.token, chainId)
                 ? 2
                 : 1;
         return score(b.context) - score(a.context);
       })[0];
     if (!preferred) return;
+    if (context && (amount.trim() || tokenTouched)) {
+      setDroppedToken(context.symbol);
+      setAmount("");
+      setDebouncedAmount("");
+      return;
+    }
     setTokenIndex(preferred.index);
-    selectedKeyRef.current = payTokenKey(preferred.context);
-    selectedSymbolRef.current = preferred.context.symbol;
+    pickedRef.current = pickedPayToken(preferred.context, chainId, payTokenKey);
     setTokenTouched(true);
   }, [
     cartCount,
@@ -819,7 +825,12 @@ export function PayPanel({
     shopMatchesToken,
     supportedShopContextIndexes,
     contexts,
+    context,
+    amount,
+    tokenTouched,
+    droppedToken,
     shop?.pricingCurrency,
+    chainId,
   ]);
 
   const shopPricingSymbol =
@@ -1270,6 +1281,8 @@ export function PayPanel({
   // One guard for the Pay button and for submit, which re-enters after a
   // queued preparation: whatever changed meanwhile still blocks the review.
   const formClosed =
+    droppedToken !== null ||
+    amountTooFine ||
     !pairCheck.linked ||
     notStarted ||
     surfaceError ||
@@ -1387,7 +1400,7 @@ export function PayPanel({
   const sequenceRows: TxConfirmRow[] = [
     {
       label: "Send",
-      value: `${formatTokenAmount(sequenceSummary?.amountRaw ?? amountRaw, decimals)} ${symbol}`,
+      value: `${formatUnits(sequenceSummary?.amountRaw ?? amountRaw, decimals)} ${tokenLabels[tokenIndex] ?? symbol}`,
       strong: true,
     },
     { label: "On", value: chainName(chainId) },
@@ -1619,13 +1632,6 @@ export function PayPanel({
   const switchChain = (value: string) => {
     const next = chains.find(([cid]) => cid === Number(value));
     if (!next) return;
-    setDroppedToken(null);
-    // Digits typed for a token stay with that token: its new chain's list keeps it or says it can't.
-    if (context && amount.trim() && !selectedKeyRef.current) {
-      selectedKeyRef.current = payTokenKey(context);
-      selectedSymbolRef.current = context.symbol;
-      setTokenTouched(true);
-    }
     setDeployment({
       chainId: next[0] as JBChainId,
       projectId: next[1],
@@ -1777,7 +1783,7 @@ export function PayPanel({
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            disabled={busy}
+            disabled={busy || droppedToken !== null}
             placeholder="0.00"
             aria-label="Amount"
             className={CHECKOUT_AMOUNT_INPUT_CLASS}
@@ -1786,37 +1792,33 @@ export function PayPanel({
 {!surface ? (
             // The unit is unknown until the project's tokens are read: no token is implied meanwhile.
             surfaceError ? null : <Skeleton className="h-4 w-10 rounded" role="status" aria-label="Loading payment tokens" />
-          ) : contexts.length > 1 ? (
+          ) : contexts.length > 1 || droppedToken !== null ? (
             // Valued by INDEX, not address — a token can appear direct and
             // via-router, so the option must stay in lock-step with the
             // selected context (website/ fund-loss fix).
             <TextSelect
-              value={String(tokenIndex)}
+              value={droppedToken === null ? String(tokenIndex) : ""}
               onChange={(value) => {
-                setTokenTouched(true);
                 setDroppedToken(null);
                 const i = Number(value);
                 setTokenIndex(i);
                 // Remember the explicit pick so a refetch/chain-switch remaps
                 // to this exact token instead of snapping back to list[0].
                 const picked = contexts[i];
-                if (picked) {
-                  selectedKeyRef.current = payTokenKey(picked);
-                  selectedSymbolRef.current = picked.symbol;
-                }
+                if (picked) pickedRef.current = pickedPayToken(picked, chainId, payTokenKey);
                 setTokenTouched(true);
               }}
               disabled={busy}
               ariaLabel="Payment token"
               className="relative flex shrink-0 items-center gap-1 text-sm font-medium text-smoke-700"
-              labelClassName=""
+              labelClassName="max-w-36 truncate"
               selectClassName="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-              options={contexts.map((ctx, i) => ({
+              options={[...(droppedToken === null ? [] : [{ value: "", label: "Choose token", disabled: true }]), ...contexts.map((ctx, i) => ({
                 value: String(i),
-                label: ctx.symbol,
+                label: tokenLabels[i],
                 disabled:
                   cartCount > 0 && !shopRoutes?.[payTokenKey(ctx)]?.supported,
-              }))}
+              }))]}
             />
           ) : (
             <span className="flex shrink-0 items-center text-sm font-medium text-smoke-700">
@@ -2079,9 +2081,14 @@ export function PayPanel({
           </button>
       </div>
 
+      {amountTooFine ? (
+        <p className="mt-3 text-sm text-error-500" role="alert">
+          {symbol} amounts go to {decimals} decimal place{decimals === 1 ? "" : "s"}. Shorten the amount to continue.
+        </p>
+      ) : null}
       {droppedToken ? (
         <p className="mt-3 text-sm text-smoke-700" role="status">
-          {droppedToken} isn&apos;t accepted on {chainName(chainId)}.
+          The {droppedToken} you picked isn&apos;t offered the same way on {chainName(chainId)}. Choose a payment token, then enter the amount again.
         </p>
       ) : null}
       {otherChainCart && mode === "pay" ? (

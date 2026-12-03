@@ -1,0 +1,393 @@
+import { JB_CHAINS, NATIVE_TOKEN, type JBChainId } from '@bananapus/nana-sdk-core'
+import { BASE_CURRENCY_ETH, BASE_CURRENCY_USD, effectiveTierPrice } from '@bananapus/nana-sdk-core/v6'
+import type { ReviewContextRow } from '@bananapus/nana-sdk-core/review'
+import { formatUnits, type Address } from 'viem'
+import { PERMANENTLY_DISABLED_AUTHORITY } from '@/lib/draft'
+import { cashOutTaxValue, formatDateTime } from '@/lib/format'
+import {
+  autoIssuanceMintChain,
+  CASH_OUTS_OFF,
+  DEADLINE_LABELS,
+  FOREVER_SECONDS,
+  launchAccounting,
+  launchAcceptsAnyToken,
+  launchScheduleDescription,
+  lpSplitHookOn,
+  payoutLimitFor,
+  payoutSplitsFor,
+  projectStageCashOutTaxRate,
+  resolveStages,
+  surplusAllowanceFor,
+  type LaunchPlan,
+  type SplitConfig,
+  type StageRules,
+} from '@/lib/launch'
+import { CALLER_LABEL, isCallerSplit } from '@/lib/splits-types'
+import { isStickyHook, stickyRecipientLabel } from '@/lib/sticky'
+import { isCanonicalUsdc } from '@/lib/token-symbol'
+import { chainName } from '@/lib/urn'
+
+/**
+ * The launch as each chain encodes it, read from the compiled per-chain plan the encoder
+ * takes (`buildLaunchRequest`), never from the form. Chain overrides, an imported draft and
+ * the "Afterwards" stage all arrive here already resolved, so what is listed is what is signed.
+ * Amounts are exact, addresses whole.
+ */
+
+type LaunchReviewGroup ={ title: string; lines: string[] }
+export type LaunchReviewSection = { chainIds: number[]; groups: LaunchReviewGroup[] }
+
+export type LaunchReviewNames = {
+  /** Names for `plan.store.items`, in that order. */
+  items?: readonly string[]
+  /** The custom accounting token's symbol. */
+  customSymbol?: string
+  /** The owner is a Safe this launch creates, whose address is not set until it starts. */
+  ownerPending?: string
+}
+
+const SPLITS_TOTAL = 1_000_000_000
+const ZERO = /^0x0{40}$/i
+
+/** A fraction out of 10^`exponent` as an exact percent: no rounding, so 12.5% never reads as 13%. */
+function pct(value: number | bigint, exponent: number): string {
+  return `${formatUnits(BigInt(value) * 100n, exponent)}%`
+}
+
+function seconds(value: number): string {
+  if (value % 86_400 === 0) return `${value / 86_400} day${value === 86_400 ? '' : 's'}`
+  if (value % 3_600 === 0) return `${value / 3_600} hour${value === 3_600 ? '' : 's'}`
+  return `${value} seconds`
+}
+
+/** Where one split sends its share on `chainId`. `shop` splits have no caller to pay. */
+function splitDestination(split: SplitConfig, chainId: number, shop = false): string {
+  const lock = split.lockedUntil > 0 ? `, locked until ${formatDateTime(split.lockedUntil)}` : ''
+  if (isStickyHook(split.hook, chainId)) {
+    return `${stickyRecipientLabel(split, split.beneficiary)}${lock}`
+  }
+  if (!ZERO.test(split.hook)) {
+    const riders = [
+      ...(split.projectId > 0n ? [`project #${split.projectId}`] : []),
+      ...(ZERO.test(split.beneficiary) ? [] : [`recipient ${split.beneficiary}`]),
+    ]
+    const market = lpSplitHookOn(chainId)?.toLowerCase() === split.hook.toLowerCase()
+    return `${market ? 'Market maker hook' : 'Hook'} ${split.hook}${riders.length ? ` with ${riders.join(' and ')}` : ''}${lock}`
+  }
+  if (split.projectId > 0n) {
+    const how = split.preferAddToBalance
+      ? 'added to its balance, no tokens issued'
+      : `paid, its tokens to ${ZERO.test(split.beneficiary) ? (shop ? 'nobody named' : 'the distribution caller') : split.beneficiary}`
+    return `Project #${split.projectId} (${how})${lock}`
+  }
+  if (isCallerSplit(split)) return `${shop ? 'No recipient, stays with the project' : CALLER_LABEL}${lock}`
+  return `${split.beneficiary}${lock}`
+}
+
+function tokenOf(token: Address, chainId: number, names: LaunchReviewNames) {
+  if (token.toLowerCase() === NATIVE_TOKEN.toLowerCase()) return { symbol: 'ETH', label: 'ETH' }
+  // The chain's own USDC, by address: its address differs by chain, its name does not.
+  if (isCanonicalUsdc(token, chainId)) return { symbol: 'USDC', label: 'USDC' }
+  const symbol = names.customSymbol || 'tokens'
+  return { symbol, label: `${symbol} ${token}` }
+}
+
+function splitLines(
+  splits: readonly SplitConfig[],
+  chainId: number,
+  share: (percent: number) => string,
+  remainder: string | null,
+  shop = false,
+): string[] {
+  const allocated = splits.reduce((sum, split) => sum + split.percent, 0)
+  return [
+    ...splits.map(split => `${share(split.percent)} to ${splitDestination(split, chainId, shop)}`),
+    ...(remainder && allocated < SPLITS_TOTAL ? [`${share(SPLITS_TOTAL - allocated)} to ${remainder}`] : []),
+  ]
+}
+
+function stageLines(
+  plan: LaunchPlan,
+  stage: StageRules,
+  index: number,
+  chainId: JBChainId,
+  names: LaunchReviewNames,
+  owner: string,
+): string[] {
+  const revnet = plan.flavor === 'revnet'
+  const { contexts, baseCurrency } = launchAccounting(plan.accounting, plan.issuanceBase, chainId)
+  const base =
+    baseCurrency === BASE_CURRENCY_ETH ? 'ETH' : baseCurrency === BASE_CURRENCY_USD ? 'USD' : names.customSymbol || 'token'
+  const hasOwner = plan.owner?.toLowerCase() !== PERMANENTLY_DISABLED_AUTHORITY
+  const lines: string[] = []
+
+  lines.push(
+    stage.mustStartAtOrAfter > 0
+      ? `Starts at or after ${formatDateTime(stage.mustStartAtOrAfter)}`
+      : index === 0
+        ? 'Starts when the launch is mined'
+        : 'Starts when the previous one ends',
+  )
+  if (!revnet) {
+    lines.push(
+      stage.duration === 0
+        ? 'No set length: lasts until the next one starts'
+        : stage.duration === FOREVER_SECONDS
+          ? 'Lasts forever'
+          : `Lasts ${seconds(stage.duration)}, then repeats or moves on`,
+    )
+  }
+
+  const cut =
+    stage.weightCutPercent > 0
+      ? `, cut ${pct(stage.weightCutPercent, 9)} every ${revnet ? seconds(stage.issuanceCutFrequency) : 'cycle'}`
+      : ''
+  lines.push(
+    stage.weight === 1n && index > 0
+      ? `Issuance carries over from the previous one${cut}`
+      : stage.weight === 0n
+        ? 'No tokens issued for payments'
+        : `Issues ${formatUnits(stage.weight, 18)} tokens per ${base}${cut}`,
+  )
+  if (!revnet && stage.pausePay) lines.push('Payments paused')
+  if (stage.metadataExtra) lines.push(`Additional ruleset metadata: 0x${stage.metadataExtra.toString(16)}`)
+
+  if (stage.reservedPercent > 0) {
+    // A revnet's bucket is always fully allocated: the encoder gives the operator what is left.
+    // A project with no reserved splits sends the whole share to its owner.
+    lines.push(`${pct(stage.reservedPercent, 4)} of issued tokens reserved:`)
+    lines.push(
+      ...splitLines(
+        stage.reservedSplits,
+        chainId,
+        percent => `${pct(BigInt(stage.reservedPercent) * BigInt(percent), 13)} of issuance`,
+        revnet ? `the operator ${owner}` : `the project owner ${owner}`,
+      ).map(line => `  ${line}`),
+    )
+  } else {
+    lines.push('No tokens reserved')
+  }
+
+  if (!revnet) {
+    if (stage.payouts === 'none') {
+      lines.push('No payouts and no owner withdrawals')
+    } else {
+      for (const ctx of contexts) {
+        const token = tokenOf(ctx.token, chainId, names)
+        if (stage.payouts === 'routed') {
+          const limit = payoutLimitFor(plan, stage, ctx.token, chainId)
+          const splits = payoutSplitsFor(plan, stage, ctx.token, chainId)
+          if (limit === null) {
+            lines.push(`${token.label} payouts: all funds, with no limit, by share:`)
+            lines.push(...splitLines(splits, chainId, percent => pct(percent, 9), `the project owner ${owner}`).map(line => `  ${line}`))
+          } else if (limit === 0n) {
+            lines.push(`${token.label} payouts: none (limit 0)`)
+          } else {
+            lines.push(`${token.label} payouts: up to ${formatUnits(limit, ctx.decimals)} ${token.symbol} each cycle:`)
+            lines.push(
+              ...splitLines(
+                splits,
+                chainId,
+                percent => `${formatUnits((limit * BigInt(percent)) / BigInt(SPLITS_TOTAL), ctx.decimals)} ${token.symbol} (${pct(percent, 9)})`,
+                `the project owner ${owner}`,
+              ).map(line => `  ${line}`),
+            )
+          }
+        }
+        if (stage.surplusAllowanceOn && hasOwner) {
+          const allowance = surplusAllowanceFor(plan, stage, ctx.decimals)
+          lines.push(
+            allowance === null
+              ? `Owner can withdraw any amount of ${token.symbol}`
+              : `Owner can withdraw up to ${formatUnits(allowance, ctx.decimals)} ${token.symbol} each cycle`,
+          )
+        }
+      }
+      if (stage.holdFees) lines.push('Payout and withdrawal fees are held in the project')
+    }
+  }
+
+  const tax = revnet ? (stage.cashOutTaxRate ?? 0) : projectStageCashOutTaxRate(plan, stage, contexts, chainId)
+  lines.push(tax >= CASH_OUTS_OFF ? 'Cash outs off' : `Cash out tax ${cashOutTaxValue(tax)}`)
+  if (!revnet && plan.store.itemsRedeem) lines.push('Shop items cash out in place of tokens')
+
+  if (revnet) {
+    for (const row of stage.autoIssuances) {
+      lines.push(
+        `Mints ${formatUnits(row.count, 18)} tokens to ${row.beneficiary} on ${chainName(autoIssuanceMintChain(plan.chains, row.chainId))}`,
+      )
+    }
+    return lines
+  }
+
+  const powers = [
+    ...(stage.allowSetTerminals ? ['payment contracts'] : []),
+    ...(stage.allowSetController ? ['the contract that manages rules'] : []),
+    ...(stage.allowTerminalMigration ? ['where funds are held'] : []),
+    ...(stage.allowSetCustomToken ? ['the token'] : []),
+    ...(stage.allowAddAccountingContext ? ['accepted tokens'] : []),
+    // The encoder grants this to every custom-token project, whatever the stage says.
+    ...(stage.allowAddPriceFeed || plan.accounting.custom !== null ? ['price sources'] : []),
+  ]
+  if (hasOwner && stage.allowOwnerMinting) lines.push('Owner can create tokens without payment')
+  if (hasOwner && powers.length > 0) lines.push(`Owner can change ${powers.join(', ')}`)
+  if (stage.pauseCreditTransfers) lines.push('Unclaimed token transfers paused')
+  if (stage.pause721Transfers) lines.push('Transfers paused for shop items that allow pausing')
+  lines.push(
+    !hasOwner ? 'Nobody can change the rules' : stage.duration === FOREVER_SECONDS || plan.approvalDeadline === 'none'
+      ? 'New rules need no notice'
+      : plan.approvalDeadline === 'custom'
+        ? `New rules need approval from the contract ${plan.approvalCustomAddress ?? 'not set'}`
+        : `New rules need ${DEADLINE_LABELS[plan.approvalDeadline]} notice`,
+  )
+  return lines
+}
+
+function shopGroups(plan: LaunchPlan, chainId: JBChainId, names: LaunchReviewNames): LaunchReviewGroup[] {
+  const { store } = plan
+  const decimals = store.currency === 'usd' ? 6 : store.currency === 'token' ? (plan.accounting.custom?.decimals ?? 18) : 18
+  const unit = store.currency === 'usd' ? 'USD' : store.currency === 'token' ? names.customSymbol || 'tokens' : 'ETH'
+  const revnet = plan.flavor === 'revnet'
+  const hasAuthority = (revnet ? plan.operator : plan.owner)?.toLowerCase() !== PERMANENTLY_DISABLED_AUTHORITY
+  const operator = [
+    ...(store.operatorCanAdjustTiers ? ['add and remove items'] : []),
+    ...(store.operatorCanUpdateMetadata ? ['edit item details'] : []),
+    ...(store.operatorCanMint ? ['mint items'] : []),
+    ...(store.operatorCanIncreaseDiscount ? ['raise discounts'] : []),
+  ]
+  const locks = [
+    ...(store.noNewTiersWithReserves ? ['reserved items'] : []),
+    ...(store.noNewTiersWithVotes ? ['voting items'] : []),
+    ...(store.noNewTiersWithOwnerMinting ? ['owner-minted items'] : []),
+  ]
+  const shop: LaunchReviewGroup = {
+    title: 'Shop',
+    lines: [
+      `Collection ${store.name} (${store.symbol}), priced in ${unit}`,
+      store.items.length === 0 ? 'No items at launch' : `${store.items.length} item${store.items.length === 1 ? '' : 's'} at launch`,
+      ...(store.preventOverspending ? ['Payments above an item price are refused'] : []),
+      ...(store.issueTokensForSplits && !revnet ? ['Tokens are issued for the part of a sale that is split'] : []),
+      ...(locks.length > 0 ? [`Never added later: ${locks.join(', ')}`] : []),
+      ...(revnet && hasAuthority ? [operator.length > 0 ? `Operator can ${operator.join(', ')}` : 'Operator cannot change the shop'] : []),
+    ],
+  }
+  // The encoder sorts items by category; names follow the items they were given for.
+  const items = store.items
+    .map((item, index) => ({ item, name: names.items?.[index] || `Item ${index + 1}` }))
+    .sort((a, b) => a.item.category - b.item.category)
+    .map(({ item, name }): LaunchReviewGroup => {
+      const supply = chainId in item.perChainSupply ? item.perChainSupply[chainId] : item.supply
+      const price = effectiveTierPrice(item.price, item.discountPercent)
+      const splits = item.perChainSplits?.[chainId] ?? item.splits
+      return {
+        title: `Item: ${name}`,
+        lines: [
+          item.discountPercent > 0
+            ? // The hook counts a discount in half percents, out of 200.
+              `${price === 0n ? 'Free' : `Sells for ${formatUnits(price, decimals)} ${unit}`}: ${formatUnits(item.price, decimals)} ${unit} less ${formatUnits(BigInt(item.discountPercent) * 5n, 1)}%`
+            : `Sells for ${formatUnits(price, decimals)} ${unit}`,
+          ...(BigInt(item.encodedIpfsUri) ? [`Item metadata digest ${item.encodedIpfsUri}`] : []),
+          supply === null ? 'Unlimited quantity' : `Quantity ${supply}`,
+          ...(item.reserveFrequency > 0
+            ? [`1 more reserved for ${item.reserveBeneficiary ?? 'nobody'} with every ${item.reserveFrequency} sold`]
+            : []),
+          ...(item.splitPercent > 0
+            ? [
+                `${pct(item.splitPercent, 9)} of each sale is split, the rest goes to the project:`,
+                ...splitLines(
+                  splits,
+                  chainId,
+                  percent => `${pct(BigInt(item.splitPercent) * BigInt(percent), 18)} of the sale`,
+                  null,
+                  true,
+                ).map(line => `  ${line}`),
+              ]
+            : ['Each sale goes to the project']),
+          ...(item.category > 0 ? [`Category ${item.category}`] : []),
+          item.flags.allowCredits ? 'Shop credit accepted' : 'Shop credit refused',
+          ...(hasAuthority ? [item.flags.ownerCanEditDiscount && (!revnet || store.operatorCanIncreaseDiscount)
+            ? `The ${revnet ? 'operator' : 'owner'} can increase the discount` : 'The discount cannot be increased'] : []),
+          ...(hasAuthority && item.flags.allowOwnerMint && (!revnet || store.operatorCanMint) ? [`The ${revnet ? 'operator' : 'owner'} can mint it without payment`] : []),
+          ...(item.flags.cantBeRemoved ? ['Can never be removed from the shop'] : []),
+          revnet
+            ? item.flags.transfersPausable ? 'Cannot be transferred' : 'Transferable'
+            : item.flags.transfersPausable ? 'Transfers can be paused by the rules' : 'Transfers can never be paused',
+        ],
+      }
+    })
+  return [shop, ...items]
+}
+
+/** Everything one chain's launch encodes, as titled groups of lines. */
+export function chainLaunchReview(plan: LaunchPlan, chainId: number, names: LaunchReviewNames = {}): LaunchReviewGroup[] {
+  const id = chainId as JBChainId
+  const revnet = plan.flavor === 'revnet'
+  const authority = revnet ? plan.operator : plan.owner
+  const owner =
+    names.ownerPending ??
+    (!authority || ZERO.test(authority)
+      ? 'the wallet that launches'
+      : authority.toLowerCase() === PERMANENTLY_DISABLED_AUTHORITY
+        ? `nobody (the dead address ${authority})`
+        : authority)
+  const { contexts } = launchAccounting(plan.accounting, plan.issuanceBase, id)
+  const linked = plan.linkChains && plan.chains.length > 1
+  const stages = resolveStages(plan)
+  return [
+    {
+      title: revnet ? 'Operator' : 'Owner',
+      lines: [
+        owner,
+        ...(plan.multisigs ?? []).map(safe => `Safe ${safe.address}: ${safe.threshold} of ${safe.owners.length} signers, ${safe.owners.join(', ')}`),
+      ],
+    },
+    {
+      title: 'Accepts',
+      lines: [
+        ...contexts.map(ctx => tokenOf(ctx.token, chainId, names).label),
+        launchAcceptsAnyToken(plan.flavor, plan.allowAnyToken) ? 'Other tokens are swapped into these' : 'No other tokens',
+        linked
+          ? `Linked across ${plan.chains.map(chainName).join(', ')}. ${plan.accounting.custom ? 'Only project tokens bridge' : 'Bridged assets: project tokens and ' + plan.accounting.tokens.map(token => token.toUpperCase()).join(', ')}. ${plan.bridge === 'both' ? 'CCIP links every pair. Native bridges are used on eligible Ethereum–L2 routes for ETH.' : plan.bridge === 'native' ? 'Native Ethereum–L2 bridge' : 'CCIP bridges'}`
+          : 'Not linked to another chain',
+      ],
+    },
+    ...stages.map((stage, index) => ({
+      title: `${revnet ? 'Stage' : 'Ruleset'} #${index + 1}${!revnet && index >= plan.stages.length ? ' (afterwards)' : ''}`,
+      lines: stageLines(plan, stage, index, id, names, owner),
+    })),
+    ...shopGroups(plan, id, names),
+  ]
+}
+
+/** The review of every selected chain. Chains that encode the same thing share one section. */
+export function launchReview(
+  plans: Record<number, LaunchPlan>,
+  chainIds: readonly number[],
+  names: LaunchReviewNames = {},
+): LaunchReviewSection[] {
+  const sections: (LaunchReviewSection & { key: string })[] = []
+  for (const chainId of chainIds) {
+    const plan = plans[chainId]
+    if (!plan) throw new Error(`The launch settings for ${chainName(chainId)} are missing.`)
+    const groups = chainLaunchReview(plan, chainId, names)
+    const key = JSON.stringify(groups)
+    const same = sections.find(section => section.key === key)
+    if (same) same.chainIds.push(chainId)
+    else sections.push({ chainIds: [chainId], groups, key })
+  }
+  return sections.map(({ chainIds: ids, groups }) => ({ chainIds: ids, groups }))
+}
+
+/** The final wallet review reads the saved plan that built this exact call. */
+export function launchWalletRows(plan: LaunchPlan, chainId: number, fee: bigint, projectUri: string): ReviewContextRow[] {
+  const schedule = launchScheduleDescription(plan)
+  return [
+    { label: `Launch on ${chainName(chainId)}`, value: plan.projectName, lines: [
+      ...(plan.ticker ? [`Token symbol ${plan.ticker}`] : []), projectUri,
+      `Creation fee ${formatUnits(fee, 18)} ${JB_CHAINS[chainId as JBChainId].nativeTokenSymbol}`, ...(schedule ? [schedule] : []),
+    ] },
+    ...chainLaunchReview(plan, chainId).map(group => ({
+      label: group.title, value: group.lines[0], lines: group.lines.slice(1),
+    })),
+  ]
+}

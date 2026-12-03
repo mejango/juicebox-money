@@ -1,7 +1,10 @@
+import { effectiveTierPrice } from "@bananapus/nana-sdk-core/v6";
+import { formatUnits } from "viem";
+import { exactUnits } from "@/lib/format";
 import { reservedSupplyOk } from "@/lib/shop-reserves";
 import { decimalOk } from "@/lib/decimal";
 import { resolvedAddress } from "@/lib/ens";
-import { splitOk, splitsTotal, type DraftSplit } from "./SplitsEditor";
+import { shopSplitOk, splitsTotal, type DraftSplit } from "./SplitsEditor";
 
 export type DraftItem = {
   id: string;
@@ -82,13 +85,34 @@ export function itemSupplyOk(supply: string): boolean {
 
 export function itemDiscountOk(discountPct: string): boolean {
   if (discountPct.trim() === "") return true;
+  // The hook holds half a percent at a time: 12.3 would be stored as another discount.
   const n = Number(discountPct);
-  return Number.isFinite(n) && n >= 0 && n <= 100;
+  return /^(?:\d+(?:\.(?:0*|50*))?|\.(?:0+|50*))$/.test(discountPct.trim()) && n <= 100;
 }
 
-/** A percent off as the hook stores it: out of 200, half a percent each. */
+/** A percent off as the hook stores it: out of 200, half a percent each. Exact for any
+ *  discount `itemDiscountOk` accepts, and it refuses the rest instead of rounding them. */
 export function discountUnits(discountPct: string): number {
-  return Math.round(Number(discountPct || "0") * 2);
+  if (!itemDiscountOk(discountPct)) throw new Error("A discount goes from 0 to 100% in steps of 0.5.");
+  return Number(discountPct.trim() || "0") * 2;
+}
+
+/** An item's price as a shopper pays it: the discounted price the hook charges first,
+ *  then the list price it comes from. Free at 100% off, never the list price alone. */
+export function itemPriceText(
+  item: { price: string; discountPct?: string },
+  unit: string,
+  decimals: number,
+): string {
+  const list = `${item.price.trim()} ${unit}`;
+  const pct = item.discountPct?.trim() ?? "";
+  if (!pct || Number(pct) === 0 || !itemPriceOk(item.price) || !itemDiscountOk(pct)) return list;
+  try {
+    const price = effectiveTierPrice(exactUnits(item.price, decimals), discountUnits(pct));
+    return `${price === 0n ? "Free" : `${formatUnits(price, decimals)} ${unit}`} (${list} less ${Number(pct)}%)`;
+  } catch {
+    return list;
+  }
 }
 
 export function itemReserveOk(item: DraftItem, chainIds?: readonly number[]): boolean {
@@ -108,7 +132,7 @@ export function itemReserveOk(item: DraftItem, chainIds?: readonly number[]): bo
 
 function itemSplitsOk(item: DraftItem, chainIds?: readonly number[]): boolean {
   return (
-    item.splits.every((s) => splitOk(s, "percent", chainIds)) &&
+    item.splits.every((s) => shopSplitOk(s, chainIds)) &&
     splitsTotal(item.splits, "percent") <= 100
   );
 }

@@ -16,6 +16,8 @@ import createIllustration from "@/assets/illustrations/create.png";
 import {
   encodeFunctionData,
   parseUnits,
+  zeroAddress,
+  zeroHash,
   type Abi,
   type Address,
   type Hex,
@@ -120,9 +122,10 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
+import type { LaunchReviewSection } from "@/lib/launch-review";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
-import { isStickyRow, splitOk, type DraftSplit } from "./SplitsEditor";
+import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
 import { AddressField } from "./AddressField";
 import { validateAuthorityPolicy } from "@/lib/launch-multisig";
 import {
@@ -508,6 +511,13 @@ export function CreateForm() {
   /** A chain's saved launch the SDK's recovery is showing: held with its exit, or its one check. */
   const [launchRecovery, setLaunchRecovery] = useState<{ chainId: number; attempt: SavedAttempt<unknown>; kind?: "setup" | "relayr" } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const reviewFormatter = useQuery({
+    queryKey: ["launchReviewFormatter"],
+    queryFn: () => import("@/lib/launch-review").then(module => module.launchReview),
+    enabled: confirmOpen,
+    staleTime: Infinity,
+    retry: false,
+  });
   // Everything pinned + the assembled plan, once per run; retries reuse it
   // (inputs lock while busy). Building the plan up front also keeps its
   // validation throws inside launch()'s try.
@@ -1497,6 +1507,89 @@ export function CreateForm() {
     }
   };
 
+  /** One shop item as the launch encodes it, for metadata pinned at `encodedIpfsUri`.
+   *  The launch and the review before it read the same item. */
+  const toStoreItem = (item: DraftItem, encodedIpfsUri: `0x${string}`): StoreItem => {
+    const price = exactUnits(item.price, storePriceDecimals);
+    if (price === 0n) {
+      throw new Error(
+        `The price of "${item.name.trim()}" is too small — it rounds to 0.`,
+      );
+    }
+    // Split-sales rows: user enters % of the sale. splitPercent is the
+    // summed share (of 1e9); each split's percent is its relative share of
+    // that bucket, with the last row absorbing rounding.
+    const splitRows = item.splits.filter((s) => shopSplitOk(s, selected));
+    const totalSplitPct = splitRows.reduce((s, r) => s + Number(r.value), 0);
+    let splitPercent = 0;
+    let splits: SplitConfig[] = [];
+    // A split row can name a different recipient per chain (SplitsEditor exposes the
+    // overrides for store items too). The item's metadata is pinned once for every chain,
+    // but its recipients are NOT chain-independent — resolving them against one chain and
+    // reusing that everywhere silently pays chain[0]'s address on all the others.
+    const perChainSplits: Record<number, SplitConfig[]> = {};
+    if (totalSplitPct > 0) {
+      splitPercent = Math.round((totalSplitPct / 100) * 1e9);
+      const rel = splitShares(splitRows.map((r) => Number(r.value)));
+      const forChain = (chainId: number) =>
+        splitRows.map((r, i) => ({
+          percent: rel[i],
+          ...draftSplitRecipient(r, chainId),
+        }));
+      splits = forChain(selected[0]);
+      for (const chainId of selected) perChainSplits[chainId] = forChain(chainId);
+    }
+    const reserveOn = item.reserveN.trim() !== "";
+    const perChainSupply: Record<number, number | null> = {};
+    for (const [cid, v] of Object.entries(item.perChainSupply)) {
+      const trimmed = v.trim();
+      if (trimmed === "") continue;
+      perChainSupply[Number(cid)] =
+        trimmed === "unlimited" ? null : Number(trimmed);
+    }
+    return {
+      price,
+      supply: item.supply.trim() === "" ? null : Number(item.supply),
+      encodedIpfsUri,
+      splitPercent,
+      splits,
+      discountPercent: discountUnits(item.discountPct),
+      reserveFrequency: reserveOn ? Number(item.reserveN) : 0,
+      reserveBeneficiary: reserveOn
+        ? resolvedAddress(item.reserveBeneficiary)
+        : null,
+      category: item.category,
+      votingUnits: 0,
+      flags: {
+        allowOwnerMint: item.allowOwnerMint,
+        transfersPausable: item.transfersPausable,
+        cantBeRemoved: item.cantBeRemoved,
+        allowCredits: item.allowCredits,
+        ownerCanEditDiscount: item.ownerCanEditDiscount,
+      },
+      perChainSupply,
+      perChainSplits,
+    };
+  };
+
+  // The store collection deploys with every launch (even empty) so the
+  // project can stock it later without a ruleset change.
+  const toStore = (storeItems: StoreItem[]): LaunchPlan["store"] => ({
+    ...storeIdentity({ flavor, name, ticker, storeConfig }),
+    currency: effectiveStoreCurrency,
+    preventOverspending: storeConfig.preventOverspending,
+    noNewTiersWithReserves: storeConfig.noNewTiersWithReserves,
+    noNewTiersWithVotes: storeConfig.noNewTiersWithVotes,
+    noNewTiersWithOwnerMinting: storeConfig.noNewTiersWithOwnerMinting,
+    issueTokensForSplits: storeConfig.issueTokensForSplits,
+    itemsRedeem: storeConfig.itemsRedeem && itemsCashOut,
+    operatorCanAdjustTiers: storeConfig.operatorCanAdjustTiers,
+    operatorCanUpdateMetadata: storeConfig.operatorCanUpdateMetadata,
+    operatorCanMint: storeConfig.operatorCanMint,
+    operatorCanIncreaseDiscount: storeConfig.operatorCanIncreaseDiscount,
+    items: storeItems,
+  });
+
   /** Pin logo, project metadata, and store items. Returns everything the
    *  per-chain launches need. */
   const pinAll = async (): Promise<
@@ -1535,85 +1628,9 @@ export function CreateForm() {
           storeCategories.find((c) => c.id === item.category)?.name ||
           undefined,
       });
-      const price = exactUnits(item.price, storePriceDecimals);
-      if (price === 0n) {
-        throw new Error(
-          `The price of "${item.name.trim()}" is too small — it rounds to 0.`,
-        );
-      }
-      // Split-sales rows: user enters % of the sale. splitPercent is the
-      // summed share (of 1e9); each split's percent is its relative share of
-      // that bucket, with the last row absorbing rounding.
-      const splitRows = item.splits.filter((s) => splitOk(s, "percent", selected));
-      const totalSplitPct = splitRows.reduce((s, r) => s + Number(r.value), 0);
-      let splitPercent = 0;
-      let splits: SplitConfig[] = [];
-      // A split row can name a different recipient per chain (SplitsEditor exposes the
-      // overrides for store items too). The item's metadata is pinned once for every chain,
-      // but its recipients are NOT chain-independent — resolving them against one chain and
-      // reusing that everywhere silently pays chain[0]'s address on all the others.
-      const perChainSplits: Record<number, SplitConfig[]> = {};
-      if (totalSplitPct > 0) {
-        splitPercent = Math.round((totalSplitPct / 100) * 1e9);
-        const rel = splitShares(splitRows.map((r) => Number(r.value)));
-        const forChain = (chainId: number) =>
-          splitRows.map((r, i) => ({
-            percent: rel[i],
-            ...draftSplitRecipient(r, chainId),
-          }));
-        splits = forChain(selected[0]);
-        for (const chainId of selected) perChainSplits[chainId] = forChain(chainId);
-      }
-      const reserveOn = item.reserveN.trim() !== "";
-      const perChainSupply: Record<number, number | null> = {};
-      for (const [cid, v] of Object.entries(item.perChainSupply)) {
-        const trimmed = v.trim();
-        if (trimmed === "") continue;
-        perChainSupply[Number(cid)] =
-          trimmed === "unlimited" ? null : Number(trimmed);
-      }
-      pinned.push({
-        price,
-        supply: item.supply.trim() === "" ? null : Number(item.supply),
-        encodedIpfsUri: cidV0ToBytes32(itemPin.cid),
-        splitPercent,
-        splits,
-        discountPercent: discountUnits(item.discountPct),
-        reserveFrequency: reserveOn ? Number(item.reserveN) : 0,
-        reserveBeneficiary: reserveOn
-          ? resolvedAddress(item.reserveBeneficiary)
-          : null,
-        category: item.category,
-        votingUnits: 0,
-        flags: {
-          allowOwnerMint: item.allowOwnerMint,
-          transfersPausable: item.transfersPausable,
-          cantBeRemoved: item.cantBeRemoved,
-          allowCredits: item.allowCredits,
-          ownerCanEditDiscount: item.ownerCanEditDiscount,
-        },
-        perChainSupply,
-        perChainSplits,
-      });
+      pinned.push(toStoreItem(item, cidV0ToBytes32(itemPin.cid)));
     }
-    // The store collection deploys with every launch (even empty) so the
-    // project can stock it later without a ruleset change.
-    const store: LaunchPlan["store"] = {
-      ...storeIdentity({ flavor, name, ticker, storeConfig }),
-      currency: effectiveStoreCurrency,
-      preventOverspending: storeConfig.preventOverspending,
-      noNewTiersWithReserves: storeConfig.noNewTiersWithReserves,
-      noNewTiersWithVotes: storeConfig.noNewTiersWithVotes,
-      noNewTiersWithOwnerMinting: storeConfig.noNewTiersWithOwnerMinting,
-      issueTokensForSplits: storeConfig.issueTokensForSplits,
-      itemsRedeem: storeConfig.itemsRedeem && itemsCashOut,
-      operatorCanAdjustTiers: storeConfig.operatorCanAdjustTiers,
-      operatorCanUpdateMetadata: storeConfig.operatorCanUpdateMetadata,
-      operatorCanMint: storeConfig.operatorCanMint,
-      operatorCanIncreaseDiscount: storeConfig.operatorCanIncreaseDiscount,
-      items: pinned,
-    };
-    return { projectUri, store, salt: randomSalt() };
+    return { projectUri, store: toStore(pinned), salt: randomSalt() };
   };
 
   /**
@@ -1760,7 +1777,9 @@ export function CreateForm() {
           launchHoldRef.current = writeHolds.open({
             chainId, account: address!, safe: viaSafe, namespace: launchNamespace(launch), call: launchCall,
           });
-          const { sendReviewedWrite } = await import("@/lib/reviewed-send");
+          const [{ sendReviewedWrite }, { launchWalletRows }] = await Promise.all([
+            import("@/lib/reviewed-send"), import("@/lib/launch-review"),
+          ]);
           await sendReviewedWrite({
             account: address!,
             calls: [{
@@ -1771,6 +1790,7 @@ export function CreateForm() {
               intent: launchNamespace(launch),
             }],
             title: `Review launch on ${chainName(chainId)}`,
+            context: launchWalletRows(pinned.plans[chainId], chainId, launchCall.value, pinned.projectUri),
             locks,
             description: [launchScheduleDescription(pinned.plans[chainId]), viaSafe ? SAFE_NONCE_GUIDANCE : null].filter(Boolean).join("\n\n"),
             ...(viaSafe ? { confirmLabel: "Agree & continue to Safe" } : {}),
@@ -2063,7 +2083,7 @@ export function CreateForm() {
       openSignIn();
       return;
     }
-    if (!canLaunch) return;
+    if (!canLaunch || !compiled || !("sections" in compiled)) return;
     setLaunchError(null);
     try {
       let pinned = resumablePinned();
@@ -2276,7 +2296,7 @@ export function CreateForm() {
   /** The serializable wizard state (.jb file + localStorage draft).
    *  Uploaded files can't serialize and are dropped. */
   const buildDraft = (): CreateDraft => ({
-    v: 1,
+    v: 2,
     flavor,
     savedRules,
     name,
@@ -2612,7 +2632,60 @@ export function CreateForm() {
       </ul>
     ),
   }));
-  const launchRows: TxConfirmRow[] = [
+  // What each chain encodes, from the compiled plans: the ones this launch froze, else the
+  // ones pressing Launch would build from the form as it stands, chain overrides resolved.
+  const frozenPlans = pinnedRef.current?.plans ?? restoredSessionRef.current?.plans;
+  const compiled = ((): { sections: LaunchReviewSection[] } | { error: string } | null => {
+    if (!confirmOpen || !reviewFormatter.data) return null;
+    try {
+      const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
+      const plans = frozenPlans ??
+        buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
+      const chains = restoredSessionRef.current?.chains ?? selected;
+      return {
+        sections: reviewFormatter.data(plans, chains, {
+          // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
+          items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
+          customSymbol: frozenPlans ? undefined : customMeta?.symbol,
+          ownerPending: !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
+            ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates`
+            : undefined,
+        }),
+      };
+    } catch (error) {
+      return { error: friendlyError(error) };
+    }
+  })();
+  const compiledRows: TxConfirmRow[] = !compiled
+    ? []
+    : "error" in compiled
+      ? [{ label: "Details", value: `These settings can't be launched yet: ${compiled.error}` }]
+      : [
+          ...compiled.sections.map((section) => ({
+            label: compiled.sections.length === 1 && section.chainIds.length > 1
+              ? "On every chain"
+              : `On ${section.chainIds.map((id) => chainName(id)).join(", ")}`,
+            value: (
+              <div className="space-y-3 [overflow-wrap:anywhere]">
+                {section.groups.map((group, index) => (
+                  <div key={index}>
+                    <p className="font-medium">{group.title}</p>
+                    <ul className="mt-0.5 space-y-0.5">
+                      {group.lines.map((line, index) => (
+                        <li key={index} className={line.startsWith("  ") ? "pl-4" : undefined}>{line.trim()}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ),
+          })),
+          ...(frozenPlans ? [] : [{ label: "Timing", value: "Start times that are not scheduled are set when you start the launch." }]),
+        ];
+  const launchRows: TxConfirmRow[] = frozenPlans ? [
+    { label: "Project", value: Object.values(frozenPlans)[0]?.projectName },
+    ...compiledRows,
+  ] : [
     ...(scheduleDescription ? [{ label: "Schedule", value: scheduleDescription }] : []),
     ...authorityRows.slice(0, 2),
     ...(resolvedAuthoritySafe || createsAuthoritySafe ? [{
@@ -2645,7 +2718,10 @@ export function CreateForm() {
         ? (customMeta?.symbol ?? "TOKEN")
         : accepts.map((t) => (t === "eth" ? "ETH" : "USDC")).join(" + "),
     },
-    ...stageRows,
+    // The dialog lists what each chain encodes. The form's own short summary stands in
+    // only when that cannot be compiled, beside the reason.
+    ...(compiled && "sections" in compiled ? [] : stageRows),
+    ...compiledRows,
     ...(stickySplits.length > 0
       ? [
           {
@@ -2822,8 +2898,8 @@ export function CreateForm() {
           : undefined
       }
       activeIndex={launchActiveIndex}
-      status={phase === "pinning" ? "Saving your project details…" : relayrProgress}
-      error={launchError ?? stalledChain?.error ?? null}
+      status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
+      error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? null}
       busy={launchLocked}
       complete={phase === "done"}
       onClose={() => {
@@ -2831,8 +2907,12 @@ export function CreateForm() {
         setConfirmOpen(false);
         if (phase === "form") setLaunchError(null);
       }}
-      start={phase === "form" && !launchRecovery ? () => void launch() : undefined}
-      next={phase === "failed" ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() } : null}
+      start={phase === "form" && !launchRecovery && compiled && "sections" in compiled ? () => void launch() : undefined}
+      next={reviewFormatter.isError
+        ? { label: "Reload review", onClick: () => void reviewFormatter.refetch() }
+        : phase === "failed" && reviewFormatter.data
+          ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
+          : null}
     >
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
@@ -4032,6 +4112,7 @@ export function CreateForm() {
           items={items}
           onChange={setItems}
           currencyLabel={storeCurrencyLabel}
+          priceDecimals={storePriceDecimals}
           disabled={busy}
           categories={storeCategories}
           onAddCategory={(name) => {

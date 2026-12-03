@@ -1920,6 +1920,9 @@ function TierSaleRouting({
                     <StickyRecipient split={split} chainId={chainId} />
                   ) : split.projectId > 0n ? (
                     `Project ${split.projectId.toString()}`
+                  ) : !toHook && BigInt(split.beneficiary) === 0n ? (
+                    // A sale split with no recipient pays nobody: the hook leaves it in the project.
+                    'No recipient, stays with the project'
                   ) : (
                     <AddressLink
                       explorer={toHook}

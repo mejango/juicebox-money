@@ -1,7 +1,6 @@
-import { parseUnits } from 'viem'
 import { describe, expect, it } from 'vitest'
 
-import { currencyDecimals } from '@/components/project/FundsTab'
+import { allowanceInputAmount, currencyDecimals } from '@/components/project/FundsTab'
 import type { JBAccountingContext } from '@bananapus/nana-sdk-core/v6'
 
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' as const
@@ -38,7 +37,14 @@ describe('FundsTab currencyDecimals', () => {
 
   it('parses a $100 limit on a 6-dec USDC context as 100e6, not 100e18', () => {
     const decimals = currencyDecimals(USD_BASE_CURRENCY, usdcContext)
-    expect(parseUnits('100', decimals)).toBe(100_000_000n)
+    expect(allowanceInputAmount('100', decimals)).toBe(100_000_000n)
+  })
+
+  it('requires an exact positive amount before reviewing a withdrawal', () => {
+    const decimals = currencyDecimals(USD_BASE_CURRENCY, usdcContext)
+    expect(allowanceInputAmount('2.0000005', decimals)).toBe(0n)
+    expect(allowanceInputAmount('-1', decimals)).toBe(0n)
+    expect(allowanceInputAmount('2.0000010', decimals)).toBe(2_000_001n)
   })
 
   it('uses the context decimals for a token-currency limit', () => {

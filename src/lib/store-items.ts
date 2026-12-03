@@ -1,11 +1,12 @@
 import { reservedSupplyOk } from "@/lib/shop-reserves"
-import { exactUnits } from './format'
+import { exactUnits } from '@/lib/format'
+import { chainName } from '@/lib/urn'
 import type {
   DraftItem,
   StoreCategory,
 } from '@/components/create/StoreEditor'
 import { discountUnits } from '@/components/create/store-draft'
-import { splitOk } from '@/components/create/SplitsEditor'
+import { shopSplitOk } from '@/components/create/SplitsEditor'
 import { resolvedAddress } from '@/lib/ens'
 import { draftSplitRecipient } from '@/lib/split-recipient'
 import { cidV0ToBytes32 } from '@bananapus/nana-sdk-core'
@@ -90,19 +91,19 @@ export function storeItemsForChain(
       price = exactUnits(item.price, decimals)
     } catch {
       throw new Error(
-        `“${item.name.trim()}” has too many decimal places for this store.`,
+        `“${item.name.trim()}” has too many decimal places for ${chainName(chainId)}.`,
       )
     }
     if (price <= 0n) {
       throw new Error(
-        `The price of “${item.name.trim()}” is too small — it rounds to 0.`,
+        `The price of “${item.name.trim()}” must be greater than zero.`,
       )
     }
     if (price > (1n << 104n) - 1n) {
       throw new Error(`The price of “${item.name.trim()}” is too large.`)
     }
 
-    const splitRows = item.splits.filter(split => splitOk(split, 'percent', [chainId]))
+    const splitRows = item.splits.filter(split => shopSplitOk(split, [chainId]))
     const totalSplitPct = splitRows.reduce(
       (total, split) => total + Number(split.value),
       0,

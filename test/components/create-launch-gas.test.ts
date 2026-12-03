@@ -46,7 +46,7 @@ describe('direct launch submission and recovery boundaries', () => {
     expect(run).toContain('onUnsent: async () => {')
     // The whole direct run holds the launch lock: every journal write and the wallet check it.
     expect(run).toContain('withLaunchLock(locks => launchDirectChains(pinned, locks), LAUNCH_RUNNING_LINE)')
-    expect(run).toMatch(/title: `Review launch on \$\{chainName\(chainId\)\}`,\s*locks,/)
+    expect(run).toMatch(/title: `Review launch on \$\{chainName\(chainId\)\}`,\s*context: launchWalletRows\(pinned\.plans\[chainId\], chainId, launchCall\.value, pinned\.projectUri\),\s*locks,/)
   })
 
   it('retains original Safe call/proposal until authenticated inner proof and then verifies the project', () => {

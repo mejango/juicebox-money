@@ -121,7 +121,8 @@ const budgets = {
   // tab-aware polling: measured 2748.1 KiB.
   // 2749 -> 2751: the description's formatting buttons and preview: measured 2750.3 KiB.
   // Para removed: measured 1973.1 KiB, rounded up only.
-  allScripts: 1974 * KIB,
+  // Complete per-chain launch terms load on review; explicit split destinations and exact input checks: measured 1980.7 KiB.
+  allScripts: 1981 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }
@@ -288,6 +289,7 @@ if (largest.size > budgets.largestChunk) fail(`largest client chunk exceeds budg
 // downloads after it loads, which its HTML can't show.
 const lazyCode = [
   ['transaction review dialog', ['Raw transaction payload'], true],
+  ['launch review details', ['Tokens are issued for the part of a sale that is split'], true],
   ['deployment diagnostic dialog', ['Read-only checks of the selected project'], true],
   ...vendorWallets.map(([label, markers]) => [label, markers, false]),
 ]

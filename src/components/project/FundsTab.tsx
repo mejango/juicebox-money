@@ -37,7 +37,6 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import {
   formatUnits,
-  parseUnits,
   type Address,
   type PublicClient,
 } from 'viem'
@@ -55,12 +54,14 @@ import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
 import { FlowError, shortError } from '@/lib/errors'
 import {
+  exactUnits,
+  excessDecimals,
   fmtPct,
   formatTokenAmount,
   formatUsd18,
   treasuryUsdValue,
 } from '@/lib/format'
-import { tokenSymbol } from '@/lib/token-symbol'
+import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
 import { buildUseAllowanceRequest } from '@/lib/transaction-builders'
 
@@ -88,6 +89,16 @@ export function currencyDecimals(
   ctx: JBAccountingContext,
 ): number {
   return ctx.decimals
+}
+
+/** An allowance withdrawal can only be reviewed in whole token units. */
+export function allowanceInputAmount(amount: string, decimals: number): bigint {
+  try {
+    const units = exactUnits(amount, decimals)
+    return units > 0n ? units : 0n
+  } catch {
+    return 0n
+  }
 }
 
 function currencyLabel(
@@ -306,7 +317,7 @@ async function readChainFunds(
   const usd = treasuryUsdValue({
     balance,
     usdPrice,
-    symbol,
+    canonicalUsdc: isCanonicalUsdc(ctx.token, chainId),
     decimals: ctx.decimals,
   })
 
@@ -875,16 +886,7 @@ function FundsTxFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tx.phase])
 
-  const parsedAmount = useMemo(() => {
-    try {
-      const trimmed = amount.trim()
-      if (!trimmed || !Number.isFinite(Number(trimmed)) || Number(trimmed) <= 0)
-        return 0n
-      return parseUnits(trimmed, decimals)
-    } catch {
-      return 0n
-    }
-  }, [amount, decimals])
+  const parsedAmount = allowanceInputAmount(amount, decimals)
 
   const label = 'Use surplus allowance'
 
@@ -1042,7 +1044,7 @@ function FundsTxFlow({
         const rows: TxConfirmRow[] = [
           {
             label: 'Withdraw',
-            value: `${formatTokenAmount(parsedAmount, decimals)} ${amountLabel}`,
+            value: `${formatUnits(review.request.args[2], decimals)} ${amountLabel}`,
             strong: true,
           },
         ]
@@ -1050,11 +1052,11 @@ function FundsTxFlow({
         rows.push(
           {
             label: 'You get',
-            value: `~${formatTokenAmount(review.quote, ctx.decimals)} ${tokenSymbol}`,
+            value: `~${formatUnits(review.quote, ctx.decimals)} ${tokenSymbol}`,
           },
           {
             label: 'At least',
-            value: `${formatTokenAmount(review.min, ctx.decimals)} ${tokenSymbol}`,
+            value: `${formatUnits(review.min, ctx.decimals)} ${tokenSymbol}`,
           },
           { label: 'Recipient', value: review.account, mono: true },
           { label: 'On', value: chainName(chainId) },
@@ -1066,7 +1068,7 @@ function FundsTxFlow({
           ? [
               {
                 title: label,
-                detail: `Fails without withdrawing unless at least ${formatTokenAmount(review.min, ctx.decimals)} ${tokenSymbol} reaches you.`,
+                detail: `Fails without withdrawing unless at least ${formatUnits(review.min, ctx.decimals)} ${tokenSymbol} reaches you.`,
               },
             ]
           : []
@@ -1240,7 +1242,7 @@ function FundsTxFlow({
       </button>
 
       <TxError
-        error={flowError}
+        error={excessDecimals(amount, decimals) ? `Enter an amount with at most ${decimals} decimal places.` : flowError}
         className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
       />
       {dialog}

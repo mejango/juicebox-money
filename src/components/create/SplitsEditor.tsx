@@ -17,6 +17,7 @@ import {
   type StickyGroupDraft,
 } from '@/lib/sticky'
 import { StickyTokenStatus } from './StickyTokenStatus'
+import { CALLER_LABEL, walletSplitDestination } from '@/lib/splits-types'
 
 /**
  * Shared split-row editor for reserved tokens, routed payouts, and item
@@ -35,7 +36,11 @@ export type DraftSplit = {
   id: string
   /** Percent (0–100) in 'percent' mode; a currency amount in 'amount' mode. */
   value: string
-  kind: 'address' | 'project' | 'hook'
+  /**
+   * 'caller' pays whoever sends the distribution: the split is encoded with no
+   * beneficiary, project or hook. Payouts and reserved tokens only.
+   */
+  kind: 'address' | 'project' | 'hook' | 'caller'
   /** The receiving address ('address' kind) — 0x… or an ENS name. */
   recipient: string
   /** The receiving project id ('project' kind). */
@@ -47,6 +52,8 @@ export type DraftSplit = {
   beneficiary: string
   /** Per-chain overrides of the identity field (address or project id). */
   perChain: Record<number, string>
+  /** Direct recipients set explicitly to the distribution caller on these chains. */
+  callerOn?: number[]
   /** Per-chain overrides of the token beneficiary ('project' kind). */
   perChainBeneficiary: Record<number, string>
   /** Per-chain amount overrides ('amount' mode payout rows). */
@@ -93,13 +100,25 @@ export function newDraftSplit(): DraftSplit {
   }
 }
 
+/** A resolved wallet a split can name. Onchain, the zero address means "the distribution caller". */
+export function walletOk(input: string): boolean {
+  const address = resolvedAddress(input)
+  return address !== null && !/^0x0{40}$/i.test(address)
+}
+
+/** A shop sale has no caller to pay: a tier split with no recipient stays in the project
+ *  (JB721TiersHookLib._sendPayoutToSplit), so the caller choice is refused there. */
+export function shopSplitOk(split: DraftSplit, chainIds?: readonly number[]): boolean {
+  return split.kind !== 'caller' && !split.callerOn?.length && splitOk(split, 'percent', chainIds)
+}
+
 function splitValueOk(value: string, mode: SplitsMode): boolean {
   const n = Number(value)
   if (!Number.isFinite(n) || n <= 0 || (mode === 'amount' && !decimalOk(value))) return false
   return mode === 'percent' ? n <= 100 : true
 }
 
-function projectIdOk(projectId: string): boolean {
+export function projectIdOk(projectId: string): boolean {
   return (
     /^#?\d{1,10}$/.test(projectId.trim()) &&
     Number(projectId.replace('#', '')) > 0
@@ -117,10 +136,14 @@ export function splitOk(split: DraftSplit, mode: SplitsMode, chainIds?: readonly
     .every(value => splitValueOk(value, mode))) return false
   if (split.lockedUntil && Number.isNaN(new Date(split.lockedUntil).getTime()))
     return false
-  const recipients = effective(split.perChain, split.kind === 'address' ? split.recipient : split.projectId)
-  if (split.kind === 'address') {
-    return recipients.every(v => resolvedAddress(v) !== null)
+  if (split.kind === 'caller' || split.kind === 'address') {
+    const targets = chainIds ?? [undefined, ...Object.keys(split.perChain).map(Number)]
+    return targets.every(id => {
+      const recipient = walletSplitDestination(split, id)
+      return recipient === null || walletOk(recipient)
+    })
   }
+  const recipients = effective(split.perChain, split.projectId)
   if (split.kind === 'hook') {
     if (split.hookKind === 'sticky') {
       return (
@@ -130,9 +153,9 @@ export function splitOk(split: DraftSplit, mode: SplitsMode, chainIds?: readonly
     }
     if (split.hookKind === 'fundmarket') return true
     if (split.hookKind === 'fundmarket-legacy')
-      return resolvedAddress(split.hookAddress) !== null
+      return walletOk(split.hookAddress)
     return (
-      resolvedAddress(split.hookAddress) !== null &&
+      walletOk(split.hookAddress) &&
       // Optional project + beneficiary riders must be valid when set.
       (split.projectId.trim() === '' || projectIdOk(split.projectId)) &&
       (split.beneficiary.trim() === '' ||
@@ -171,6 +194,7 @@ export function SplitsEditor({
   allowLock = false,
   allowSticky = false,
   stickyBlocked = null,
+  allowCaller = false,
 }: {
   splits: DraftSplit[]
   onChange: (splits: DraftSplit[]) => void
@@ -200,6 +224,8 @@ export function SplitsEditor({
   /** Why Sticky can't be used here, e.g. no project ERC-20 yet. Hides the
    *  option; a row that is already Sticky shows this instead of its fields. */
   stickyBlocked?: string | null
+  /** Offer "Distribution caller": payouts and reserved tokens only. */
+  allowCaller?: boolean
 }) {
   const update = (id: string, patch: Partial<DraftSplit>) => {
     onChange(splits.map(s => (s.id === id ? { ...s, ...patch } : s)))
@@ -269,6 +295,7 @@ export function SplitsEditor({
                       update(split.id, {
                         kind,
                         perChain: {},
+                        callerOn: undefined,
                         perChainBeneficiary: {},
                         // A new hook row starts on the hook this editor offers first;
                         // the Market maker preset encodes the LP hook whatever else is set.
@@ -286,10 +313,13 @@ export function SplitsEditor({
                     }}
                     disabled={disabled}
                     aria-label="Recipient type"
-                    className="input-well select-caret min-h-[44px] w-28 shrink-0 px-3 pr-8 text-sm disabled:opacity-60 max-sm:w-[6.75rem]"
+                    className={`input-well select-caret min-h-[44px] shrink-0 px-3 pr-8 text-sm disabled:opacity-60 ${split.kind === 'caller' ? '!w-auto' : 'w-28 max-sm:w-[6.75rem]'}`}
                   >
                     <option value="address">Address</option>
                     <option value="project">Project</option>
+                    {allowCaller || split.kind === 'caller' ? (
+                      <option value="caller">{CALLER_LABEL}</option>
+                    ) : null}
                     {allowHook || split.kind === 'hook' ? (
                       <option value="hook">Hook</option>
                     ) : null}
@@ -357,7 +387,26 @@ export function SplitsEditor({
                     disabled={disabled}
                     ariaLabel="Recipient address"
                   />
+                  {resolvedAddress(split.recipient) && !walletOk(split.recipient) ? (
+                    <p role="alert" className="mt-1.5 text-[11px] leading-relaxed text-error-600">
+                      {allowCaller
+                        ? `The zero address is not a wallet. To pay whoever sends the distribution, choose ${CALLER_LABEL}.`
+                        : 'The zero address is not a wallet. Enter the recipient’s address.'}
+                    </p>
+                  ) : null}
                 </div>
+              ) : null}
+
+              {split.kind === 'caller' ? (
+                allowCaller ? (
+                  <p className="mt-2 rounded-lg bg-smoke-75 px-3 py-2 text-[11px] leading-relaxed text-smoke-700">
+                    Goes to whoever sends this distribution.
+                  </p>
+                ) : (
+                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-error-600">
+                    A shop sale has no distribution caller to pay. Pick another recipient.
+                  </p>
+                )
               ) : null}
 
               {split.kind === 'hook' && allowFundMarket && !fundMarketOk ? (
@@ -570,20 +619,30 @@ export function SplitsEditor({
                               </span>
                             </>
                           ) : null}
-                          {split.kind === 'address' ? (
-                            <AddressField
-                              value={split.perChain[chainId] ?? ''}
-                              onChange={v =>
-                                update(split.id, {
-                                  perChain: { ...split.perChain, [chainId]: v },
-                                })
-                              }
-                              disabled={disabled}
-                              placeholder={split.recipient.trim() || 'default'}
-                              ariaLabel={`Recipient on ${chainName(chainId)}`}
-                              className="flex-1"
-                              compact
-                            />
+                          {split.kind === 'caller' || split.kind === 'address' ? (
+                            <div className="min-w-0 flex-1">
+                              {allowCaller && split.kind === 'address' && (
+                                <label className="mb-1 flex items-center gap-1 text-xs">
+                                  <input type="checkbox" disabled={disabled} checked={!!split.callerOn?.includes(chainId)}
+                                    onChange={event => update(split.id, {
+                                      callerOn: event.target.checked
+                                        ? [...(split.callerOn ?? []), chainId]
+                                        : split.callerOn?.filter(id => id !== chainId),
+                                    })} />
+                                  {CALLER_LABEL}
+                                </label>
+                              )}
+                              {!split.callerOn?.includes(chainId) && (
+                                <AddressField
+                                  value={split.perChain[chainId] ?? ''}
+                                  onChange={v => update(split.id, { perChain: { ...split.perChain, [chainId]: v } })}
+                                  disabled={disabled}
+                                  placeholder={split.kind === 'caller' ? CALLER_LABEL : split.recipient.trim() || 'default'}
+                                  ariaLabel={`Recipient on ${chainName(chainId)}`}
+                                  compact
+                                />
+                              )}
+                            </div>
                           ) : (
                             <div className="min-w-0 flex-1">
                               <ProjectIdField

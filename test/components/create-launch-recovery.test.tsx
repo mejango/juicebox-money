@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { simpleLaunchPlan } from '../support/launch-plan'
 
 /**
  * A launch saved by an earlier visit, mounted as the create page restores it:
@@ -117,11 +118,7 @@ function emptyNode() {
 
 /** The launch an earlier visit saved: chain 1 submitted as HASH, by the last release (no hold of its own). */
 function saveEarlierLaunch() {
-  localStorage.setItem(LAUNCH_SESSION_KEY, JSON.stringify({
-    transport: 'direct', account: ALICE, salt: SALT, projectUri: 'ipfs://launch', store: {},
-    plans: { 1: { projectName: 'Launch' } }, chains: [1],
-    statuses: { 1: { phase: 'uncertain', txHash: HASH } }, createdAt: Date.now(),
-  }))
+  journal({ 1: { phase: 'uncertain', txHash: HASH } })
 }
 
 const BLOCK = `0x${'b1'.repeat(32)}` as Hex
@@ -187,15 +184,18 @@ const EXIT = 'I checked my wallet'
 const CHECK = 'I checked it. Launch again.'
 const SETTLED = 'Your launch went through. Its project is still confirming.'
 const resume = async () => {
-  await act(async () => (button('Check again') ?? button('Try again'))!.click())
+  // The form and its lazy progress dialog both offer Try again. Only the dialog resumes the run.
+  const retryInDialog = () => [...host.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')]
+    .find(item => item.textContent === 'Check again' || item.textContent === 'Try again')
+  for (let i = 0; !retryInDialog() && i < 20; i++) await settle()
+  await act(async () => retryInDialog()!.click())
   await settle()
 }
 const journal = (statuses: Record<number, unknown>, chains = Object.keys(statuses).map(Number)) =>
   localStorage.setItem(LAUNCH_SESSION_KEY, JSON.stringify({
     transport: 'direct', account: ALICE, salt: SALT, projectUri: 'ipfs://launch', store: {},
-    // The mocked launch call has one immediate ruleset; include that metadata for schedule admission.
-    plans: Object.fromEntries(chains.map(chain => [chain, { projectName: 'Launch', stages: [{ duration: 0 }], afterMode: 'cycle' }])), chains, statuses, createdAt: Date.now(),
-  }))
+    plans: Object.fromEntries(chains.map(chain => [chain, simpleLaunchPlan(chains, ALICE)])), chains, statuses, createdAt: Date.now(),
+  }, (_key, value) => typeof value === 'bigint' ? `${value}#bigint` : value))
 
 describe('a saved launch restored on the create page', () => {
   it('runs a direct launch under the launch lock: while another tab holds it, this tab says so and sends nothing', async () => {
@@ -445,6 +445,7 @@ describe('the normal path, click for click as main', () => {
     await mount()
     await resume()
     expect(m.review).toHaveBeenCalledOnce()
+    expect(m.review.mock.calls[0][0].context).toContainEqual(expect.objectContaining({ label: 'Owner', value: ALICE }))
     expect(m.writeContract).toHaveBeenCalledOnce()
     for (const line of [EXIT, CHECK, 'This transaction may already be in your wallet', "This browser can't read its saved transactions", 'Confirming your transaction.']) {
       expect(host.textContent).not.toContain(line)

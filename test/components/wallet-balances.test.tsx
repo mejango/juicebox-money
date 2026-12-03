@@ -72,8 +72,8 @@ async function menuRows() {
       node.type === 'button' && node.props['aria-expanded'] === false,
   )
   await act(async () => trigger.props.onClick())
-  // The menu's contents load with the menu.
-  await vi.waitFor(() => expect(renderer.root.findAllByType('dd').length).toBeGreaterThan(0))
+  // Let the real lazy balance component finish loading before reading its rows.
+  await act(async () => { await import('@/components/WalletBalances') })
   return rowValues(renderer)
 }
 

@@ -1,6 +1,9 @@
 // The shared .jb file: this form's draft written in the SDK's version 2 format and read
 // back whole, and a file holding what this form cannot express refused, never half read.
 import { describe, expect, it } from 'vitest'
+import { zeroAddress } from 'viem'
+import { splitOk, shopSplitOk } from '@/components/create/SplitsEditor'
+import { draftSplitRecipient } from '@/lib/split-recipient'
 import { parseJbDraft, type JbDraft } from '@bananapus/nana-sdk-core/v6'
 import { parseDraft, type CreateDraft } from '@/lib/draft'
 import { fromJbDraft, readJbDraftFile, toJbDraft, writeJbDraftFile } from '@/lib/jb-draft'
@@ -217,13 +220,47 @@ describe('the shared .jb file', () => {
       .toThrow("This draft has a number a .jb file can't hold: 1e3.")
   })
 
+  it.each([[zeroAddress, B], [A, zeroAddress]])('preserves core caller and wallet destinations through files and storage', (recipient, override) => {
+    const file = toJbDraft(projectDraft())
+    const original = file.stages[0].reserved[0]
+    file.stages[0].reserved[0] = { ...original, to: 'address', address: recipient, addressPerChain: { 8453: override } }
+    const imported = fromJbDraft(file)
+    const restored = parseDraft(JSON.stringify(imported))
+    const row = restored.stages[0].reservedSplits[0]
+    expect(splitOk(row, 'percent', [1, 8453])).toBe(true)
+    expect(draftSplitRecipient(row, 1).beneficiary).toBe(recipient)
+    expect(draftSplitRecipient(row, 8453).beneficiary).toBe(override)
+    expect(toJbDraft(restored).stages[0].reserved[0]).toEqual(file.stages[0].reserved[0])
+
+    const legacy = { ...restored, v: 1, stages: [{ ...restored.stages[0], reservedSplits: [{ ...row, callerOn: undefined, kind: 'address', recipient, perChain: { 8453: override } }] }] }
+    const old = parseDraft(JSON.stringify(legacy)).stages[0].reservedSplits[0]
+    expect(draftSplitRecipient(old, 1).beneficiary).toBe(recipient)
+    expect(draftSplitRecipient(old, 8453).beneficiary).toBe(override)
+  })
+
+  it('keeps a newly entered zero wallet invalid after reload or file export and never infers a shop caller', () => {
+    const draft = projectDraft()
+    const wallet = { ...draft.stages[0].reservedSplits[0], kind: 'address' as const, recipient: zeroAddress, perChain: {} }
+    draft.stages[0].reservedSplits = [wallet]
+    draft.items[0].splits = [wallet]
+    const restored = parseDraft(JSON.stringify(draft))
+    expect(restored.stages[0].reservedSplits[0].kind).toBe('address')
+    expect(splitOk(restored.stages[0].reservedSplits[0], 'percent')).toBe(false)
+    expect(() => writeJbDraftFile(restored)).toThrow(/zero wallet address/)
+    const shop = parseDraft(JSON.stringify({ ...draft, v: 1 })).items[0].splits[0]
+    expect(shop.kind).toBe('address')
+    expect(shopSplitOk(shop)).toBe(false)
+  })
+
   it('refuses an amount finer than its token holds, never rounds it', () => {
     expect(exactUnits('0.000001', 6)).toBe(1n)
+    // Trailing zeros lose nothing.
+    expect(exactUnits('1.5000000', 6)).toBe(1_500_000n)
     expect(() => exactUnits('0.0000015', 6)).toThrow('0.0000015 has more decimal places than its token holds.')
   })
 
   it('refuses a file from before version 2 and a file that is not one', () => {
-    expect(() => readJbDraftFile(JSON.stringify(projectDraft()))).toThrow('a format this site no longer reads')
+    expect(() => readJbDraftFile(JSON.stringify({ ...projectDraft(), v: 1 }))).toThrow('a format this site no longer reads')
     expect(() => readJbDraftFile('{"projectType":"custom","details":{},"chainIds":[]}')).toThrow('a format this site no longer reads')
     expect(() => readJbDraftFile('not json')).toThrow("That doesn't look like a .jb file.")
   })

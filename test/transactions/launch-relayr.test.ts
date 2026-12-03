@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex } from 'viem'
 import { erc2771ForwarderAbi, JBCoreContracts, jbV6ContractAddress, type JBChainId } from '@bananapus/nana-sdk-core'
 import { CREATE_BATCH_ABI, MULTICALL3, SAFE_FACTORY, predictSafeAddress, type SafeDeploymentPlan } from '@bananapus/nana-sdk-core/safe'
+import { simpleLaunchPlan } from '../support/launch-plan'
 import type { LaunchPlan } from '@/lib/launch'
 import type { RelayrEntry, RelayrPayment, RelayrQuote, RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
 import safeArtifacts from '../fixtures/safe-1.4.1.json'
@@ -53,10 +54,9 @@ vi.mock('@bananapus/nana-sdk-core/v6', async importOriginal => ({
   ...(await importOriginal<typeof import('@bananapus/nana-sdk-core/v6')>()),
   getProjectCreationFee: m.fee,
 }))
-vi.mock('@/lib/launch', () => ({ buildLaunchRequest: m.build, launchCallForRecovery: m.recovery, projectIdFromReceipt: m.projectId,
+vi.mock('@/lib/launch', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/launch')>()), buildLaunchRequest: m.build, launchCallForRecovery: m.recovery, projectIdFromReceipt: m.projectId,
   assertLaunchScheduleFresh: m.scheduleGuard,
   launchScheduleDescription: () => undefined,
-  resolveStages: (plan: LaunchPlan) => Array.from({ length: plan.stageStarts?.length ?? 1 }, () => ({})),
 }))
 vi.mock('@/lib/ruleset-receipt', () => ({ assertRulesetReceiptOrder: m.receiptOrder }))
 vi.mock('@/lib/relayr', async importOriginal => ({
@@ -142,7 +142,7 @@ function makeClient(chainId: number) {
 function session(chains = [1, 10], paymentChainId = 8453): LaunchSession {
   return {
     salt: `0x${'cc'.repeat(32)}`, projectUri: 'ipfs://launch', store: {} as LaunchPlan['store'],
-    plans: Object.fromEntries(chains.map(chain => [chain, {} as LaunchPlan])), chains,
+    plans: Object.fromEntries(chains.map(chain => [chain, simpleLaunchPlan(chains, ACCOUNT)])), chains,
     statuses: Object.fromEntries(chains.map(chain => [chain, { phase: 'pending' as const }])), createdAt: NOW * 1000,
     transport: 'relayr', account: ACCOUNT, paymentChainId,
   }
@@ -167,7 +167,7 @@ function run(value = loadLaunchSession() ?? session()) {
 function multisigSession(flavor: LaunchPlan['flavor'] = 'project', chains = [1]): LaunchSession {
   const value = session(chains)
   value.plans = Object.fromEntries(chains.map(chain => [chain, {
-    flavor, owner: flavor === 'project' ? SAFE_PLAN.address : ACCOUNT,
+    ...value.plans[chain], flavor, owner: flavor === 'project' ? SAFE_PLAN.address : ACCOUNT,
     operator: flavor === 'revnet' ? SAFE_PLAN.address : null,
     multisigs: [SAFE_PLAN],
   } as LaunchPlan]))
@@ -438,7 +438,8 @@ describe('relayed launch execution and recovery', () => {
     expect(launch.args[0]).toMatchObject({ from: ACCOUNT, to: TARGET, value: 17n, gas: 4_400_000n })
     // The launch's one review lists the factory call the bundle runs, decoded down to the Safe's owners and threshold.
     expect(coreReviews.shown).toHaveLength(1)
-    const [creation] = coreReviews.shown[0].context
+    const creation = coreReviews.shown[0].context.find(row => row.label.startsWith('Create '))!
+    expect(coreReviews.shown[0].context).toContainEqual(expect.objectContaining({ value: 'Launch', lines: expect.arrayContaining(['Creation fee 0.000000000000000017 ETH']) }))
     expect(creation).toMatchObject({ label: `Create ${flavor === 'revnet' ? 'operator' : 'owner'} multisig`, value: SAFE_FACTORY })
     expect(creation.lines).toEqual(expect.arrayContaining([`Owners ${ACCOUNT}, ${TARGET}`, 'Threshold 2 of 2']))
     expect(coreReviews.shown[0].description).toContain(SAFE_PLAN.address)

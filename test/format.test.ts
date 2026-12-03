@@ -6,6 +6,8 @@ import {
   projectLogoUrl,
   treasuryUsdValue,
 } from '@/lib/format'
+import { USDC_ADDRESSES } from '@bananapus/nana-sdk-core'
+import { isCanonicalUsdc } from '@/lib/token-symbol'
 
 describe('percent formatting', () => {
   it('keeps ordinary percentages compact', () => {
@@ -81,7 +83,7 @@ describe('treasuryUsdValue', () => {
       treasuryUsdValue({
         balance: 2n * 10n ** 18n,
         usdPrice: 3_000n * 10n ** 18n,
-        symbol: 'ETH',
+        canonicalUsdc: false,
         decimals: 18,
       }),
     ).toBe(6_000n * 10n ** 18n)
@@ -93,22 +95,25 @@ describe('treasuryUsdValue', () => {
         treasuryUsdValue({
           balance: 10n ** 18n,
           usdPrice,
-          symbol: 'ETH',
+          canonicalUsdc: false,
           decimals: 18,
         }),
       ).toBeNull()
     }
   })
 
-  it('values USDC at par without an oracle', () => {
-    expect(
+  it('values only the canonical USDC address at par without an oracle', () => {
+    const value = (token: string, chainId: number) =>
       treasuryUsdValue({
         balance: 1_500_000n,
         usdPrice: null,
-        symbol: 'usdc',
+        canonicalUsdc: isCanonicalUsdc(token, chainId),
         decimals: 6,
-      }),
-    ).toBe(1n * 10n ** 18n + 5n * 10n ** 17n)
+      })
+    expect(value(USDC_ADDRESSES[1], 1)).toBe(1n * 10n ** 18n + 5n * 10n ** 17n)
+    // A token that only calls itself USDC, or another chain's USDC, has no known price.
+    expect(value('0x00000000000000000000000000000000000000aa', 1)).toBeNull()
+    expect(value(USDC_ADDRESSES[8453], 1)).toBeNull()
   })
 
   it('is zero for an empty balance regardless of the feed', () => {
@@ -116,7 +121,7 @@ describe('treasuryUsdValue', () => {
       treasuryUsdValue({
         balance: 0n,
         usdPrice: null,
-        symbol: 'ETH',
+        canonicalUsdc: false,
         decimals: 18,
       }),
     ).toBe(0n)

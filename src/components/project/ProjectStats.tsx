@@ -31,7 +31,7 @@ import {
   treasuryUsdValue,
 } from '@/lib/format'
 import { contractReverted } from '@/lib/errors'
-import { tokenSymbol } from '@/lib/token-symbol'
+import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
 import { PERSIST } from '@/lib/query-persist'
 import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
@@ -149,7 +149,7 @@ async function readChainTreasury(
         const usd = treasuryUsdValue({
           balance,
           usdPrice,
-          symbol,
+          canonicalUsdc: isCanonicalUsdc(context.token, chainId),
           decimals: context.decimals,
         })
 

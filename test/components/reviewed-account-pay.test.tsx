@@ -398,6 +398,13 @@ async function typeAmount(amount: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+const setSelect = async (label: string, value: string) => {
+  const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 450)) })
 const renderPanel = () => act(async () =>
   root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />))
@@ -518,7 +525,7 @@ describe('a form that changes while its payment is prepared', () => {
     })
   }
 
-  it('prepares again for another terminal entry at the same amount, and pays that one', async () => {
+  it('requires a new selection and amount when the terminal entry changes', async () => {
     m.prepareUserPay = vi.fn(async (_client: unknown, args: { terminal: Address }) =>
       args.terminal === TERMINAL_2 ? { ...PREPARED, metadata: OTHER_METADATA, minReturnedTokens: 5n } : PREPARED) as never
     await renderPanel()
@@ -526,6 +533,10 @@ describe('a form that changes while its payment is prepared', () => {
     await waitUntil(() => button('Pay', false)?.disabled === false)
     m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal: TERMINAL_2 }], terminals: [TERMINAL, TERMINAL_2] })
     await renderPanel()
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!.disabled).toBe(true)
+    expect(button('Pay').disabled).toBe(true)
+    await setSelect('Payment token', '0')
+    await typeAmount('1')
     await waitUntil(() => vi.mocked(m.prepareUserPay).mock.calls.length > 1 && button('Pay', false)?.disabled === false)
     expect([preparedArgs(0).terminal, preparedArgs(1).terminal]).toEqual([TERMINAL, TERMINAL_2])
     const request = await confirmAndSend()
@@ -779,9 +790,12 @@ describe('a held payment whose token the app switched', () => {
     const UNPROVEN = "This Safe transaction couldn't be confirmed here. Check your Safe, then send again."
     await waitUntil(() => host.textContent?.includes(UNPROVEN) ?? false)
     await click('Dismiss')
-    // The ETH route went away: the panel falls back to USDC (6 decimals) on its own.
+    // The ETH route went away. Choosing a new token must still honor the held payment.
     m.token = 'erc20'
     m.queries.payAuthorization = { data: { kind: 'none' }, refetch: vi.fn(async () => ({ data: { kind: 'none' } })) }
+    await renderPanel()
+    const choice = host.querySelector<HTMLSelectElement>('select[aria-label="Payment token"]')
+    if (choice?.value === '') await setSelect('Payment token', '0')
     await reviewPayment('7')
     await confirmReview()
     await waitUntil(() => wallet.writeContract.mock.calls.length > 1 || (host.textContent?.includes(UNPROVEN) ?? false))
@@ -1018,14 +1032,6 @@ describe('changing chain with items in the cart', () => {
 
 describe('the pay receipt', () => {
   const WEI_PER_DOLLAR = 448363759259978n
-  const setSelect = async (label: string, value: string) => {
-    const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-  }
-  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 450)) })
   const amountInput = () => host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!
   const quotedAmounts = () => vi.mocked(m.prepareUserPay).mock.calls.map(call => ((call as unknown[])[1] as { amount: bigint }).amount)
 
@@ -1076,9 +1082,24 @@ describe('the pay receipt', () => {
     m.queries.paySurface = { data: { contexts: [contextFor('native')], rulesetStart: 0, pausePay: false, terminals: [TERMINAL], unknown: [] }, isError: false }
     await setSelect('Chain', '8453')
     await settle()
-    // 25 USDC must never become 25 ETH.
+    // 25 USDC must never become 25 ETH, even if ETH is the only available choice.
     expect(amountInput().value).toBe('')
-    expect(host.textContent).toContain("USDC isn't accepted on Base.")
+    expect(amountInput().disabled).toBe(true)
+    expect(button('Pay').disabled).toBe(true)
+    expect(host.textContent).toContain("The USDC you picked isn't offered the same way on Base.")
+  })
+
+  it('never carries an amount to a token that only shares the ticker', async () => {
+    m.resolveSuckers = async () => [{ peerChainId: 8453, projectId: 42n }]
+    m.queries.paySurface = { data: { contexts: [contextFor('erc20'), contextFor('native')], rulesetStart: 0, pausePay: false, terminals: [TERMINAL], unknown: [] }, isError: false }
+    await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42], [8453, 42]]} />))
+    await typeAmount('25')
+    // Base lists another contract that also calls itself USDC.
+    m.queries.paySurface = { data: { contexts: [{ ...contextFor('erc20'), token: '0x6666666666666666666666666666666666666666' as Address }, contextFor('native')], rulesetStart: 0, pausePay: false, terminals: [TERMINAL], unknown: [] }, isError: false }
+    await setSelect('Chain', '8453')
+    await settle()
+    expect(amountInput().value).toBe('')
+    expect(host.textContent).toContain("The USDC you picked isn't offered the same way on Base.")
   })
 
 })

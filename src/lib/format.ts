@@ -306,25 +306,26 @@ const USD_SCALE = 10n ** 18n
  *
  * `usdPrice` is `JBPrices.pricePerUnitOf(USD, contextCurrency, 18)`, or null
  * when that read failed. A ZERO response is not a real $0 quote, so it falls
- * through to the same treatment as a failure — except for USDC, whose
- * accounting unit IS a dollar and needs no oracle.
+ * through to the same treatment as a failure — except for the chain's
+ * canonical USDC, shown at face value. `canonicalUsdc` comes from
+ * `isCanonicalUsdc` (the address); a ticker alone never earns a dollar value.
  */
 export function treasuryUsdValue({
   balance,
   usdPrice,
-  symbol,
+  canonicalUsdc,
   decimals,
 }: {
   balance: bigint
   usdPrice: bigint | null | undefined
-  symbol: string
+  canonicalUsdc: boolean
   decimals: number
 }): bigint | null {
   if (balance === 0n) return 0n
   const resolved =
     usdPrice != null && usdPrice > 0n
       ? usdPrice
-      : symbol.toUpperCase() === 'USDC' && decimals === 6
+      : canonicalUsdc && decimals === 6
         ? USD_SCALE
         : null
   return resolved == null
@@ -377,11 +378,17 @@ export function compactTokenTotal(raw: bigint): string {
   return formatTokenAmount(raw)
 }
 
+/** Whether a typed amount has a nonzero digit finer than the token's smallest unit.
+ *  Trailing zeros lose nothing, so they pass. */
+export function excessDecimals(value: string, decimals: number): boolean {
+  return (value.trim().split('.')[1] ?? '').replace(/0+$/, '').length > decimals
+}
+
 /** A typed amount in a token's smallest units. viem's parseUnits rounds what the token
  *  cannot hold, which would send another amount than the one typed: this refuses it. */
 export function exactUnits(value: string, decimals: number): bigint {
   const text = value.trim()
-  if ((text.split('.')[1] ?? '').length > decimals) {
+  if (excessDecimals(text, decimals)) {
     throw new Error(`${text} has more decimal places than its token holds.`)
   }
   return parseUnits(text, decimals)
