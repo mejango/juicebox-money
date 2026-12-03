@@ -116,8 +116,6 @@ jobs:
             --build-arg NEXT_PUBLIC_SITE_URL=https://juicebox.example \
             --build-arg NEXT_PUBLIC_BENDYSTRAW_URL=https://bendystraw.example \
             --build-arg NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL=https://testnet.bendystraw.example \
-            --build-arg NEXT_PUBLIC_PARA_API_KEY=ci-public-para-key \
-            --build-arg NEXT_PUBLIC_PARA_ENV=PROD \
             --build-arg NEXT_PUBLIC_DWELLIR_API_KEY=ci-public-dwellir-key \
             --build-arg NEXT_PUBLIC_VERSION=$GITHUB_SHA .
       - name: Run the image as non-root and check readiness

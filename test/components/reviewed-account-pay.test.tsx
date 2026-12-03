@@ -67,8 +67,6 @@ const m = vi.hoisted(() => ({
   /** Drive the real shop cart, not the empty stand-in. */
   realCart: false,
   /** Offer buying ETH with dollars in the token select. */
-  onRamp: false,
-  acceptedBalances: undefined as Map<string, bigint> | undefined,
   /** The onchain sucker group the SDK reads from the registries. */
   resolveSuckers: (async () => []) as (...args: unknown[]) => Promise<unknown>,
   /** The chain the fake wallet is on; a switch moves it. */
@@ -120,7 +118,7 @@ vi.mock('@/lib/safe-connector', async importOriginal => ({
 vi.mock('@tanstack/react-query', async importOriginal => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return { ...actual, useQueryClient: () => displayQueries,
-    useQuery: (options: Parameters<typeof actual.useQuery>[0]) => options.queryKey[0] === 'prepareUserPay' || options.queryKey[0] === 'payDollarQuote'
+    useQuery: (options: Parameters<typeof actual.useQuery>[0]) => options.queryKey[0] === 'prepareUserPay'
       ? actual.useQuery(options, prepareQueries)
       : options.queryKey[0] === 'suckerGroup'
       ? actual.useQuery({ ...options, retry: false }, displayQueries)
@@ -156,21 +154,12 @@ vi.mock('@/hooks/useProjectTokenSymbol', () => ({
   useProjectTokenSymbol: () => ({ data: { symbol: 'TKN' } }),
 }))
 vi.mock('@/hooks/useTokenBalance', () => ({ useTokenBalance: () => ({ balance: 10n ** 24n }) }))
-vi.mock('@/hooks/useTokenBalances', () => ({
-  useTokenBalances: () => ({
-    balances: m.acceptedBalances ?? new Map([
-      ['0x000000000000000000000000000000000000EEEe', 10n ** 24n],
-      ['0x4444444444444444444444444444444444444444', 10n ** 24n],
-    ]),
-  }),
-}))
-vi.mock('@/components/GetFunds', () => ({ useOnRamp: () => ({ supported: m.onRamp, buy: () => {} }) }))
 vi.mock('@/components/project/ShopCartProvider', async original => {
   const actual = await original<typeof import('@/components/project/ShopCartProvider')>()
   const empty = { countsByChain: {}, quantities: {}, items: {}, count: 0, setQuantity: () => {}, registerItem: () => {}, clear: () => {} }
   return { ...actual, useShopCart: (...args: Parameters<typeof actual.useShopCart>) => (m.realCart ? actual.useShopCart(...args) : empty) }
 })
-vi.mock('@/providers/preload-para', () => ({ preloadParaHost: () => {} }))
+vi.mock('@/providers/preload-sign-in', () => ({ preloadSignIn: () => {} }))
 vi.mock('@/components/project/MarketSection', () => ({ resolveMarket: vi.fn() }))
 vi.mock('@/components/project/Tabs', () => ({ replaceProjectTabHash: () => {} }))
 vi.mock('@/components/ui/ModalShell', () => ({
@@ -239,11 +228,9 @@ beforeEach(() => {
   m.prepareUserPay = vi.fn(async () => PREPARED)
   m.prepareBestUserPay = vi.fn(async () => null)
   m.realCart = false
-  m.onRamp = false
   m.resolveSuckers = async () => []
   m.walletChain = 1
   clearSuckerGroups()
-  m.acceptedBalances = undefined
   displayQueries.clear()
   prepareQueries.clear()
   localStorage.clear()
@@ -1042,28 +1029,6 @@ describe('the pay receipt', () => {
   const amountInput = () => host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!
   const quotedAmounts = () => vi.mocked(m.prepareUserPay).mock.calls.map(call => ((call as unknown[])[1] as { amount: bigint }).amount)
 
-  it('quotes dollars at the dollar price, never as that many tokens', async () => {
-    m.onRamp = true
-    m.queries.payTokensPerDollar = { data: WEI_PER_DOLLAR, isLoading: false }
-    await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />))
-    await setSelect('Payment token', 'buy')
-    await typeAmount('25')
-    await settle()
-    await waitUntil(() => quotedAmounts().length > 0)
-    expect(quotedAmounts()).toEqual([25n * WEI_PER_DOLLAR])
-    expect(amountInput().value).toBe('$25')
-    await waitUntil(() => host.textContent!.includes('You get about'))
-    expect(host.textContent).toContain('Before card or bank fees')
-  })
-
-  it('clears the digits when their unit changes', async () => {
-    m.onRamp = true
-    await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />))
-    await typeAmount('25')
-    await setSelect('Payment token', 'buy')
-    expect(amountInput().value).toBe('')
-  })
-
   it('states what the payer gets, the minimum and other recipients, then the note and the action', async () => {
     m.prepareUserPay = vi.fn(async () => ({ ...PREPARED, preview: { beneficiaryTokenCount: 10n ** 21n, reservedTokenCount: 5n * 10n ** 20n } }))
     m.queries.payTokensPerDollar = { data: WEI_PER_DOLLAR, isLoading: false }
@@ -1116,19 +1081,6 @@ describe('the pay receipt', () => {
     expect(host.textContent).toContain("USDC isn't accepted on Base.")
   })
 
-  it('keeps typed dollars when the new chain drops the token the menu had', async () => {
-    m.onRamp = true
-    m.queries.payTokensPerDollar = { data: WEI_PER_DOLLAR, isLoading: false }
-    m.resolveSuckers = async () => [{ peerChainId: 8453, projectId: 42n }]
-    m.queries.paySurface = { data: { contexts: [contextFor('erc20'), contextFor('native')], rulesetStart: 0, pausePay: false, terminals: [TERMINAL], unknown: [] }, isError: false, isSuccess: true }
-    await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42], [8453, 42]]} />))
-    await setSelect('Payment token', 'buy')
-    await typeAmount('25')
-    m.queries.paySurface = { data: { contexts: [contextFor('native')], rulesetStart: 0, pausePay: false, terminals: [TERMINAL], unknown: [] }, isError: false, isSuccess: true }
-    await setSelect('Chain', '8453')
-    await settle()
-    expect(amountInput().value).toBe('$25')
-  })
 })
 
 describe('a checkout whose items are all gone', () => {
@@ -1824,30 +1776,6 @@ describe("a payment whose pool price couldn't be read", () => {
     await act(async () => answer(FAILED))
     await waitUntil(panelNotice)
     expect(panelNotice()).toBe(true)
-  })
-
-  it('keeps unread or failed accepted balances from selecting buy-first', async () => {
-    m.onRamp = true
-    m.acceptedBalances = new Map()
-    await enterAmount()
-    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Payment token"]')!
-    expect(select.value).not.toBe('buy')
-    expect(button('Pay').disabled).toBe(false)
-  })
-
-  it('says nothing while the payer buys ETH with dollars', async () => {
-    m.onRamp = true
-    m.prepareUserPay = vi.fn(async () => FAILED)
-    await enterAmount()
-    expect(panelNotice()).toBe(true)
-    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Payment token"]')!
-    await act(async () => {
-      select.value = 'buy'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    // The choice sticks for a payer who holds the token too.
-    expect(select.value).toBe('buy')
-    expect(panelNotice()).toBe(false)
   })
 
   it('drops the review warning beside an error the review shows', async () => {

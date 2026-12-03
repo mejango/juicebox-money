@@ -9,31 +9,27 @@ import { useAccount } from 'wagmi'
 import { AddressLabel } from '@/components/ui/AddressLabel'
 import { useOutsideClose } from '@/hooks/useOutsideClose'
 import { useWallet } from '@/hooks/useWallet'
-import { preloadParaHost } from '@/providers/preload-para'
+import { preloadSignIn } from '@/providers/preload-sign-in'
 import { parseUrn } from '@/lib/urn'
 import { projectRouteSegmentFromPathname } from '@/lib/project-handle-route'
 import { useProjectHandleFromRoute } from '@/hooks/useProjectHandleFromRoute'
 import { useViewAs } from '@/lib/viewAs'
 import { useResolvedProjectRoute } from '@/providers/ProjectRouteContext'
-import { ParaLocalDisconnectError, ParaSessionLogoutError } from '@/providers/para-logout'
 
 // The menu's contents load with the menu: balances (bendystraw and token
-// reads), View as (ENS lookups) and Get funds. Pointing at the button
+// reads) and View as (ENS lookups). Pointing at the button
 // preloads them so an open menu rarely waits.
 const loadWalletBalances = () => import('@/components/WalletBalances')
 const loadViewAsForm = () => import('@/components/ViewAsForm')
-const loadGetFunds = () => import('@/components/GetFunds')
 const preloadMenu = () => {
   void loadWalletBalances()
   void loadViewAsForm()
-  void loadGetFunds()
 }
 const menuLoading = () => (
   <div className="px-4 py-3 text-xs text-smoke-600" role="status">Loading…</div>
 )
 const WalletBalances = dynamic(() => loadWalletBalances().then(module => module.WalletBalances), { ssr: false, loading: menuLoading })
 const ViewAsForm = dynamic(() => loadViewAsForm().then(module => module.ViewAsForm), { ssr: false, loading: menuLoading })
-const GetFunds = dynamic(() => loadGetFunds().then(module => module.GetFunds), { ssr: false, loading: menuLoading })
 
 /** Inline "View as…" prompt: an address or ENS name turns on view-as mode. */
 export function WalletButton() {
@@ -125,16 +121,14 @@ export function WalletButton() {
           </span>
         </button>
       ) : (
-        // The sheet now carries every way in — email, phone, socials, wallets —
-        // so a menu in front of it would only ask which door to use twice.
+        // The sheet carries every way in, so a menu in front of it would only
+        // ask which door to use twice.
         <div className="flex items-center gap-3">
           <button
             onClick={openSignIn}
-            // Fetch Para's runtime as the pointer arrives, so the click has
-            // nothing left to wait for.
-            onMouseEnter={preloadParaHost}
-            onFocus={preloadParaHost}
-            onTouchStart={preloadParaHost}
+            onMouseEnter={preloadSignIn}
+            onFocus={preloadSignIn}
+            onTouchStart={preloadSignIn}
             className="btn-secondary border-bluebs-600 min-h-[44px] whitespace-nowrap px-5 text-sm"
           >
             Sign in
@@ -191,17 +185,6 @@ export function WalletButton() {
               >
                 View account
               </Link>
-              {/* One entry, not one per asset: both ride the same networks, so two rows would
-                  always appear and disappear together, and the provider asks which anyway. */}
-              {balanceChainId ? (
-                <GetFunds
-                  symbol="ETH"
-                  label="Get ETH and USDC"
-                  chainId={balanceChainId}
-                  onNavigate={closeMenu}
-                  className="block w-full px-4 py-3 text-left text-sm font-medium text-ink no-underline hover:bg-smoke-25"
-                />
-              ) : null}
               <div className="mx-4 my-1 border-t border-smoke-200" />
               <button
                 disabled={signingOut}
@@ -210,10 +193,7 @@ export function WalletButton() {
                   setSigningOut(true)
                   void disconnect()
                     .then(closeMenu)
-                    .catch((error: unknown) => setSignOutError(
-                      error instanceof ParaSessionLogoutError || error instanceof ParaLocalDisconnectError
-                        ? error.message : 'The wallet could not sign out. Try again.',
-                    ))
+                    .catch(() => setSignOutError('The wallet could not sign out. Try again.'))
                     .finally(() => setSigningOut(false))
                 }}
                 className="block w-full px-4 py-3 text-left text-sm font-medium text-ink hover:bg-smoke-25 disabled:opacity-50"

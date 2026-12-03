@@ -46,7 +46,6 @@ import { recoveringRead } from "@/lib/read-recovery";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ProjectPayPanelSkeleton } from "@/components/LoadingSkeletons";
-import { ModalShell } from "@/components/ui/ModalShell";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   formatUnits,
@@ -62,16 +61,11 @@ import { useProjectTokenSymbol } from "@/hooks/useProjectTokenSymbol";
 import { revertedReceipt, reviewedCall, useReviewedAction, type TxRequest } from "@/hooks/useReviewedAction";
 import { useStepRun, type StepRunAction } from "@/hooks/useStepRun";
 import { useWallet } from "@/hooks/useWallet";
+import { preloadSignIn } from "@/providers/preload-sign-in";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
-import { useTokenBalances } from "@/hooks/useTokenBalances";
 import {
-  buyableAsset,
-  defaultsToDollars,
-  payButtonAction,
   pickedTokenIndex,
-  tokensForDollars,
 } from "@/lib/pay-choices";
-import { useOnRamp } from "@/components/GetFunds";
 import { useShopCart, useShopTabOpen } from "@/components/project/ShopCartProvider";
 import { contractReverted } from "@/lib/errors";
 import { formatTokenAmount, formatUsd18 } from "@/lib/format";
@@ -95,7 +89,6 @@ import { PayNoticeNote } from "@/components/project/PayNoticeNote";
 import { assertReviewedAccountConnected } from "@/lib/wallet-context";
 import { SAFE_PROPOSAL_UNCONFIRMED } from "@/lib/safe-connector";
 import { wagmiConfig } from "@/providers/Providers";
-import { preloadParaHost } from "@/providers/preload-para";
 import { preloadReview } from "@/lib/preload-review";
 import { replaceProjectTabHash } from "@/components/project/Tabs";
 import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
@@ -236,7 +229,6 @@ type PaySurface = {
 };
 
 /** Sentinel for the token menu's buy entry; never a token index. */
-const BUY_OPTION = "buy";
 
 /** A stable identity for a pay token — a token can appear both directly AND
  *  via-router, so the key must include the route. */
@@ -401,11 +393,6 @@ export function PayPanel({
   // ETH/USDC router option never shadows a USDC/ETH project's real token — the
   // documented fund-loss desync. (website/ chooseRefinedPayToken parity.)
   const [tokenTouched, setTokenTouched] = useState(false);
-  /** "$" is picked in the token menu: the payer has dollars, not the token this
-   *  project takes. Nothing is bought until they press Pay — the amount is
-   *  theirs to type first. */
-  const [payWithDollars, setPayWithDollars] = useState(false);
-  const [buyExplainerOpen, setBuyExplainerOpen] = useState(false);
   // The (address+route) identity of the user's pick, so a background refetch or
   // chain switch remaps the index to the same token rather than clobbering it.
   const selectedKeyRef = useRef<string | null>(null);
@@ -568,21 +555,18 @@ export function PayPanel({
       return;
     }
     const key = selectedKeyRef.current;
-    // Touched with no token picked: the payer chose dollars, which no refetch removes.
     if (!key) return;
     const idx = pickedTokenIndex(list, key, selectedSymbolRef.current, payTokenKey);
     if (idx >= 0) {
       if (idx !== tokenIndex) setTokenIndex(idx);
       selectedKeyRef.current = payTokenKey(list[idx]);
     } else {
-      // The digits typed were for the dropped token. Typed dollars still mean dollars.
-      if (!payWithDollars) {
-        setDroppedToken(selectedSymbolRef.current);
-        setAmount("");
-        setDebouncedAmount("");
-      }
+      // The digits typed were for the dropped token.
+      setDroppedToken(selectedSymbolRef.current);
+      setAmount("");
+      setDebouncedAmount("");
       selectedKeyRef.current = null;
-      if (!payWithDollars) setTokenTouched(false);
+      setTokenTouched(false);
       setTokenIndex(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -617,55 +601,11 @@ export function PayPanel({
         ? "Pay"
         : "Add";
 
-  // Offered from inside the token menu: buying the token is a way of getting
-  // one, so it belongs where the token is chosen.
-  const onRamp = useOnRamp({
-    symbol,
-    chainId,
-    needed: amountRaw,
-    balance: walletBalance,
-    decimals,
-  });
-
   const insufficientBalance =
     isConnected &&
     walletBalance !== undefined &&
     amountRaw > 0n &&
     amountRaw > walletBalance;
-
-  // Every accepted token, not only the selected one: whether this wallet can pay AT ALL is what
-  // decides the default choice below, and one token's balance cannot answer that.
-  const acceptedTokens = useMemo(
-    () =>
-      contexts.map(ctx => ({
-        address: ctx.token,
-        isNative: ctx.token.toLowerCase() === NATIVE_TOKEN.toLowerCase(),
-      })),
-    [contexts],
-  );
-  const { balances: acceptedBalances } = useTokenBalances(
-    acceptedTokens,
-    chainId,
-  );
-  const buyableLabel = buyableAsset({
-    accepted: contexts.map(ctx => ctx.symbol),
-    preferred: symbol,
-  });
-  const holdsNothing = defaultsToDollars({
-    isConnected,
-    balances: acceptedTokens.map(
-      token => acceptedBalances.get(token.address),
-    ),
-  });
-
-  // A wallet with nothing in it cannot pay in any of these tokens, so the menu opens on "$"
-  // rather than on a token the payer would have to go and acquire first. Their own choice wins
-  // the moment they make one.
-  // Never dollars where they cannot buy anything: Pay would open a purchase that does nothing.
-  useEffect(() => {
-    if (context && !onRamp.supported) setPayWithDollars(false);
-    else if (!tokenTouched) setPayWithDollars(holdsNothing);
-  }, [holdsNothing, tokenTouched, onRamp.supported, context]);
 
   // ---- 721 shop strip: hook + tiers, priced in the shop's currency ----
   // The Shop tab's read, whose tiers come without resolved URIs: asking the store to resolve a
@@ -676,10 +616,8 @@ export function PayPanel({
   const shopPending = identity.isPending || (!nativeMarket && inventory.isPending && !inventory.isError);
   const shopFailed = !shop && !nativeMarket && !!inventory.isError;
 
-  // Dollars are what the amount means only while nothing in a cart sets it in tokens.
-  const amountIsDollars = payWithDollars && cartCount === 0;
-  // The digits on screen stop meaning what they meant when their unit changes or the cart that
-  // set them empties. A cart that remains sets its own total below.
+  // The digits on screen stop meaning what they meant when the cart that set them empties.
+  // A cart that remains sets its own total below.
   const previousCartCount = useRef(cartCount);
   useEffect(() => {
     const hadItems = previousCartCount.current > 0;
@@ -689,12 +627,6 @@ export function PayPanel({
       setDebouncedAmount("");
     }
   }, [cartCount]);
-  useEffect(() => {
-    if (cartCount > 0) return;
-    setAmount("");
-    setDebouncedAmount("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payWithDollars]);
 
   // Keep the shared cart's presentation metadata fresh even before the user
   // opens the Shop tab. Clamp stale quantities against live per-chain supply.
@@ -1036,7 +968,6 @@ export function PayPanel({
       !!context &&
       payCandidates.length > 0 &&
       (amountRaw > 0n || cartCount > 0) &&
-      !amountIsDollars &&
       mode === "pay" && !nativeMarket && identity.isSuccess,
     // Keep the last verified quote mounted while the next amount is quoted.
     // The receipt gently dims it below, and submission stays blocked until the
@@ -1080,9 +1011,8 @@ export function PayPanel({
   const terminalAddress = (mode === "pay" ? prepared?.terminal : undefined) ?? entryTerminal;
 
   // ---- What the amount is worth in dollars ----
-  // Display only: nothing sends these. Paying with dollars buys the token first, and the payment
-  // after that gets its own quote and review. A token with no price simply shows no figure.
-  const { data: tokensPerDollar, isLoading: dollarPriceLoading } = useQuery({
+  // Display only: nothing sends these. A token with no price simply shows no figure.
+  const { data: tokensPerDollar } = useQuery({
     queryKey: ["payTokensPerDollar", chainId, projectId, context?.currency, decimals],
     enabled: !!publicClient && !!context && mode === "pay" && amountRaw > 0n,
     staleTime: 60_000,
@@ -1095,51 +1025,19 @@ export function PayPanel({
         args: [BigInt(projectId), BigInt(context!.currency), BigInt(BASE_CURRENCY_USD), BigInt(decimals)],
       }),
   });
-  const dollarsInToken =
-    amountIsDollars && tokensPerDollar ? tokensForDollars(debouncedAmount, tokensPerDollar) : 0n;
-  const { data: dollarQuote, isFetching: dollarQuoteLoading } = useQuery({
-    queryKey: [
-      "payDollarQuote",
-      chainId,
-      projectId,
-      context?.token,
-      context?.viaRouter,
-      entryTerminal,
-      dollarsInToken.toString(),
-      address ?? null,
-    ],
-    enabled:
-      !!publicClient && !!context && !!entryTerminal && mode === "pay" &&
-      dollarsInToken > 0n && !nativeMarket && identity.isSuccess,
-    retry: false,
-    queryFn: () =>
-      prepareUserPay(publicClient!, {
-        chainId,
-        terminal: entryTerminal!,
-        projectId: BigInt(projectId),
-        token: context!.token,
-        amount: dollarsInToken,
-        beneficiary: address ?? zeroAddress,
-      }),
-  });
-  const amountUsd = !amountIsDollars && tokensPerDollar && amountRaw > 0n
+  const amountUsd = tokensPerDollar && amountRaw > 0n
     ? (amountRaw * 10n ** 18n) / tokensPerDollar
     : null;
 
   // What the receipt reads, and whether it still answers what is typed.
-  const receipt = amountIsDollars ? dollarQuote : prepared;
+  const receipt = prepared;
   const receiptPending =
-    amount !== debouncedAmount ||
-    (amountIsDollars
-      ? dollarPriceLoading || dollarQuoteLoading
-      : previewLoading || previewIsPrevious);
+    amount !== debouncedAmount || previewLoading || previewIsPrevious;
   const receiptPendingClass = receiptPending ? "opacity-40" : "";
   const showReceipt =
     mode === "pay" &&
-    (amountIsDollars
-      ? dollarPriceLoading || dollarQuoteLoading || (dollarsInToken > 0n && !!dollarQuote && dollarQuote.preview.beneficiaryTokenCount > 0n)
-      : amountRaw > 0n && !previewError && (previewLoading || (!!preview && preview.beneficiaryTokenCount > 0n)));
-  const receiptIsEstimate = amountIsDollars || (!!prepared && prepared.minReturnedTokens < (preview?.beneficiaryTokenCount ?? 0n));
+    amountRaw > 0n && !previewError && (previewLoading || (!!preview && preview.beneficiaryTokenCount > 0n));
+  const receiptIsEstimate = !!prepared && prepared.minReturnedTokens < (preview?.beneficiaryTokenCount ?? 0n);
   // The payment whose quote the payer asked to read again, until that read settles.
   // A background refetch keeps the notice; only the payer's own retry says Refreshing.
   const [quoteRetryFor, setQuoteRetryFor] = useState<string | null>(null);
@@ -1419,13 +1317,8 @@ export function PayPanel({
 
   const submit = () => {
     if (mode === "pay" && (nativeMarket || !identity.isSuccess)) return;
-    const action = payButtonAction({ isConnected, payWithDollars });
-    if (action === "signIn") {
+    if (!isConnected) {
       openSignIn();
-      return;
-    }
-    if (action === "buyFirst") {
-      setBuyExplainerOpen(true);
       return;
     }
     if (!address || formBlocked || cartBlocked) return;
@@ -1882,12 +1775,10 @@ export function PayPanel({
           <input
             type="text"
             inputMode="decimal"
-            // Dollars are shown with their sign and stored without it: everything downstream
-            // — the preview, the amount sent to the provider — parses a number.
-            value={amountIsDollars && amount ? `$${amount}` : amount}
-            onChange={(e) => setAmount(e.target.value.replace(/^\$/, ""))}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
             disabled={busy}
-            placeholder={amountIsDollars ? "$0.00" : "0.00"}
+            placeholder="0.00"
             aria-label="Amount"
             className={CHECKOUT_AMOUNT_INPUT_CLASS}
           />
@@ -1895,23 +1786,15 @@ export function PayPanel({
 {!surface ? (
             // The unit is unknown until the project's tokens are read: no token is implied meanwhile.
             surfaceError ? null : <Skeleton className="h-4 w-10 rounded" role="status" aria-label="Loading payment tokens" />
-          ) : contexts.length > 1 || onRamp.supported ? (
+          ) : contexts.length > 1 ? (
             // Valued by INDEX, not address — a token can appear direct and
             // via-router, so the option must stay in lock-step with the
             // selected context (website/ fund-loss fix).
             <TextSelect
-              value={payWithDollars ? BUY_OPTION : String(tokenIndex)}
+              value={String(tokenIndex)}
               onChange={(value) => {
                 setTokenTouched(true);
                 setDroppedToken(null);
-                if (value === BUY_OPTION) {
-                  // Selecting dollars buys nothing yet. The payer types what
-                  // they want to spend first, and Pay explains the swap they
-                  // are about to make.
-                  setPayWithDollars(true);
-                  return;
-                }
-                setPayWithDollars(false);
                 const i = Number(value);
                 setTokenIndex(i);
                 // Remember the explicit pick so a refetch/chain-switch remaps
@@ -1928,27 +1811,12 @@ export function PayPanel({
               className="relative flex shrink-0 items-center gap-1 text-sm font-medium text-smoke-700"
               labelClassName=""
               selectClassName="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-              options={[
-                ...contexts.map((ctx, i) => ({
-                  value: String(i),
-                  label: ctx.symbol,
-                  disabled:
-                    cartCount > 0 && !shopRoutes?.[payTokenKey(ctx)]?.supported,
-                })),
-                // Names both rails without promising to pick one: Para's
-                // on-ramp takes no payment method, so the provider's own
-                // window asks. Saying both is still worth it — bank
-                // transfers authorise far more often than cards, and nobody
-                // reaches for one they did not know was offered.
-                // Names both rails without promising to pick one: Para's
-                // on-ramp takes no payment method, so the provider's own window
-                // asks. Saying both is still worth it — bank transfers
-                // authorise far more often than cards, and nobody reaches for
-                // one they did not know was offered.
-                ...(onRamp.supported
-                  ? [{ value: BUY_OPTION, label: "Card or bank" }]
-                  : []),
-              ]}
+              options={contexts.map((ctx, i) => ({
+                value: String(i),
+                label: ctx.symbol,
+                disabled:
+                  cartCount > 0 && !shopRoutes?.[payTokenKey(ctx)]?.supported,
+              }))}
             />
           ) : (
             <span className="flex shrink-0 items-center text-sm font-medium text-smoke-700">
@@ -1972,66 +1840,20 @@ export function PayPanel({
                 Starts in {formatStartCountdown(startsAt - now)}.
               </p>
             ) : null}
-            {/* Not while paying by card: the shortfall is in a token this
-                payer is not spending, and buying it is the very thing the
-                button now offers. */}
-            {insufficientBalance && !payWithDollars ? (
+            {insufficientBalance ? (
               <p className="text-xs text-error-500">
                 You don&apos;t have enough {symbol} on {payChainName(chainId)}.
               </p>
             ) : null}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-0.5">
-            {/* Not while paying by card: that is a balance in a token this
-                payer is not spending, on a row that is about to buy some. */}
-            {isConnected && walletBalance !== undefined && !payWithDollars ? (
+            {isConnected && walletBalance !== undefined ? (
               <span className="text-xs text-smoke-700">
                 Balance: {formatTokenAmount(walletBalance, decimals)}
               </span>
             ) : null}
           </div>
         </div>
-        {/* What "$" costs, said where it is spent. A payer who picked dollars is one step from a
-          purchase they did not ask for, so the swap is named before it starts rather than
-          explained by the provider's window appearing. */}
-      {buyExplainerOpen ? (
-        <ModalShell
-          title={`First, buy ${buyableLabel}`}
-          maxWidth="max-w-md"
-          onClose={() => setBuyExplainerOpen(false)}
-        >
-          <div>
-            <p className="text-sm leading-relaxed text-smoke-700">
-              {/* One string, not JSX text around an expression: a line break after `{asset}`
-                  swallows the space that follows it, which is how this shipped as "USDCin". */}
-              {`This project accepts ${buyableLabel}. Buy some with your card or bank, then return here to pay.`}
-            </p>
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setBuyExplainerOpen(false);
-                  // A window, not the frame this once used. Para's portal
-                  // frames fine, but the provider it nests inside itself does
-                  // not: buy.moonpay.com answers a framed request with "refused
-                  // to connect", because MoonPay only permits embedding from
-                  // origins registered against the merchant key — and that key
-                  // is Para's.
-                  //
-                  // Everything needed to embed it is still here and tested
-                  // (`display: "embed"`, `recordOnRampPurchase`). Ask Para to
-                  // allowlist this origin on their MoonPay key and this call is
-                  // one argument from being a frame again.
-                  onRamp.buy({ fiatQuantity: amount.trim() || undefined });
-                }}
-                className="btn-primary h-10 px-5 text-sm"
-              >
-                Buy {buyableLabel}
-              </button>
-            </div>
-          </div>
-        </ModalShell>
-      ) : null}
       {showReceipt ? (
           <div className="mt-3">
             <p className="text-xs text-smoke-500">{receiptIsEstimate ? "You get about" : "You get"}</p>
@@ -2051,9 +1873,7 @@ export function PayPanel({
                 aria-label="Calculating token return"
               />
             )}
-            {amountIsDollars ? (
-              <p className={`text-xs text-smoke-500 ${receiptPendingClass}`}>Before card or bank fees</p>
-            ) : receiptIsEstimate && prepared ? (
+            {receiptIsEstimate && prepared ? (
               <p className={`text-xs text-smoke-500 ${receiptPendingClass}`}>
                 At least {formatTokenAmount(prepared.minReturnedTokens, 18)} {projectTokenLabel}
               </p>
@@ -2175,7 +1995,7 @@ export function PayPanel({
         </div>
       ) : null}
 
-      {mode === "pay" && !amountIsDollars && amountRaw > 0n && previewFailure instanceof PaySwapQuoteFailedError ? (
+      {mode === "pay" && amountRaw > 0n && previewFailure instanceof PaySwapQuoteFailedError ? (
         <p className="mt-2 text-sm text-smoke-700" aria-live="polite">
           {quoteRetryFor === paymentInputs ? "Refreshing…" : (
             <>
@@ -2190,7 +2010,7 @@ export function PayPanel({
             </>
           )}
         </p>
-      ) : mode === "pay" && !amountIsDollars && amountRaw > 0n && previewError ? (
+      ) : mode === "pay" && amountRaw > 0n && previewError ? (
         <p className="mt-2 text-sm text-red-600">
           Couldn&apos;t verify what this payment returns — paying is disabled
           until the preview works.{" "}
@@ -2207,7 +2027,7 @@ export function PayPanel({
 
       {/* Only while it can still change this payment: not beside an error a retry can't fix, nor once it is sent. */}
       {/* The quote must be the one for what is typed now, not a previous amount's. */}
-      {mode === "pay" && amountRaw > 0n && amount === debouncedAmount && !payWithDollars &&
+      {mode === "pay" && amountRaw > 0n && amount === debouncedAmount &&
       !previewError && !previewIsPrevious && prepared?.quoteFailed &&
       !formClosed && !panelTxError && !busy && !sequenceOpen ? (
         <p className="mt-2 text-sm text-smoke-700" aria-live="polite">
@@ -2240,23 +2060,18 @@ export function PayPanel({
         <button
             onClick={submit}
             // Warm what the click opens on approach, so it never waits for a download:
-            // the review when connected, Para's runtime when this reads "Sign in".
-            onPointerEnter={isConnected ? preloadReview : preloadParaHost}
-            onFocus={isConnected ? preloadReview : preloadParaHost}
-            onPointerDown={isConnected ? preloadReview : preloadParaHost}
-            onTouchStart={isConnected ? undefined : preloadParaHost}
+            // the review when connected, the sign-in sheet when this reads "Sign in".
+            onPointerEnter={isConnected ? preloadReview : preloadSignIn}
+            onFocus={isConnected ? preloadReview : preloadSignIn}
+            onPointerDown={isConnected ? preloadReview : preloadSignIn}
+            onTouchStart={isConnected ? undefined : preloadSignIn}
             disabled={
               formBlocked ||
               (isConnected && cartBlocked) ||
-              // Paying in dollars is a purchase, not a send: it needs an
-              // amount and nothing else. The checks below are about a token
-              // this payer does not hold yet.
               (isConnected &&
-                !payWithDollars &&
                 ((amountRaw <= 0n &&
                   !(mode === "pay" && cartCount > 0 && cartAmountDue === 0n)) ||
-                  (mode === "pay" && !previewReady))) ||
-              (isConnected && payWithDollars && amount.trim() === "")
+                  (mode === "pay" && !previewReady)))
             }
             className="btn-primary min-h-[44px] shrink-0 px-5 text-sm disabled:opacity-60"
           >

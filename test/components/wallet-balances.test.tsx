@@ -41,7 +41,6 @@ vi.mock('wagmi', () => ({
   useReadContract: () => ({ data: mocks.usdc, isError: mocks.usdcError, isLoading: mocks.usdcLoading }),
 }))
 vi.mock('@/hooks/useEnsName', () => ({ useEnsName: () => ({ data: null }) }))
-vi.mock('@/components/GetFunds', () => ({ GetFunds: () => null }))
 
 import { WalletButton } from '@/components/WalletButton'
 

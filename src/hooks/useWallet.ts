@@ -4,23 +4,27 @@ import type { Address } from 'viem'
 import { useAccount, useConnect, useDisconnect } from 'wagmi'
 import { IS_DETERMINISTIC_BROWSER } from '@/providers/Providers'
 import { offerableWallets } from '@/lib/wallet-list'
-import { useParaAuth } from '@/providers/ParaAuthContext'
-import { logoutParaSession, signOutOnce } from '@/providers/para-logout'
+import { useRequestSignIn } from '@/providers/SignInContext'
+
+let signingOut: Promise<void> | null = null
+
+/** One sign-out at a time, app-wide: a second call joins the one under way. */
+function signOutOnce(run: () => Promise<unknown>): Promise<void> {
+  signingOut ??= run().then(() => undefined).finally(() => { signingOut = null })
+  return signingOut
+}
 
 /**
  * Wallet state with wagmi as the single source of truth.
  *
- * - External wallets connect straight through wagmi connectors (see the
- *   `connectors` list — WalletButton renders them as options).
- * - Embedded (email/social) sign-in opens the Para modal; when the Para
- *   session appears, ParaSessionBridge connects wagmiConfig's `para`
- *   connector so the embedded wallet behaves like any other connection.
+ * Wallets connect straight through wagmi connectors (see the `connectors`
+ * list, which the sign-in sheet renders as options).
  */
 export function useWallet() {
   const { address, isConnected } = useAccount()
   const { connectAsync, connectors } = useConnect()
   const { disconnectAsync: wagmiDisconnect } = useDisconnect()
-  const { requestSignIn } = useParaAuth()
+  const requestSignIn = useRequestSignIn()
 
   return {
     isConnected,
@@ -30,8 +34,8 @@ export function useWallet() {
      * send these writes. Homerun and Sticky offer one; this app does not.
      */
     isCenterWallet: false,
-    /** Wallet connectors the user can pick from (excludes the Para bridge,
-     *  the redundant injected fallback, and duplicate names). */
+    /** Wallet connectors the user can pick from (excludes the redundant
+     *  injected fallback and duplicate names). */
     connectors: offerableWallets(connectors),
     /** Connect a specific external wallet connector. */
     connectWith: (connectorId: string) => {
@@ -39,12 +43,10 @@ export function useWallet() {
       if (connector) return connectAsync({ connector })
       return Promise.reject(new Error('Unknown wallet'))
     },
-    /** Open the Para email/social sign-in modal. */
+    /** Open the sign-in sheet. */
     openSignIn: () => {
       if (!IS_DETERMINISTIC_BROWSER) requestSignIn()
     },
-    disconnect: () => signOutOnce(() => IS_DETERMINISTIC_BROWSER
-      ? wagmiDisconnect()
-      : logoutParaSession(wagmiDisconnect)),
+    disconnect: () => signOutOnce(() => wagmiDisconnect()),
   }
 }

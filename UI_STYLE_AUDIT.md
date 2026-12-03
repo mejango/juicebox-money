@@ -44,7 +44,7 @@ and warm playful feel remain the site foundation.
 - **Upload actions:** file inputs use the shared secondary action treatment and
   retain preview, replacement, removal, constraints, and error copy. A large
   dropzone is not required for the compact project-logo/media contexts.
-- **Modal:** authentication is owned by Para. Transaction and destructive flows
+- **Modal:** sign-in is a wallet sheet in the shared modal shell. Transaction and destructive flows
   currently use in-context confirmation panels; a generic app-modal primitive
   should only be added when a product flow needs it.
 - **Tooltips:** native `title` is used for supplementary labels. A rich tooltip

@@ -16,9 +16,8 @@ type Listable = { id: string; name: string; icon?: string | undefined };
  * only a discovered provider carries an icon.
  */
 export function offerableWallets<T extends Listable>(connectors: readonly T[]): T[] {
-  const external = connectors.filter((connector) => connector.id !== 'para');
-  const discovered = external.filter((connector) => connector.id !== 'injected');
-  const usable = discovered.length ? discovered : external;
+  const discovered = connectors.filter((connector) => connector.id !== 'injected');
+  const usable = discovered.length ? discovered : [...connectors];
 
   return usable.reduce<T[]>((kept, connector) => {
     const clash = kept.findIndex(

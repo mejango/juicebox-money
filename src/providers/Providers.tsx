@@ -7,7 +7,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useMemo,
   useState,
 } from 'react'
 import { createConfig, injected, WagmiProvider } from 'wagmi'
@@ -16,18 +15,9 @@ import { SUPPORTED_CHAINS } from '@/lib/chains'
 import { jbCenterRpcTransport } from '@/lib/jbcenter-rpc'
 import { installQueryPersistence } from '@/lib/query-persist'
 import { watchSafeWalletPeer } from '@/lib/safe-wallet-peer'
-import {
-  ParaAuthContext,
-  type ParaAddFundsRequest,
-  type ParaRequest,
-} from './ParaAuthContext'
-import { ParaSessionBridge } from './ParaSessionBridge'
 import { ProjectRouteProvider } from './ProjectRouteContext'
-import { lazyParaConnector } from './lazy-para-connector'
-import { openOnRampWindow } from './on-ramp-window'
-import { SignInPlaceholder } from './SignInPlaceholder'
+import { SignInContext } from './SignInContext'
 import { externalWalletConnectors } from './wallet-connectors'
-import { verifyMarkedParaSession } from './para-session'
 import {
   arbitrum,
   arbitrumSepolia,
@@ -54,13 +44,12 @@ const transports = {
   [arbitrumSepolia.id]: jbCenterRpcTransport(arbitrumSepolia.id),
 }
 
-const ParaModalHost = lazy(() => import('./ParaModalHost'))
-
+const SignInSheet = lazy(() => import('./SignInSheet'))
 
 /**
  * The app's single wagmi config — the one source of truth for connections,
  * chain switching, and writes. EIP-6963 discovery plus a generic injected
- * fallback cover browser wallets. Every remaining wallet — Para, WalletConnect,
+ * fallback cover browser wallets. Every remaining wallet — WalletConnect,
  * Coinbase, Safe — sits behind a lazy delegate, so no vendor SDK is downloaded
  * until that wallet is picked or restored. `reconnect()` probes every connector
  * on mount, which is exactly what those delegates short-circuit.
@@ -72,7 +61,6 @@ export const wagmiConfig = createConfig({
     ? []
     : [
         injected({ shimDisconnect: true }),
-        lazyParaConnector(),
         ...externalWalletConnectors(),
       ],
   multiInjectedProviderDiscovery: !IS_DETERMINISTIC_BROWSER,
@@ -81,11 +69,7 @@ export const wagmiConfig = createConfig({
 
 /**
  * Root providers: react-query + wagmi only. Both render children
- * synchronously, so server-rendered pages stream unblocked. The Para provider
- * intentionally does NOT wrap the app — it gates its entire subtree behind an
- * async client init (rendering nothing until Para's API responds), which
- * would break SSR, 404 statuses, and resilience. It's mounted as a
- * self-contained modal host instead (see ParaHost).
+ * synchronously, so server-rendered pages stream unblocked.
  */
 export function Providers({ children }: PropsWithChildren) {
   const [queryClient] = useState(() => {
@@ -116,56 +100,16 @@ export function Providers({ children }: PropsWithChildren) {
       teardown?.()
     }
   }, [queryClient])
-  const [paraHostLoaded, setParaHostLoaded] = useState(false)
-  const [paraRequestId, setParaRequestId] = useState(0)
-  const [paraRequest, setParaRequest] = useState<ParaRequest>({ kind: 'auth' })
-  const [paraModalOpen, setParaModalOpen] = useState(false)
-  const [paraSessionVersion, setParaSessionVersion] = useState(0)
-  // Held here so it survives the shell handing over to the real sheet: those
-  // are two components either side of a Suspense boundary, and anything typed
-  // during the wait would otherwise go with the first one.
-  const [signInEntry, setSignInEntry] = useState('')
-
-  // Preserve embedded-wallet sessions without penalizing anonymous visitors:
-  // only a browser that previously completed Para auth loads its runtime.
-  // Para's own session is authoritative; transient verification failures keep
-  // the marker intact so a later page load can recover.
-  useEffect(() => {
-    if (!IS_DETERMINISTIC_BROWSER) void verifyMarkedParaSession()
-  }, [])
+  const [signInOpen, setSignInOpen] = useState(false)
 
   // Safe{Wallet} over WalletConnect proposes like the Safe app, and only the
   // WalletConnect session's peer tells it apart from other wallets.
   useEffect(() => watchSafeWalletPeer(wagmiConfig), [])
 
   const requestSignIn = useCallback(() => {
-    if (IS_DETERMINISTIC_BROWSER) return
-    setParaHostLoaded(true)
-    setParaRequest({ kind: 'auth' })
-    setParaRequestId(current => current + 1)
+    if (!IS_DETERMINISTIC_BROWSER) setSignInOpen(true)
   }, [])
-  const requestAddFunds = useCallback((request: ParaAddFundsRequest) => {
-    if (IS_DETERMINISTIC_BROWSER) return
-    setParaHostLoaded(true)
-    // Still inside the click: the host starts Para and waits on it, and a
-    // window opened after that is blocked.
-    const popup = request.display === 'embed' ? null : openOnRampWindow()
-    setParaRequest({ kind: 'addFunds', ...request, popup })
-    setParaRequestId(current => current + 1)
-  }, [])
-  const markParaSettled = useCallback(
-    () => setParaSessionVersion(current => current + 1),
-    [],
-  )
-  const paraAuth = useMemo(
-    () => ({
-      modalOpen: paraModalOpen,
-      sessionVersion: paraSessionVersion,
-      requestSignIn,
-      requestAddFunds,
-    }),
-    [paraModalOpen, paraSessionVersion, requestSignIn, requestAddFunds],
-  )
+  const closeSignIn = useCallback(() => setSignInOpen(false), [])
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -173,40 +117,16 @@ export function Providers({ children }: PropsWithChildren) {
         config={wagmiConfig}
         reconnectOnMount={!IS_DETERMINISTIC_BROWSER}
       >
-        <ParaAuthContext.Provider value={paraAuth}>
-          {IS_DETERMINISTIC_BROWSER ? null : <ParaSessionBridge />}
+        <SignInContext.Provider value={requestSignIn}>
           <ProjectRouteProvider>
             <TransactionReviewProvider>{children}</TransactionReviewProvider>
           </ProjectRouteProvider>
-          {/* Para renders its own overlay, so it must stay in the browser's
-              top layer: `openSignIn` is reachable from inside app modals
-              (AddShopItemsModal, RedeemShopItemsModal), and everything outside
-              the topmost `showModal()` dialog is inert — body-level portals
-              included. ParaModalHost owns a `showModal()` dialog for exactly
-              that reason. Any future overlay that renders to the body needs
-              the same treatment before it can be opened from a modal. */}
-          {paraHostLoaded ? (
-            <Suspense
-              fallback={
-                paraRequest.kind === 'auth' && paraRequestId > 0 ? (
-                  <SignInPlaceholder
-                    entry={signInEntry}
-                    onEntryChange={setSignInEntry}
-                  />
-                ) : null
-              }
-            >
-              <ParaModalHost
-                requestId={paraRequestId}
-                request={paraRequest}
-                onOpenChange={setParaModalOpen}
-                onSettled={markParaSettled}
-                entry={signInEntry}
-                onEntryChange={setSignInEntry}
-              />
+          {signInOpen ? (
+            <Suspense fallback={null}>
+              <SignInSheet onClose={closeSignIn} />
             </Suspense>
           ) : null}
-        </ParaAuthContext.Provider>
+        </SignInContext.Provider>
       </WagmiProvider>
     </QueryClientProvider>
   )

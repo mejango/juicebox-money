@@ -655,7 +655,7 @@ export const BUILD_SECTIONS: readonly GuideSection[] = [
       },
       {
         type: 'text',
-        text: 'Chain reads go through [Juicebox Center](#apps-juicebox-center)’s RPC. Connections include browser wallets, WalletConnect, Coinbase, and Safe. Para provides an embedded wallet and card purchases. A Safe’s L1 and L2 versions differ, so a Safe that controls a project on one chain may not exist at the same address on another; check before offering an action there.',
+        text: 'Chain reads go through [Juicebox Center](#apps-juicebox-center)’s RPC. Connections include browser wallets, WalletConnect, Coinbase, and Safe. A Safe’s L1 and L2 versions differ, so a Safe that controls a project on one chain may not exist at the same address on another; check before offering an action there.',
       },
       {
         type: 'links',
@@ -764,7 +764,7 @@ export const BUILD_SECTIONS: readonly GuideSection[] = [
       {
         type: 'points',
         items: [
-          { key: 'Env', text: 'NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_BENDYSTRAW_URL, NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL, NEXT_PUBLIC_PARA_API_KEY, NEXT_PUBLIC_PARA_ENV, NEXT_PUBLIC_VERSION; WalletConnect and the on-ramp provider are optional. No RPC or IPFS keys live in the client.' },
+          { key: 'Env', text: 'NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_BENDYSTRAW_URL, NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL, NEXT_PUBLIC_VERSION; WalletConnect is optional. No RPC or IPFS keys live in the client.' },
           { key: 'Tests', text: 'the fixture-based browser suite isolates external services; use the documented fork and live-service checks separately when validating an integration.' },
         ],
       },

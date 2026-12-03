@@ -12,8 +12,6 @@ const buildEnv = {
   NEXT_PUBLIC_SITE_URL: 'https://juicebox.example',
   NEXT_PUBLIC_BENDYSTRAW_URL: 'https://bendystraw.example',
   NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL: 'https://testnet.bendystraw.example',
-  NEXT_PUBLIC_PARA_API_KEY: 'public-para-key',
-  NEXT_PUBLIC_PARA_ENV: 'PROD',
   NEXT_PUBLIC_VERSION: 'abcdef1234567890',
 }
 
@@ -27,16 +25,14 @@ describe('deployment configuration', () => {
     expect(() => assertDeploymentEnv({}, 'runtime')).not.toThrow()
   })
 
-  it('rejects test fixtures and an invalid Para environment', () => {
+  it('rejects test fixtures', () => {
     const errors = deploymentEnvErrors(
       {
         ...buildEnv,
-        NEXT_PUBLIC_PARA_ENV: 'INVALID',
         NEXT_PUBLIC_DETERMINISTIC_BROWSER: 'true',
       },
       'build',
     )
-    expect(errors).toContain('NEXT_PUBLIC_PARA_ENV is invalid')
     expect(errors).toContain('deterministic browser mode cannot be deployed')
   })
 

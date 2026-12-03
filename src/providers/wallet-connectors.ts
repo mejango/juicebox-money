@@ -3,9 +3,6 @@
 import type { CreateConnectorFn } from 'wagmi'
 import { lazyConnector, wasRecentConnector } from './lazy-connector'
 
-// Deliberately not imported from para-config: a static import there pulls
-// Para's SDK into the eagerly-loaded providers chunk, which is exactly what
-// lazyParaConnector exists to prevent.
 const APP = {
   name: 'Juicebox',
   description: 'Fund your thing. Programmable money for projects.',

@@ -39,8 +39,6 @@ arguments or repository variables.
 | `NEXT_PUBLIC_SITE_URL` | build | Canonical HTTPS origin for the selected environment |
 | `NEXT_PUBLIC_BENDYSTRAW_URL` | build | Absolute HTTPS base URL; `/graphql` is appended automatically |
 | `NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL` | build | Absolute HTTPS testnet base URL; `/graphql` is appended automatically |
-| `NEXT_PUBLIC_PARA_API_KEY` | build | Public Para application key |
-| `NEXT_PUBLIC_PARA_ENV` | build | Para application environment; normally `PROD` |
 | `NEXT_PUBLIC_VERSION` | build | Optional non-Railway override for the commit SHA shown by the app/health endpoint; Railway derives it automatically |
 
 Copy `.env.example` for local names, but inject real values through the
@@ -55,8 +53,6 @@ docker build -t juicebox-money:local \
   --build-arg NEXT_PUBLIC_SITE_URL=https://juicebox.money \
   --build-arg NEXT_PUBLIC_BENDYSTRAW_URL=https://bendystraw.up.railway.app \
   --build-arg NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL=https://testnet.bendystraw.xyz \
-  --build-arg NEXT_PUBLIC_PARA_API_KEY=PUBLIC_KEY \
-  --build-arg NEXT_PUBLIC_PARA_ENV=PROD \
   --build-arg NEXT_PUBLIC_VERSION=$(git rev-parse HEAD) .
 
 docker run --rm \

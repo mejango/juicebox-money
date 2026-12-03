@@ -1,7 +1,6 @@
 import { pathToFileURL } from 'node:url'
 
 const BUILD_PHASES = new Set(['build', 'all'])
-const PARA_ENVIRONMENTS = new Set(['DEV', 'SANDBOX', 'BETA', 'PROD'])
 
 function required(errors, env, name, minLength = 1) {
   if ((env[name] ?? '').trim().length < minLength) {
@@ -29,15 +28,11 @@ export function deploymentEnvErrors(env, phase = 'all') {
     httpsUrl(errors, env, 'NEXT_PUBLIC_SITE_URL')
     httpsUrl(errors, env, 'NEXT_PUBLIC_BENDYSTRAW_URL')
     httpsUrl(errors, env, 'NEXT_PUBLIC_TESTNET_BENDYSTRAW_URL')
-    required(errors, env, 'NEXT_PUBLIC_PARA_API_KEY', 8)
     required(errors, env, 'NEXT_PUBLIC_VERSION', 7)
     if (env.NEXT_PUBLIC_VERSION === 'unknown') {
       errors.push('NEXT_PUBLIC_VERSION must identify the built revision')
     }
 
-    if (!PARA_ENVIRONMENTS.has(env.NEXT_PUBLIC_PARA_ENV ?? '')) {
-      errors.push('NEXT_PUBLIC_PARA_ENV is invalid')
-    }
     if (env.NEXT_PUBLIC_DETERMINISTIC_BROWSER === 'true') {
       errors.push('deterministic browser mode cannot be deployed')
     }
