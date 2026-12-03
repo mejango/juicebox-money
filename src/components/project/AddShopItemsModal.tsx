@@ -20,11 +20,11 @@ import { chainName } from '@/lib/urn'
 import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 import { clientFor } from '@/lib/authority'
 import { splitHookProblem } from '@/lib/split-hook-check'
-import { buildShopAddCalls, distinctShopTargets, pendingShopBatch, readShopSnapshot, reverifyShopCall, type ShopCallContext, type ShopSnapshot, type ShopWriteTarget } from '@/lib/shop-batch'
+import { buildShopAddCalls, shopAddReviewRows, distinctShopTargets, pendingShopBatch, readShopSnapshot, reverifyShopCall, type ShopCallContext, type ShopSnapshot, type ShopWriteTarget } from '@/lib/shop-batch'
 
 export type { ShopWriteTarget } from '@/lib/shop-batch'
 
-type Review = { account: Address; items: DraftItem[]; categories: StoreCategory[]; chainIds: JBChainId[]; snapshots: ShopSnapshot[] }
+type Review = { account: Address; items: DraftItem[]; categories: StoreCategory[]; chainIds: JBChainId[]; snapshots: ShopSnapshot[]; rows: ReturnType<typeof shopAddReviewRows> }
 
 export function AddShopItemsModal({ targets, activePricing, existingCategories, isRevnet, onClose }: {
   targets: ShopWriteTarget[]
@@ -91,10 +91,10 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
       const hookProblem = await splitHookProblem(frozenItems.flatMap(item => item.splits), chosen.map(target => target.chainId), id => clientFor(id as Parameters<typeof clientFor>[0]))
       if (hookProblem) throw new Error(hookProblem)
       // Validate exact per-chain prices, supplies and recipient mappings before uploading.
-      buildShopAddCalls(snapshots, address, frozenItems.map(draft => ({ draft, encodedIpfsUri: `0x${'1'.repeat(64)}` })))
+      const rows = buildShopAddCalls(snapshots, address, frozenItems.map(draft => ({ draft, encodedIpfsUri: `0x${'1'.repeat(64)}` }))).flatMap(shopAddReviewRows)
       // A fresh review never sends an earlier review's uploads.
       pinnedRef.current = null
-      setReview({ account: address, items: frozenItems, categories: categories.map(category => ({ ...category })), chainIds: chosen.map(target => target.chainId), snapshots })
+      setReview({ account: address, rows, items: frozenItems, categories: categories.map(category => ({ ...category })), chainIds: chosen.map(target => target.chainId), snapshots })
       setPhase('review')
     } catch (error) { setMessage(shortError(error, 'Could not review the items.')); setPhase('form') }
   }
@@ -178,6 +178,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
             setMessage(null)
           }}
           currencyLabel={activePricing.symbol}
+          priceDecimals={activePricing.decimals}
           disabled={busy || !!review}
           categories={categories}
           existingCategoryIds={existingCategories.map(category => category.id)}
@@ -252,12 +253,8 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
             review
               ? [
                   { label: 'Items', value: String(review.items.length) },
-                  ...review.items.map((item, index) => ({
-                    label: `Item ${index + 1}`,
-                    value: `${item.name.trim()} — ${item.price} ${savedContext?.snapshot.target.pricing.symbol ?? activePricing.symbol}`,
-                  })),
                   ...((batch?.calls.map(call => (call.context as ShopCallContext).snapshot) ?? freshReview?.snapshots) ?? []).map(snapshot => ({ label: `${chainName(snapshot.target.chainId)}, project #${snapshot.target.projectId}`, value: `Next item ID at review: ${BigInt(snapshot.maxTierId ?? '0') + 1n}; ${snapshot.target.pricing.decimals} price decimals` })),
-                  ...(batch?.calls.flatMap(call => (call.context as ShopCallContext).items.map(item => ({ label: `${chainName(call.chainId)}, ${item.name}`, value: `Expected item #${item.tierId}, quantity: ${item.supply || 'unlimited'}` }))) ?? freshReview?.snapshots.flatMap(snapshot => [...freshReview.items].sort((a, b) => a.category - b.category).map((item, index) => ({ label: `${chainName(snapshot.target.chainId)}, ${item.name}`, value: `Expected item #${BigInt(snapshot.maxTierId ?? '0') + BigInt(index) + 1n}, quantity: ${item.perChainSupply[snapshot.target.chainId]?.trim() || item.supply || 'unlimited'}` }))) ?? []),
+                  ...(batch?.calls.flatMap(shopAddReviewRows) ?? freshReview?.rows ?? []),
                   {
                     label: 'On',
                     value: review.chainIds.map(chainId => chainName(chainId)).join(', '),

@@ -1,3 +1,4 @@
+import { readWalletSplit } from '@/lib/splits-types'
 import {
   emptyJbDraftItem,
   emptyJbDraftSplit,
@@ -16,7 +17,7 @@ import {
   type JbDraftSplit,
   type JbDraftStage,
 } from '@bananapus/nana-sdk-core/v6'
-import { formatUnits } from 'viem'
+import { formatUnits, zeroAddress } from 'viem'
 import {
   isStickyRow,
   newDraftSplit,
@@ -79,7 +80,8 @@ const chainMapOut = (
       .filter(([chainId, value]) => Number(chainId) > 0 && value !== ''),
   )
 
-function splitOut(row: DraftSplit, amounts = false): JbDraftSplit {
+function splitOut(row: DraftSplit, amounts = false, core = true): JbDraftSplit {
+  if (!core && (row.kind === 'caller' || row.callerOn?.length)) refuse('a shop split to the distribution caller')
   const base: JbDraftSplit = {
     ...emptyJbDraftSplit(),
     share: amounts ? '' : num(row.value),
@@ -120,11 +122,17 @@ function splitOut(row: DraftSplit, amounts = false): JbDraftSplit {
       addToBalance: row.preferAddToBalance,
     }
   }
+  const addressPerChain = chainMapOut(row.perChain)
+  if ((row.kind === 'address' && row.recipient.trim().toLowerCase() === zeroAddress) ||
+      Object.entries(addressPerChain).some(([id, value]) => !row.callerOn?.includes(Number(id)) && value.toLowerCase() === zeroAddress)) {
+    refuse('a zero wallet address; choose Distribution caller for a core split')
+  }
+  for (const id of row.callerOn ?? []) addressPerChain[id] = zeroAddress
   return {
     ...base,
     to: 'address',
-    address: row.recipient.trim(),
-    addressPerChain: chainMapOut(row.perChain),
+    address: row.kind === 'caller' ? zeroAddress : row.recipient.trim(),
+    addressPerChain,
   }
 }
 
@@ -249,7 +257,7 @@ export function toJbDraft(draft: CreateDraft): JbDraft {
     reserveEvery: num(item.reserveN),
     reserveBeneficiary: item.reserveBeneficiary.trim(),
     category: item.category,
-    splits: item.splits.map((row) => splitOut(row)),
+    splits: item.splits.map((row) => splitOut(row, false, false)),
     allowOwnerMint: item.allowOwnerMint,
     transfersPausable: item.transfersPausable,
     cantBeRemoved: item.cantBeRemoved,
@@ -343,7 +351,7 @@ function localOf(seconds: number): string {
   return local
 }
 
-function splitIn(row: JbDraftSplit, amounts = false): DraftSplit {
+function splitIn(row: JbDraftSplit, amounts = false, core = true): DraftSplit {
   const base: DraftSplit = {
     ...newDraftSplit(),
     value: amounts ? row.amount : row.share,
@@ -351,7 +359,9 @@ function splitIn(row: JbDraftSplit, amounts = false): DraftSplit {
     lockedUntil: localOf(row.lockedUntil),
   }
   if (row.to === 'address') {
-    return { ...base, recipient: row.address, perChain: { ...row.addressPerChain } }
+    return core
+      ? { ...base, ...readWalletSplit(row.address, row.addressPerChain) }
+      : { ...base, recipient: row.address, perChain: { ...row.addressPerChain } }
   }
   if (row.to === 'project') {
     return {
@@ -575,7 +585,7 @@ export function fromJbDraft(file: JbDraft): CreateDraft {
       reserveN: item.reserveEvery,
       reserveBeneficiary: item.reserveBeneficiary,
       category: item.category,
-      splits: item.splits.map((row) => splitIn(row)),
+      splits: item.splits.map((row) => splitIn(row, false, false)),
       allowOwnerMint: item.allowOwnerMint,
       transfersPausable: item.transfersPausable,
       cantBeRemoved: item.cantBeRemoved,
@@ -586,7 +596,7 @@ export function fromJbDraft(file: JbDraft): CreateDraft {
 
   const { currency: storeCurrency, categories, items, ...storeConfig } = file.shop
   const built: CreateDraft = {
-    v: 1,
+    v: 2,
     flavor: file.kind,
     savedRules: {},
     name: file.name,

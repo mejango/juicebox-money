@@ -5,7 +5,8 @@ import { SHOP_721_QUERY_PREFIX } from '@/hooks/useShop721'
 import { cidV0ToBytes32, type JBChainId } from '@bananapus/nana-sdk-core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Address, Hex } from 'viem'
+import { formatUnits, type Address, type Hex } from 'viem'
+import { effectiveTierPrice } from '@bananapus/nana-sdk-core/v6'
 import { ChainIcon } from '@/components/ChainIcon'
 import type { ShopWriteTarget } from '@/components/project/AddShopItemsModal'
 import { ModalShell } from '@/components/ui/ModalShell'
@@ -76,7 +77,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
   const savedContext = batch?.calls[0]?.context as ShopCallContext | undefined
   const itemName = savedContext?.items[0]?.name ?? freshPlan?.itemName ?? current?.name ?? `Item #${tierId}`
   const plan = batch ? { account: batch.account, chainIds: batch.calls.map(call => call.chainId), summary: savedContext?.mediaName ?? savedContext?.summary ?? (mode === 'media' ? 'Saved media' : ''), description: savedContext?.description } : freshPlan ? { account: freshPlan.account, chainIds: freshPlan.snapshots.map(snapshot => snapshot.target.chainId), summary: freshPlan.summary, description: freshPlan.description } : null
-  const units = itemDiscountOk(discount) && discount.trim() !== '' && Number.isInteger(Number(discount) * 2) ? discountUnits(discount) : null
+  const units = itemDiscountOk(discount) && discount.trim() !== '' ? discountUnits(discount) : null
   const ready = mode === 'media' ? !!file : mode === 'details' ? !!name.trim() : mode === 'discount' ? units !== null : true
   const statuses = Object.fromEntries((batch?.calls ?? []).map(call => [call.chainId, { phase: batch!.completedIds.includes(call.id) ? 'done' : 'pending', error: undefined }]))
 
@@ -146,7 +147,16 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         next = mode === 'media'
           ? { ...next, metadata: original, file: file!, summary: file!.name }
           : { ...next, metadata: editShopMetadataDetails(original, name, description), summary: name.trim(), description: description.trim() }
-      } else if (mode === 'discount') next = { ...next, units: units!, summary: percentOff(units!) }
+      } else if (mode === 'discount') {
+        // What a shopper then pays, not only the rate: 100% off is free.
+        const prices = snapshots.map(snapshot => {
+          const { configuration } = JSON.parse(snapshot.state) as { configuration: { price: string } }
+          const { pricing, chainId } = snapshot.target
+          const price = effectiveTierPrice(BigInt(configuration.price), units!)
+          return `${chainName(chainId)}: ${price === 0n ? 'free' : `${formatUnits(price, pricing.decimals)} ${pricing.symbol}`}`
+        })
+        next = { ...next, units: units!, summary: `${percentOff(units!)} (${prices.join(', ')})` }
+      }
       // Each chain's own refusal (a discount that can only be lowered) shows here, before any pin.
       buildShopItemCalls(snapshots, address, changeOf(next, PROBE_URI), next.itemName)
       setPlan(next)

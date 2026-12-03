@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseUnits } from 'viem'
+import { parseUnits, zeroAddress } from 'viem'
 import { newDraftSplit, splitOk } from '@/components/create/SplitsEditor'
 import { newDraftStage, stageIssuanceOk, stageOk } from '@/components/create/stage-draft'
 import { itemOk, newDraftItem } from '@/components/create/store-draft'
@@ -21,6 +21,24 @@ describe('effective draft validation', () => {
     const item = { ...newDraftItem(), name: 'Item', price: '1', splits: [split] }
     expect(itemOk(item, [1])).toBe(true)
     expect(itemOk(item, [1, 10])).toBe(false)
+  })
+
+  it('never encodes an all-zero caller tuple for an invalid wallet, hook or project', () => {
+    const base = { ...newDraftSplit(), value: '100' }
+    const rows = [
+      { ...base, recipient: zeroAddress },
+      { ...base, kind: 'hook' as const, hookKind: 'custom' as const, hookAddress: zeroAddress },
+      { ...base, kind: 'hook' as const, hookKind: 'fundmarket-legacy' as const, hookAddress: zeroAddress },
+      { ...base, kind: 'project' as const, preferAddToBalance: true },
+      { ...base, kind: 'project' as const, projectId: '0', preferAddToBalance: true },
+    ]
+    for (const row of rows) {
+      expect(splitOk(row, 'percent', [1])).toBe(false)
+      expect(() => draftSplitRecipient(row, 1)).toThrow()
+    }
+    expect(draftSplitRecipient({ ...base, kind: 'caller' }, 1)).toMatchObject({
+      projectId: 0n, beneficiary: zeroAddress, hook: zeroAddress,
+    })
   })
 
   it('validates effective project and beneficiary overrides, including add-to-balance', () => {

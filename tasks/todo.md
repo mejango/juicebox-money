@@ -371,3 +371,27 @@ Review (R2): the former bypass URLs answer 429 past the burst on a localhost sta
 - **Resource budget:** One small pull request per client; stop and report rather than fork the client if the option cannot be passed through cleanly.
 
 Review (P1, 2026-12-01): the preview keys are now built from one family definition that invalidation also reads, so preview entries are evicted with the page entries. Tests cover the second read (one attempt for a preview, three for a page), page and preview reads of the same project and group in flight and warm in both orders, and eviction of both variants. Full suite clean on Node 26.13.1.
+
+## Wallet and launch review fixes, 2026-12-03
+
+## Plan refinement
+
+- **Objective:** Display the full effective launch configuration, make caller splits intentional, bind valuation and selection to verified asset identity, and reject unrepresentable prices and amounts on applicable client surfaces.
+- **System fit:** Follow forms, restored drafts, compiled network-specific terms, confirmation, and final wallet requests. Maintain compatibility with existing encoded splits and preserve each client's architecture.
+- **Reuse and simplicity:** Use existing decoders, review components, chain address registries and exact conversion helpers. Trace entry points before extending shared logic.
+- **Evidence and unknowns:** Inspect current main and each applicable user flow. Some clients omit features or implement exact checks already.
+- **Verification:** Add targeted regressions for overrides, callers, colliding tickers, oracle failure, excessive precision and tier discount rounding. Independently review before pushing and merging and monitor PR checks.
+- **Resource budget:** Parallelize by client and scope validation to affected features plus repo release gates.
+
+- [x] Implement and verify the five applicable fixes.
+- [x] Independently review the compiled terms, storage, recovery and wallet boundaries.
+
+### Review, 2026-12-03
+
+1. Launch confirmation reads the same per-chain plans used for encoding and sending. Direct, Safe and Relayr reviews retain the frozen terms, metadata URI and fee during recovery. Six launch suites passed, including different payout amounts and recipients on two networks.
+2. Only an explicit distribution caller selection can compile a core split without a wallet, hook or project. Existing core caller files and old saved drafts preserve wallet overrides in both directions. Current drafts preserve invalid zero-wallet input during reload and refuse to export it. Shop splits require a recipient. Tests exercise form validation and compilation separately.
+3. Treasury and checkout identify canonical USDC by its network and contract. Other assets need an available price feed for valuation.
+4. Payment and add-to-balance require a fresh selection and amount after losing the selected contract or route. The same native or canonical asset can carry forward only within the same mainnet or testnet environment. Conflicting ticker options show their contract and route.
+5. Payment, add-to-balance and surplus withdrawals reject nonzero digits below the token's smallest unit. Tier discounts accept exact half-percent increments. Shop reviews use each chain's encoded price, discount and quantity, including when reopening an older saved batch.
+
+The production dependency audit required DOMPurify 3.4.18. The sanitizer tests, production dependency tree, and audit with its existing reviewed exceptions passed. Focused regressions include 204 launch tests, 90 payment tests and 23 effective-draft and allowance tests.

@@ -9,6 +9,7 @@ import {
 } from '@bananapus/nana-sdk-core'
 import { getProjectCreationFee } from '@bananapus/nana-sdk-core/v6'
 import { buildSafeDeploymentCalls, SAFE_CREATE_ABI } from '@bananapus/nana-sdk-core/safe'
+import { launchWalletRows } from '@/lib/launch-review'
 import type { ReviewContextRow, ReviewedPlan } from '@bananapus/nana-sdk-core/review'
 import { describeSafeInitializer } from '@bananapus/nana-sdk-core/review/decode'
 import { getAccount } from '@wagmi/core'
@@ -660,8 +661,10 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
         title: unsigned.length === 1 ? 'Review launch' : 'Review launches',
         description: [...new Set(multisig.map(item => launchMultisigReview(current.plans[item.chainId]))), ...new Set(unsigned.map(item => launchScheduleDescription(current.plans[item.chainId])).filter((line): line is string => !!line))].concat(
           'Your signatures authorize these exact launches onchain. Relayr runs them once the network fee is paid.').join('\n\n'),
-        ...(multisig.length ? { context: multisig.flatMap(item => launchMultisigRows(item.chainId, current.plans[item.chainId])
-          .map(row => unsigned.length > 1 ? { ...row, label: `${row.label} on ${chainName(item.chainId)}` } : row)) } : {}),
+        context: unsigned.flatMap(({ chainId, call }) => [
+          ...launchWalletRows(current.plans[chainId], chainId, call.value ?? 0n, current.projectUri),
+          ...(current.plans[chainId].multisigs?.length ? launchMultisigRows(chainId, current.plans[chainId]) : []),
+        ]),
         calls: unsigned.map(({ call }) => ({ chainId: call.chainId, from: account, to: call.target, data: call.data,
           value: call.value ?? 0n, gas: call.gas, ...(round ? { relayrRound: round } : {}),
           label: call.label, abi: call.abi, functionName: call.functionName, args: call.args })),

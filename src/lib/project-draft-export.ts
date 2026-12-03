@@ -142,6 +142,9 @@ function splitRecipient(
     split.kind = 'project'
     split.projectId = raw.projectId.toString()
     split.beneficiary = raw.beneficiary
+  } else if (raw.beneficiary.toLowerCase() === ZERO_ADDRESS) {
+    // No hook, project or beneficiary: the split pays whoever sends the distribution.
+    split.kind = 'caller'
   } else {
     split.kind = 'address'
     split.recipient = raw.beneficiary
@@ -603,7 +606,7 @@ export async function buildProjectDraftExport({
   )
   const deadline = deadlineFor(current.ruleset.approvalHook, chainId)
   const rawDraft = {
-    v: 1,
+    v: 2,
     flavor: isRevnet ? 'revnet' : 'project',
     name: profile.name,
     ticker,

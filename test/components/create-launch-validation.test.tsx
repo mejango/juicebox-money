@@ -113,7 +113,7 @@ async function mountDraft(saved: CreateDraft, finishFeeds = true) {
 }
 
 function launchButton(root: ReactTestInstance) {
-  return root.findAllByType('button').find(node => textOf(node) === 'Launch on 4 chains')!
+  return root.findAllByType('button').find(node => /^Launch on \d+ chains$/.test(textOf(node)))!
 }
 
 function launchSection(root: ReactTestInstance) {
@@ -126,11 +126,11 @@ describe('multichain launch validation', () => {
     await act(async () => launchButton(root).props.onClick())
     const modal = root.findByProps({ 'data-tx-confirm': true })
     expect(modal.findAll(node => typeof node.props['data-row'] === 'string').map(node => node.props['data-row']))
-      .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'Rules', 'Creation fees'])
+      .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'On every chain', 'Timing', 'Creation fees'])
     expect(textOf(modal.findByProps({ 'data-row': 'Launching' }))).toBe('Simple project')
     expect(textOf(modal.findByProps({ 'data-row': 'Chains' }))).toContain('Optimism Sepolia')
     expect(textOf(modal.findByProps({ 'data-row': 'Accounting' }))).toBe('ETH')
-    expect(textOf(modal.findByProps({ 'data-row': 'Rules' }))).toContain('Issues 10,000 tokens per ETH')
+    expect(textOf(modal.findByProps({ 'data-row': 'On every chain' }))).toContain('Issues 10000 tokens per ETH')
     expect(mocks.write).not.toHaveBeenCalled()
   })
 
@@ -241,6 +241,27 @@ describe('multichain launch validation', () => {
     expect(editor.props).toMatchObject({ unitLabel: 'USD', fundsUnit: 'ETH' })
   })
 
+  it('reviews payouts entered only as per-chain overrides, including each actual beneficiary', async () => {
+    const saved = draft('project')
+    const [first, second] = chains
+    saved.chains = [first, second]
+    const alice = '0x1111111111111111111111111111111111111111'
+    const bob = '0x2222222222222222222222222222222222222222'
+    saved.stages[0] = {
+      ...saved.stages[0], payouts: 'routed', routedMode: 'amounts', payoutSplits: [{
+        ...newDraftSplit(), value: '', recipient: alice, perChain: { [second]: bob },
+        perChainAmount: { [first]: '2', [second]: '4' },
+      }],
+    }
+    const root = await mountDraft(saved)
+    expect(launchButton(root).props.disabled).toBe(false)
+    expect(textOf(root.findByProps({ 'aria-label': 'Launch summary' }))).not.toContain('Payouts: none set')
+    await act(async () => launchButton(root).props.onClick())
+    const text = textOf(root.findByProps({ 'data-tx-confirm': true }))
+    expect(text).toContain(`2 ETH (100%) to ${alice}`)
+    expect(text).toContain(`4 ETH (100%) to ${bob}`)
+  })
+
   it('states the money decisions of the draft it will encode, in the summary and the confirmation', async () => {
     const saved = draft('revnet')
     saved.owner = '0xdead000000000000000000000000000000000000'
@@ -261,10 +282,13 @@ describe('multichain launch validation', () => {
       expect(text).toContain('No operator')
       expect(text).toContain('Token holders, by cashing out or taking loans')
       expect(text).toContain("Nobody. Stages are fixed at launch.")
-      expect(text).toContain('Starts Jan 1, 2030')
-      expect(text).toContain('20% to splits: 20% to 0x1111…1111')
-      expect(text).toContain('Mints 1,000 tokens to 0x2222…2222 on')
     }
+    expect(textOf(summary)).toContain('Starts Jan 1, 2030')
+    expect(textOf(summary)).toContain('20% to splits: 20% to 0x1111…1111')
+    expect(textOf(summary)).toContain('Mints 1,000 tokens to 0x2222…2222 on')
+    expect(textOf(modal)).toContain('Starts at or after Jan 1, 2030')
+    expect(textOf(modal)).toContain('20% of issuance to 0x1111111111111111111111111111111111111111')
+    expect(textOf(modal)).toContain('Mints 1000 tokens to 0x2222222222222222222222222222222222222222 on')
   })
 
   it('gives a Simple project an owner even when its saved draft had none, and says what the owner can do', async () => {

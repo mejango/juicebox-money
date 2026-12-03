@@ -255,7 +255,15 @@ export function StageRulesEditor({
             : "No payout amounts set"
           : stage.routedMode === "all"
             ? `Routing all funds to ${validPayoutSplits} recipient${validPayoutSplits === 1 ? "" : "s"}`
-            : `Routing ${splitsTotal(stage.payoutSplits, "amount").toLocaleString("en-US")} ${fundsUnit} to ${validPayoutSplits} recipient${validPayoutSplits === 1 ? "" : "s"}`) +
+            : // A chain's own amount is what that chain pays: one total would misstate it.
+              `Routing ${
+                stage.payoutSplits.some((row) => (chainIds ?? []).some((id) => {
+                  const own = row.perChainAmount[id]?.trim();
+                  return !!own && own !== row.value.trim();
+                }))
+                  ? "amounts set per chain"
+                  : `${splitsTotal(stage.payoutSplits, "amount").toLocaleString("en-US")} ${fundsUnit}`
+              } to ${validPayoutSplits} recipient${validPayoutSplits === 1 ? "" : "s"}`) +
     (stage.payouts !== "none" && stage.holdFees ? " | fees held" : "");
 
   const cashOutsSummary = routedAll
@@ -544,7 +552,7 @@ export function StageRulesEditor({
               allocatedLabel={isRevnet ? "split" : "reserved"}
               allowHook
               allowFundMarket
-              allowSticky
+              allowSticky allowCaller
             />
             <div className="mt-5 border-t border-smoke-200 pt-4">
               <span className="field-label">Tokens without payment</span>
@@ -690,7 +698,7 @@ export function StageRulesEditor({
               allowHook
               allowFundMarket
               allowLock={duration > 0 && duration !== FOREVER_SECONDS}
-              allowSticky
+              allowSticky allowCaller
               stickyBlocked={STICKY_RESERVED_NEEDS_ERC20}
             />
           </div>
@@ -780,7 +788,7 @@ export function StageRulesEditor({
                 allowFundMarket
                 showRouting
                 allowLock={duration > 0 && duration !== FOREVER_SECONDS}
-                allowSticky
+                allowSticky allowCaller
               />
               {stage.payoutSplits.length === 0 ? (
                 <p className="mt-2 text-xs text-smoke-700">
@@ -819,7 +827,7 @@ export function StageRulesEditor({
                     allowFundMarket
                     showRouting
                     allowLock={duration > 0 && duration !== FOREVER_SECONDS}
-                    allowSticky
+                    allowSticky allowCaller
                   />
                   {stage.payoutSplitsUsdc.length === 0 ? (
                     <p className="mt-2 text-xs text-smoke-700">

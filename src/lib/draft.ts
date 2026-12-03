@@ -1,3 +1,4 @@
+import { readWalletSplit } from '@/lib/splits-types'
 import type { DraftItem } from '@/components/create/StoreEditor'
 import type { DraftSplit } from '@/components/create/SplitsEditor'
 import type { DraftStage } from '@/components/create/stage-draft'
@@ -12,7 +13,7 @@ import type { ApprovalDeadline, TreasuryCurrency } from '@/lib/launch'
 export const DRAFT_KEY = 'jbm-create-draft'
 
 export type CreateDraft = {
-  v: 1
+  v: 1 | 2
   flavor: 'simple' | 'project' | 'revnet'
   /** Inactive editable rules survive selecting the fixed Simple preset. */
   savedRules?: Partial<Record<'project' | 'revnet', DraftRules>>
@@ -102,22 +103,27 @@ const bool = (v: unknown): boolean => v === true
 const numStr = (v: unknown, max = 20): string =>
   typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : ''
 
-function sanitizeSplit(raw: unknown): DraftSplit {
+function sanitizeSplit(raw: unknown, legacyCaller = false): DraftSplit {
   const s = (raw ?? {}) as Record<string, unknown>
+  const recipient = str(s.recipient, 64)
+  const perChain = sanitizeChainMap(s.perChain)
+  const kind = s.kind === 'project' || s.kind === 'hook' || s.kind === 'caller'
+    ? s.kind : s.kind === 'sticky' ? 'hook' : 'address'
+  // Only pre-v2 core wallet rows used a zero address for the distribution caller.
+  // A new draft with an invalid wallet must remain invalid after reload.
+  const wallet = legacyCaller && kind === 'address' ? readWalletSplit(recipient, perChain) : null
+  const callerOn = Array.isArray(s.callerOn) && kind === 'address'
+    ? [...new Set(s.callerOn.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 16))] : []
   return {
     id: crypto.randomUUID(),
     value: numStr(s.value, 10),
-    // Drafts saved before Sticky became a hook type carry kind 'sticky'.
-    kind:
-      s.kind === 'project' || s.kind === 'hook'
-        ? s.kind
-        : s.kind === 'sticky'
-          ? 'hook'
-          : 'address',
-    recipient: str(s.recipient, 64),
+    kind,
+    recipient,
     projectId: numStr(s.projectId, 11),
     beneficiary: str(s.beneficiary, 64),
-    perChain: sanitizeChainMap(s.perChain),
+    perChain,
+    ...(callerOn.length ? { callerOn } : {}),
+    ...wallet,
     perChainBeneficiary: sanitizeChainMap(s.perChainBeneficiary),
     perChainAmount: sanitizeChainMap(s.perChainAmount),
     perChainOpen: false,
@@ -136,7 +142,7 @@ function sanitizeSplit(raw: unknown): DraftSplit {
   }
 }
 
-function sanitizeStage(raw: unknown): DraftStage {
+function sanitizeStage(raw: unknown, legacyCaller: boolean): DraftStage {
   const s = (raw ?? {}) as Record<string, unknown>
   const powers = (s.powers ?? {}) as Record<string, unknown>
   return {
@@ -161,21 +167,21 @@ function sanitizeStage(raw: unknown): DraftStage {
     reservedPct: numStr(s.reservedPct, 5) || '0',
     reservedSplits: (Array.isArray(s.reservedSplits) ? s.reservedSplits : [])
       .slice(0, 100)
-      .map(sanitizeSplit),
+      .map(row => sanitizeSplit(row, legacyCaller)),
     payouts: ['none', 'flexible', 'routed'].includes(s.payouts as string)
       ? (s.payouts as DraftStage['payouts'])
       : 'none',
     routedMode: s.routedMode === 'amounts' ? 'amounts' : 'all',
     payoutSplits: (Array.isArray(s.payoutSplits) ? s.payoutSplits : [])
       .slice(0, 100)
-      .map(sanitizeSplit),
+      .map(row => sanitizeSplit(row, legacyCaller)),
     routedModeUsdc: s.routedModeUsdc === 'amounts' ? 'amounts' : 'all',
     payoutSplitsUsdc: (Array.isArray(s.payoutSplitsUsdc)
       ? s.payoutSplitsUsdc
       : []
     )
       .slice(0, 100)
-      .map(sanitizeSplit),
+      .map(row => sanitizeSplit(row, legacyCaller)),
     holdFees: bool(s.holdFees),
     surplusCapOn: bool(s.surplusCapOn),
     surplusAmount: numStr(s.surplusAmount, 20),
@@ -244,12 +250,13 @@ function sanitizeItem(raw: unknown): Omit<DraftItem, 'mediaFile' | 'mediaPreview
     description: str(s.description, 1000),
     mediaUri: str(s.mediaUri, 500),
     mediaType: str(s.mediaType, 100),
-    discountPct: numStr(s.discountPct, 5),
+    // Truncating a discount can turn an invalid input into a different valid price.
+    discountPct: numStr(s.discountPct, Infinity),
     reserveN: numStr(s.reserveN, 5),
     reserveBeneficiary: str(s.reserveBeneficiary, 64),
     splits: (Array.isArray(s.splits) ? s.splits : [])
       .slice(0, 100)
-      .map(sanitizeSplit),
+      .map(row => sanitizeSplit(row)),
     category:
       Number.isInteger(Number(s.category)) && Number(s.category) >= 0
         ? Number(s.category)
@@ -267,8 +274,8 @@ function sanitizeItem(raw: unknown): Omit<DraftItem, 'mediaFile' | 'mediaPreview
   }
 }
 
-function sanitizeRules(d: Record<string, unknown>): DraftRules {
-  const stages = (Array.isArray(d.stages) ? d.stages : []).map(sanitizeStage)
+function sanitizeRules(d: Record<string, unknown>, legacyCaller: boolean): DraftRules {
+  const stages = (Array.isArray(d.stages) ? d.stages : []).map(stage => sanitizeStage(stage, legacyCaller))
   if (stages.length === 0) throw new Error('No stages found in that file.')
   stages[0].expanded = true
   return {
@@ -297,7 +304,7 @@ function sanitizeRules(d: Record<string, unknown>): DraftRules {
   }
 }
 
-function sanitizeSavedRules(source: unknown): CreateDraft['savedRules'] {
+function sanitizeSavedRules(source: unknown, legacyCaller: boolean): CreateDraft['savedRules'] {
   if (!source || typeof source !== 'object' || Array.isArray(source)) return
   const savedRules: NonNullable<CreateDraft['savedRules']> = {}
   for (const flavor of ['project', 'revnet'] as const) {
@@ -305,7 +312,7 @@ function sanitizeSavedRules(source: unknown): CreateDraft['savedRules'] {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
     const rules = raw as Record<string, unknown>
     if (!Array.isArray(rules.stages) || rules.stages.length === 0) continue
-    savedRules[flavor] = sanitizeRules({ ...rules, stages: rules.stages.slice(0, 100) })
+    savedRules[flavor] = sanitizeRules({ ...rules, stages: rules.stages.slice(0, 100) }, legacyCaller)
   }
   // An explicit empty map marks a normalized draft with no saved edits.
   return Object.keys(source).length === 0 || Object.keys(savedRules).length > 0
@@ -342,15 +349,15 @@ export function parseDraft(text: string): CreateDraft {
   ]) {
     links[key] = str(rawLinks[key], 300)
   }
-  const rules = sanitizeRules(d)
-  const savedRules = sanitizeSavedRules(d.savedRules)
+  const rules = sanitizeRules(d, d.v === 1)
+  const savedRules = sanitizeSavedRules(d.savedRules, d.v === 1)
   const customAddress = str(d.customAddress, 64)
   const flavor = d.flavor === 'simple' ? 'simple' : d.flavor === 'revnet' ? 'revnet' : 'project'
   // A simple project always keeps an owner: a saved "no owner" becomes the launching wallet.
   const ownerless =
     flavor === 'simple' && str(d.owner, 64).trim().toLowerCase() === PERMANENTLY_DISABLED_AUTHORITY
   return {
-    v: 1,
+    v: 2,
     flavor,
     ...(savedRules ? { savedRules } : {}),
     name: str(d.name, 100),

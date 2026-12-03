@@ -16,6 +16,7 @@ import {
   itemPriceOk,
   itemSupplyOk,
   itemDiscountOk,
+  itemPriceText,
   itemReserveOk,
   type DraftItem,
   type StoreCategory,
@@ -99,6 +100,7 @@ export function StoreEditor({
   items,
   onChange,
   currencyLabel,
+  priceDecimals,
   disabled,
   categories,
   existingCategoryIds = [],
@@ -110,6 +112,8 @@ export function StoreEditor({
   items: DraftItem[];
   onChange: (items: DraftItem[]) => void;
   currencyLabel: string;
+  /** Decimals the shop prices in, so a discounted price reads as the hook charges it. */
+  priceDecimals: number;
   disabled: boolean;
   categories: StoreCategory[];
   /** Categories the shop already had; they stay listed even when no item here uses them. */
@@ -503,7 +507,7 @@ export function StoreEditor({
                     value={item.discountPct}
                     onChange={(e) =>
                       update(item.id, {
-                        discountPct: e.target.value.slice(0, 5),
+                        discountPct: e.target.value,
                       })
                     }
                     disabled={disabled}
@@ -514,6 +518,15 @@ export function StoreEditor({
                   />
                   <span className="text-sm text-smoke-700">% off</span>
                 </div>
+                {!itemDiscountOk(item.discountPct) ? (
+                  <p role="alert" className="mt-1.5 text-xs text-error-600">
+                    Use 0 to 100 in steps of 0.5.
+                  </p>
+                ) : item.price && Number(item.discountPct) > 0 ? (
+                  <p className="mt-1.5 text-xs text-smoke-700">
+                    Sells for {itemPriceText(item, currencyLabel, priceDecimals)}
+                  </p>
+                ) : null}
               </Optional>
 
               <Optional
@@ -684,7 +697,7 @@ export function StoreEditor({
           </div>
           <p className="mt-1 text-xs text-smoke-700">
             {[
-              item.price ? `${item.price} ${currencyLabel}` : null,
+              item.price ? itemPriceText(item, currencyLabel, priceDecimals) : null,
               item.supply ? `${item.supply} available` : "Unlimited supply",
               category ? category.name : null,
               split > 0 ? `${split}% of each sale split` : null,

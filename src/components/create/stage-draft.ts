@@ -12,6 +12,7 @@ import {
 import { resolvedAddress } from "@/lib/ens";
 import { cashOutTaxValue, formatDateTime, truncateAddress } from "@/lib/format";
 import { chainName } from "@/lib/urn";
+import { walletSplitDestination } from "@/lib/splits-types";
 import { isStickyRow, splitOk, splitsTotal, type DraftSplit } from "./SplitsEditor";
 
 /**
@@ -473,23 +474,21 @@ const addressLabel = (value: string) =>
   /^0x/i.test(value.trim()) ? truncateAddress(value.trim()) : value.trim();
 
 function recipientLabel(row: DraftSplit, chainIds: readonly number[]): string {
-  const base =
-    row.kind === "address"
-      ? addressLabel(row.recipient)
-      : row.kind === "project"
-        ? `Project #${row.projectId.replace("#", "")}${
-            row.preferAddToBalance || !row.beneficiary.trim()
-              ? ""
-              : ` for ${addressLabel(row.beneficiary)}`
-          }`
-        : isStickyRow(row)
-          ? "Sticky holders"
-          : row.hookKind === "custom"
-            ? `Hook ${addressLabel(row.hookAddress)}`
-            : "Market maker";
-  return chainIds.some((id) => row.perChain[id]?.trim())
-    ? `${base} (varies by chain)`
-    : base;
+  const on = (id?: number) => {
+    if (row.kind === "address" || row.kind === "caller") {
+      const address = walletSplitDestination(row, id);
+      return address === null ? "the distribution caller" : addressLabel(address);
+    }
+    if (row.kind === "project") {
+      const project = (id !== undefined && row.perChain[id]?.trim()) || row.projectId;
+      const beneficiary = (id !== undefined && row.perChainBeneficiary[id]?.trim()) || row.beneficiary.trim();
+      return `Project #${project.replace("#", "")}${row.preferAddToBalance || !beneficiary ? "" : ` for ${addressLabel(beneficiary)}`}`;
+    }
+    if (isStickyRow(row)) return "Sticky holders";
+    return row.hookKind === "custom" ? `Hook ${addressLabel(row.hookAddress)}` : "Market maker";
+  };
+  const first = on(chainIds[0]);
+  return chainIds.every(id => on(id) === first) ? first : chainIds.map(id => `${on(id)} on ${chainName(id)}`).join(", ");
 }
 
 function percentRecipients(rows: DraftSplit[], chainIds: readonly number[]): string {
@@ -504,26 +503,38 @@ function payoutPart(
   mode: "all" | "amounts",
   unit: string,
   review: StageReview,
-): string {
+): string[] {
   if (mode === "all") {
     if (rows.length === 0)
-      return `${title}: all funds to ${leftoverTo(review.hasOwner)}`;
+      return [`${title}: all funds to ${leftoverTo(review.hasOwner)}`];
     const left = 100 - splitsTotal(rows, "percent");
-    return `${title}: ${percentRecipients(rows, review.chainIds)}${
+    return [`${title}: ${percentRecipients(rows, review.chainIds)}${
       left > 0 ? `, the rest to ${leftoverTo(review.hasOwner)}` : ""
-    }`;
+    }`];
   }
-  const total = splitsTotal(rows, "amount");
-  if (total === 0) return `${title}: none set`;
-  const each = review.chainIds.length > 1 ? " on each chain" : "";
-  const varies = rows.some((row) =>
-    review.chainIds.some((id) => row.perChainAmount[id]?.trim()),
-  )
-    ? " (varies by chain)"
-    : "";
-  return `${title}: up to ${total.toLocaleString("en-US")} ${unit}${each}${varies}, ${rows
-    .map((row) => `${Number(row.value).toLocaleString("en-US")} ${unit} to ${recipientLabel(row, review.chainIds)}`)
-    .join(", ")}`;
+  // The amount each chain encodes: its own override, else the row's (buildRoutedSplits).
+  const amountOn = (row: DraftSplit, chainId?: number): number => {
+    const value = (chainId === undefined ? "" : row.perChainAmount[chainId]?.trim()) || row.value;
+    return numOk(value) ? Number(value) : 0;
+  };
+  const chains: (number | undefined)[] = review.chainIds.length > 0 ? [...review.chainIds] : [undefined];
+  const stated = (chainId: number | undefined, where: string) => {
+    const paid = rows.filter((row) => amountOn(row, chainId) > 0);
+    const total = paid.reduce((sum, row) => sum + amountOn(row, chainId), 0);
+    return total === 0
+      ? `${title}${where}: none set`
+      : `${title}${where}: up to ${total.toLocaleString("en-US")} ${unit}${
+          where || chains.length < 2 ? "" : " on each chain"
+        }, ${paid
+          .map((row) => `${amountOn(row, chainId).toLocaleString("en-US")} ${unit} to ${recipientLabel(row, where && chainId !== undefined ? [chainId] : review.chainIds)}`)
+          .join(", ")}`;
+  };
+  // One line while every chain encodes the same amounts, else a line for each chain:
+  // an amount set on one chain only is still a payout there.
+  const same = chains.every((chainId) => rows.every((row) => amountOn(row, chainId) === amountOn(row, chains[0])));
+  return same
+    ? [stated(chains[0], "")]
+    : chains.map((chainId) => stated(chainId, ` on ${chainName(chainId!)}`));
 }
 
 /** The fund access limits a project stage encodes (launch.ts fundAccessLimitGroups). */
@@ -534,10 +545,10 @@ function fundsParts(stage: DraftStage, multiToken: boolean, review: StageReview)
       ? []
       : multiToken
         ? [
-            payoutPart("ETH payouts", stage.payoutSplits, stage.routedMode, "ETH", review),
-            payoutPart("USDC payouts", stage.payoutSplitsUsdc, stage.routedModeUsdc, "USDC", review),
+            ...payoutPart("ETH payouts", stage.payoutSplits, stage.routedMode, "ETH", review),
+            ...payoutPart("USDC payouts", stage.payoutSplitsUsdc, stage.routedModeUsdc, "USDC", review),
           ]
-        : [payoutPart("Payouts", stage.payoutSplits, stage.routedMode, review.fundsUnit, review)];
+        : payoutPart("Payouts", stage.payoutSplits, stage.routedMode, review.fundsUnit, review);
   if (!stageWithdrawals(stage, multiToken)) return parts;
   if (!review.hasOwner) return [...parts, "Nobody can withdraw funds"];
   const each = review.chainIds.length > 1 ? " on each chain" : "";

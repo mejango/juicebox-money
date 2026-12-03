@@ -37,7 +37,7 @@ const targets: ShopWriteTarget[] = [
   { chainId: 8453, projectId: 202, hook: PEER, pricing: { currency: 2, decimals: 6, symbol: 'USD' } },
 ]
 function snapshot(target: ShopWriteTarget, action: ShopAction): ShopSnapshot {
-  return { target: { ...target, hook: target.hook!, pricing: target.pricing! }, isRevnet: false, action, account: ACCOUNT, owner: ACCOUNT, authority: ACCOUNT, store: HOOK, metadataIdTarget: HOOK, state: JSON.stringify({ maxTierId: '20', flags: { noNewTiersWithVotes: false }, configuration: { discountPercent: 17, flags: { cantIncreaseDiscountPercent: false } } }), ...(action === 'shop-add-items' ? { maxTierId: '20' } : { tierId: 7, encodedIpfsUri: URI }) }
+  return { target: { ...target, hook: target.hook!, pricing: target.pricing! }, isRevnet: false, action, account: ACCOUNT, owner: ACCOUNT, authority: ACCOUNT, store: HOOK, metadataIdTarget: HOOK, state: JSON.stringify({ maxTierId: '20', flags: { noNewTiersWithVotes: false }, configuration: { price: (BigInt(target.chainId === 1 ? 8 : 16) * 10n ** BigInt(target.pricing!.decimals)).toString(), discountPercent: 17, flags: { cantIncreaseDiscountPercent: false } } }), ...(action === 'shop-add-items' ? { maxTierId: '20' } : { tierId: 7, encodedIpfsUri: URI }) }
 }
 function journal(action: ShopAction, calls: ProjectBatchCall[]): ProjectBatch {
   return { version: 1, id: 'saved', scope: `${action}:1:101`, action, account: ACCOUNT, title: 'Saved shop update', status: 'pending', calls, completedIds: [calls[0].id], rounds: [calls.map(call => call.id)], submissions: {}, relayrRounds: [0] }
@@ -86,9 +86,12 @@ describe('shop batch component journeys', () => {
   it('wallet-action:add-shop-tiers reviews and submits per-destination add calls with frozen items and live revalidation', async () => {
     mocks.invalidate.mockRejectedValueOnce(new Error('Cache refresh unavailable'))
     const renderer = await addModal()
-    const draft = { ...newDraftItem(), name: 'Reviewed', price: '3.123456', supply: '7', perChainSupply: { 8453: '19' } }
+    const draft = { ...newDraftItem(), name: 'Reviewed', price: '3.123456', discountPct: '50', supply: '7', perChainSupply: { 8453: '19' } }
     await act(async () => { renderer.root.findByType(StoreEditor).props.onChange([draft]) })
     await clickReview(renderer)
+    expect(renderer.root.findByType(TxProgress).props.rows).toContainEqual({
+      label: 'Base, Reviewed', value: '1.561728 USD (3.123456 USD less 50%). Expected item #21, quantity: 19',
+    })
     draft.price = '999'; draft.perChainSupply[8453] = '88'
     await confirm(renderer)
     const args = mocks.run.mock.calls[0][0]
@@ -175,7 +178,7 @@ describe('shop batch component journeys', () => {
     }
     await act(async () => input().props.onChange({ target: { value: '12.5' } }))
     await clickReview(renderer)
-    expect(renderer.root.findByType(TxProgress).props.rows).toContainEqual({ label: 'Discount', value: '12.5% off' })
+    expect(renderer.root.findByType(TxProgress).props.rows).toContainEqual({ label: 'Discount', value: '12.5% off (Ethereum: 7 USD, Base: 14 USD)' })
     await confirm(renderer)
     const args = mocks.run.mock.calls[0][0]
     expect(args.action).toBe('shop-set-discount')

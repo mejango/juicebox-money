@@ -27,12 +27,16 @@ export function knownTokenSymbol(
   }
   // When the `symbol()` call fails (a blocked RPC), the truncated address never matches
   // "USDC", and the pay panel then tells a USDC project's payer to buy ETH.
-  if (
-    opts.chainId !== undefined &&
-    USDC_ADDRESSES[opts.chainId as JBChainId]?.toLowerCase() === token.toLowerCase()
-  )
-    return 'USDC'
+  if (opts.chainId !== undefined && isCanonicalUsdc(token, opts.chainId)) return 'USDC'
   return null
+}
+
+/**
+ * Whether `token` is the canonical USDC deployment on `chainId`. The address
+ * decides, never the ticker: any contract can name itself USDC.
+ */
+export function isCanonicalUsdc(token: string, chainId: number): boolean {
+  return USDC_ADDRESSES[chainId as JBChainId]?.toLowerCase() === token.toLowerCase()
 }
 
 /**

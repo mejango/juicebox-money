@@ -2,6 +2,7 @@ import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { zeroAddress, type Address } from 'viem'
 import { AddressLink } from '@/components/ui/AddressLink'
 import { ProjectLink } from '@/components/ProjectLink'
+import { CALLER_LABEL, isCallerSplit } from '@/lib/splits-types'
 import { isStickyHook } from '@/lib/sticky'
 import { toUrn } from '@/lib/urn'
 import { StickyRecipient } from './StickyRecipient'
@@ -55,5 +56,7 @@ export function SplitRecipient({
   if (showBurn && split.beneficiary.toLowerCase() === BURN_ADDRESS) {
     return <span className="text-ink">Burn</span>
   }
+  // Payouts and reserved tokens with no recipient go to whoever sends the distribution.
+  if (isCallerSplit(split)) return <span className="text-ink">{CALLER_LABEL}</span>
   return <AddressLink address={split.beneficiary} chainId={chainId} />
 }

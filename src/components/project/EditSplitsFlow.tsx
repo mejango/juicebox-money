@@ -58,7 +58,7 @@ import { lpSplitHookGeneration } from '@/lib/launch'
 import { isKnownController } from '@/lib/manage'
 import { safeAccountQueryOptions } from '@/lib/safe-account-query'
 import { invalidateConfirmedPreparation, invalidatePreparationQueries, invalidateProjectPreparation, preparationStaleTime } from '@/lib/preparation-query'
-import type { RawSplit } from '@/lib/splits-types'
+import { CALLER_LABEL, isCallerSplit, type RawSplit } from '@/lib/splits-types'
 import { draftSplitRecipient } from '@/lib/split-recipient'
 import {
   isStickyHook,
@@ -136,6 +136,9 @@ export function splitToDraft(sp: RawSplit, chainId: number): DraftSplit {
       lockedUntil,
     }
   }
+  // No hook, project or beneficiary pays the distribution caller: shown as that choice,
+  // never as a wallet row holding the zero address.
+  if (isCallerSplit(sp)) return { ...base, value, kind: 'caller', lockedUntil }
   return {
     ...base,
     value,
@@ -327,7 +330,7 @@ function addressOnlySplits(rows: readonly RawSplit[], now: number): boolean {
 }
 
 function sharedAddressDrafts(drafts: readonly DraftSplit[]): boolean {
-  return drafts.every(draft => draft.kind === 'address' &&
+  return drafts.every(draft => (draft.kind === 'address' || draft.kind === 'caller') && !draft.callerOn?.length &&
     [draft.perChain, draft.perChainBeneficiary, draft.perChainAmount].every(overrides => Object.values(overrides).every(value => !value.trim())))
 }
 
@@ -1042,6 +1045,7 @@ function EditSplitsModal({
             showRouting={!isReserved}
             allowLock
             allowSticky
+            allowCaller
             stickyBlocked={stickyBlocked}
           />
 
@@ -1113,5 +1117,6 @@ function RecipientLabel({ split, chainId }: { split: RawSplit; chainId: JBChainI
 function lockedRecipientLabel(s: RawSplit): string {
   if (s.hook !== zeroAddress) return `Hook ${truncateAddress(s.hook)}`
   if (s.projectId > 0n) return `Project #${s.projectId}`
+  if (isCallerSplit(s)) return CALLER_LABEL
   return truncateAddress(s.beneficiary)
 }

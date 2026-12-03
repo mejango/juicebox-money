@@ -5,7 +5,7 @@ import type {
   StoreCategory,
 } from '@/components/create/StoreEditor'
 import { discountUnits } from '@/components/create/store-draft'
-import { splitOk } from '@/components/create/SplitsEditor'
+import { shopSplitOk } from '@/components/create/SplitsEditor'
 import { resolvedAddress } from '@/lib/ens'
 import { draftSplitRecipient } from '@/lib/split-recipient'
 import { cidV0ToBytes32 } from '@bananapus/nana-sdk-core'
@@ -102,7 +102,7 @@ export function storeItemsForChain(
       throw new Error(`The price of “${item.name.trim()}” is too large.`)
     }
 
-    const splitRows = item.splits.filter(split => splitOk(split, 'percent', [chainId]))
+    const splitRows = item.splits.filter(split => shopSplitOk(split, [chainId]))
     const totalSplitPct = splitRows.reduce(
       (total, split) => total + Number(split.value),
       0,

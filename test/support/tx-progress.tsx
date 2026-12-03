@@ -17,7 +17,7 @@ export function testTxProgress<T extends Module>(original: T): T {
     return (
       <section data-tx-confirm>
         <h2>{title}</h2>
-        {rows?.map((row, index) => <p key={index} data-row={String(row.label)}>{row.value}</p>)}
+        {rows?.map((row, index) => <div key={index} data-row={String(row.label)}>{row.value}</div>)}
         <p data-status>{status}</p>
         <p data-error>{error}</p>
         {children}

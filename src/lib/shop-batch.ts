@@ -1,6 +1,7 @@
+import { itemPriceText } from '@/components/create/store-draft'
 import { bytes32ToCidV0, jb721TiersHookAbi, jb721TiersHookStoreAbi, type JBChainId } from '@bananapus/nana-sdk-core'
 import { getProjectNftInventory, hasPermissions, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
-import { decodeFunctionData, encodeFunctionData, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
+import { decodeFunctionData, encodeFunctionData, formatUnits, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { clientFor } from '@/lib/authority'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
 import { ipfsUrl } from '@/lib/format'
@@ -170,6 +171,27 @@ export function buildShopAddCalls(snapshots: ShopSnapshot[], account: Address, p
     const items = [...pinned].sort((a, b) => a.draft.category - b.draft.category).map(({ draft }, index) => ({ name: draft.name.trim(), price: draft.price, supply: draft.perChainSupply[target.chainId]?.trim() || draft.supply, tierId: (BigInt(snapshot.maxTierId ?? '0') + BigInt(index) + 1n).toString() }))
     return { id: `${target.chainId}:${target.hook}:add`, projectId: target.projectId, chainId: target.chainId, authority: snapshot.authority, target: target.hook, data: encodeFunctionData(request), abi: request.abi, functionName: request.functionName, args: request.args, contractName: 'JB721TiersHook', label: 'Add shop items', context: { snapshot, items } satisfies ShopCallContext }
   })
+}
+
+// Recovered batches can predate saved discount labels. Their encoded tiers retain
+// the exact price and discount authorized on this chain.
+export function shopAddReviewRows(call: ProjectBatchCall) {
+  const { items, snapshot } = call.context as ShopCallContext
+  const pricing = snapshot.target.pricing
+  const destination = chainName(call.chainId)
+  try {
+    const decoded = decodeFunctionData({ abi: jb721TiersHookAbi, data: call.data })
+    if (decoded.functionName !== 'adjustTiers') throw new Error()
+    return decoded.args[0].map((tier, index) => {
+      const item = items[index]
+      const price = formatUnits(BigInt(tier.price), pricing.decimals)
+      const discountPct = String(Number(tier.discountPercent) / 2)
+      const amount = itemPriceText({ price, discountPct }, pricing.symbol, pricing.decimals)
+      return { label: `${destination}, ${item.name}`, value: `${amount}. Expected item #${item.tierId}, quantity: ${item.supply || 'unlimited'}` }
+    })
+  } catch {
+    return [{ label: destination, value: 'The saved item prices are unavailable.' }]
+  }
 }
 
 export type ShopItemChange =

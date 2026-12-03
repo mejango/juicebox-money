@@ -727,7 +727,7 @@ function treasuryToken(
  * token-keyed currency id); otherwise ETH and/or USDC contexts, with the base
  * currency following ETH when present.
  */
-function launchAccounting(
+export function launchAccounting(
   accounting: AccountingConfig,
   issuanceBase: LaunchPlan['issuanceBase'],
   chainId: JBChainId,
@@ -993,18 +993,7 @@ function compileLaunchRequest(args: LaunchRequestArgs, historicalStore: boolean,
       metadata: buildRulesetMetadata({
         baseCurrency,
         reservedPercent: stage.reservedPercent,
-        // Routing EVERY accepted token's funds (unlimited payout limit on each)
-        // leaves no surplus for cash outs — keep them formally disabled in that
-        // mode. One token capped at fixed amounts, or flexible (surplus
-        // allowance), leaves surplus intact.
-        cashOutTaxRate: routesAllFunds(
-          stage.payouts,
-          contexts.map(
-            ctx => payoutLimitFor(plan, stage, ctx.token, chainId) === null,
-          ),
-        )
-          ? CASH_OUTS_OFF
-          : (stage.cashOutTaxRate ?? CASH_OUTS_OFF),
+        cashOutTaxRate: projectStageCashOutTaxRate(plan, stage, contexts, chainId),
         allowOwnerMinting: stage.allowOwnerMinting,
         holdFees: stage.holdFees,
         pausePay: stage.pausePay,
@@ -1059,20 +1048,10 @@ function compileLaunchRequest(args: LaunchRequestArgs, historicalStore: boolean,
                       },
                     ]
                   : [],
-              // The single allowance amount means "this much in each
-              // context's own currency" — re-denominate it from the form's
-              // parse decimals into the context's.
               surplusAllowances: stage.surplusAllowanceOn
                 ? [
                     {
-                      amount:
-                        stage.surplusAllowanceAmount === null
-                          ? UNLIMITED_PAYOUT
-                          : scaleDecimals(
-                              stage.surplusAllowanceAmount,
-                              planAmountDecimals(accounting),
-                              ctx.decimals,
-                            ),
+                      amount: surplusAllowanceFor(plan, stage, ctx.decimals) ?? UNLIMITED_PAYOUT,
                       currency: ctx.currency,
                     },
                   ]
@@ -1251,7 +1230,42 @@ function usesUsdcConfig(
   )
 }
 
-function payoutSplitsFor(
+/**
+ * The cash out tax a project stage encodes. Routing EVERY accepted token's funds
+ * (unlimited payout limit on each) leaves no surplus for cash outs, so they stay
+ * formally disabled in that mode. One token capped at fixed amounts, or flexible
+ * (surplus allowance), leaves surplus intact. Read by the encoder and the launch review.
+ */
+export function projectStageCashOutTaxRate(
+  plan: LaunchPlan,
+  stage: StageRules,
+  contexts: readonly { token: Address }[],
+  chainId: JBChainId,
+): number {
+  return routesAllFunds(
+    stage.payouts,
+    contexts.map(ctx => payoutLimitFor(plan, stage, ctx.token, chainId) === null),
+  )
+    ? CASH_OUTS_OFF
+    : (stage.cashOutTaxRate ?? CASH_OUTS_OFF)
+}
+
+/**
+ * The owner's surplus allowance in an accounting context of `decimals`, or null for
+ * unlimited. The single amount means "this much in each context's own currency": it is
+ * re-denominated from the form's parse decimals into the context's.
+ */
+export function surplusAllowanceFor(
+  plan: LaunchPlan,
+  stage: StageRules,
+  decimals: number,
+): bigint | null {
+  return stage.surplusAllowanceAmount === null
+    ? null
+    : scaleDecimals(stage.surplusAllowanceAmount, planAmountDecimals(plan.accounting), decimals)
+}
+
+export function payoutSplitsFor(
   plan: LaunchPlan,
   stage: StageRules,
   token: Address,
@@ -1262,7 +1276,7 @@ function payoutSplitsFor(
     : stage.payoutSplits
 }
 
-function payoutLimitFor(
+export function payoutLimitFor(
   plan: LaunchPlan,
   stage: StageRules,
   token: Address,
