@@ -509,4 +509,45 @@ The component checks place Shop above About, select an item into the payment amo
 - **Evidence and unknowns:** The hook only accepts fresh payment for credit-restricted tiers. It returns leftover spending power as shop credit, and exact-payment shops reject a leftover. An unknown collection flag cannot authorize a surplus.
 - **Verification:** Cover greedy packing, availability, credit restrictions, route precision, exact-payment shops and the explicit add through wallet preparation with the original amount.
 - **Resource budget:** Reuse the current inventory and route reads. Bound generated metadata and run focused tests plus the enclosing client checks.
-- [ ] Implement and verify the checkout suggestion.
+- [x] Implement and verify the checkout suggestion.
+
+### Review
+
+The suggestion uses integer payment and credit budgets, discounts, live public supply and a limit of 99 items. Reserve tiers near sellout share one batched reserve-count lookup. The pay card keeps the entered amount through checkout and displays excess spending power as shop credit. Tests verified the original amount and chosen item metadata in the wallet call, price changes before checkout, exact-payment restrictions, credits and route rounding. TypeScript and focused ESLint passed.
+
+## Diagnose Banny Retail artwork availability
+
+## Plan refinement
+
+- **Objective:** Identify why the BAN shop displays No media for Work Station and Hay Field and verify the original artwork.
+- **System fit:** Compare the Base hook's live resolver, the SDK-selected media URL, the gateway response and the original catalog bytes. Public pinning is a separately authorized operation.
+- **Reuse and simplicity:** Exercise the existing metadata resolver and gateway. Recover exact original CIDs from the published outfit catalog so every client can use its usual image path.
+- **Evidence and unknowns:** The four body images contain inline paths. The next tiers reference external, content-addressed SVG files through the resolver. The configured gateway could not initially fetch these two CIDs.
+- **Verification:** Match the 64 original files to their CIDs, verify the client normalization for sample tiers, and decode representative files at the expected size. Verify future repins through the served gateway.
+- **Resource budget:** Reuse deployed read-only RPCs, the original source checkout and the existing browser tooling. Avoid copying artwork into each client.
+- [x] Checked the Base resolver, the client URL normalization and the 64 exact original CIDs. After restoring Work Station and Hay Field, verified their production gateway responses and browser decoding at 400 × 400.
+
+## Plan refinement
+
+- **Objective:** Restore the explicitly authorized, byte-identical Banny originals at their original content addresses.
+- **System fit:** Center stores the submitted bytes with Filebase and queues replication. The same gateway serves the clients' existing resolver-derived URLs.
+- **Reuse and simplicity:** Probe existing delivery, reuse the verified catalog and first-party file pin route, and record receipts separately from successful gateway reads.
+- **Evidence and unknowns:** All 64 source files match their expected UnixFS CIDs. The first artwork comparison will establish the production pin response and gateway availability before any other upload.
+- **Verification:** Compare every returned CID and all 64 gateway bodies with the original files, and decode the reported images in Chromium. Stop on a CID mismatch and respect returned quota limits.
+- **Resource budget:** Reuse already served content, observe Center's pin quota, and carry progress across retries without sending duplicate uploads.
+
+## Distinguish unavailable Shop artwork
+
+## Plan refinement
+
+- **Objective:** Show a retry when a resolved media URL fails to load. Keep the empty state for metadata that genuinely omits media.
+- **System fit:** Both the tier grid and details use StoreMediaPreview. Reloading the failed media element is a local read. Metadata resolution, declared source, cart and contract actions keep their existing owners.
+- **Reuse and simplicity:** Reuse ShopReadFailed for an accessible Retry and keep the grid detail button beside the media so interactive controls do not nest.
+- **Evidence and unknowns:** The current failed branch renders No media after an image, audio or video error. Gateway availability can recover independently of valid metadata.
+- **Verification:** Exercise missing media, failing an identified image, retrying the same source, and access to details without adding or buying the item.
+- **Resource budget:** Update only the shared preview, the grid's clickable artwork layout and its existing Shop test fixture.
+- [x] Verify the missing and retryable Shop media states.
+
+### Review
+
+Both Shop views now retry the original media source. The rendered grid test verifies a failed image can be retried without changing the cart or opening details, and that the separate details action still opens the image. All 12 targeted media and collection tests passed.
