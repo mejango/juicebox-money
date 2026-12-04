@@ -567,3 +567,19 @@ Both Shop views now retry the original media source. The rendered grid test veri
 ### Review
 
 The production browser fixture measured 128 px at a 390 px viewport and 144 px at a 1280 px viewport. Both tests selected an item, checked the cart, and verified that the page fits the viewport. The production build and changed-file lint passed.
+
+## Explain suggested shop items
+
+## Plan refinement
+
+- **Objective:** Introduce the offer with “Paying this could get you”, show one thumbnail per suggested tier beside its quantity and name, and label the existing action “Add”.
+- **System fit:** PayPanel already has the suggested quantities and the current collection’s display metadata. Keep the existing click handler and payment review.
+- **Reuse and simplicity:** Reuse the checkout image component and the existing fallback for item names.
+- **Evidence and unknowns:** The current suggestion joins item names into one sentence. Metadata can arrive late or contain a broken image.
+- **Verification:** Render single and multiple suggested tiers, check the thumbnail-to-name pairing, and confirm Add still preserves the typed amount.
+- **Resource budget:** Change the presentation in place and extend the focused checkout tests.
+- [x] Review and verify the rendered offer before merging.
+
+### Review
+
+The checkout tests cover one suggested tier with two copies and three distinct suggested tiers. They verify the heading, names, thumbnail sources, missing and failed artwork, and the Add action. The single-tier checkout still sends the amount entered by the payer.
