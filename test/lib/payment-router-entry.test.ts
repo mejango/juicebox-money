@@ -1,8 +1,8 @@
-import { NATIVE_TOKEN, jbRouterTerminalRegistryAbi } from '@bananapus/nana-sdk-core'
+import { JBCoreContracts, jbV6ContractAddress, NATIVE_TOKEN, jbRouterTerminalRegistryAbi } from '@bananapus/nana-sdk-core'
 import { buildPayTx } from '@bananapus/nana-sdk-core/v6'
 import { ContractFunctionRevertedError, zeroAddress, type Address, type PublicClient } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { attachedPaymentRouterEntries, readPaymentRouterEntry } from '@/lib/payment-router-entry'
+import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readPaymentRouterEntry, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { rolloutAddress, rolloutChain } from '@/lib/protocol-rollout'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
 
@@ -16,6 +16,51 @@ const args = { chainId, projectId: 3n, token: NATIVE_TOKEN, decimals: 18 }
 function clientWith(readContract: ReturnType<typeof vi.fn>): Pick<PublicClient, 'readContract'> {
   return { readContract } as unknown as Pick<PublicClient, 'readContract'>
 }
+
+describe('confirmed router currency conversion', () => {
+  const eth = { token: NATIVE_TOKEN, terminal: gateway, viaRouter: true }
+  const quote = { terminal: gateway, type: 'router' } as const
+  const direct = { token: unknown, terminal: jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chainId], viaRouter: false }
+  const surface = { contexts: [eth, direct], unknown: [] }
+
+  it('shows an exchange only when a current router quote must settle in another currency', () => {
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, quote, surface)).toBe(true)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, undefined, surface)).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, { ...quote, type: 'multi' }, surface)).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, { ...quote, terminal: registry }, surface)).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, direct, quote, surface)).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, quote, { ...surface, unknown: [unknown] })).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, quote, { ...surface, contexts: [eth] })).toBe(false)
+    expect(hasOnlyDifferentDestinationCurrencies(123, eth, quote, surface)).toBe(false)
+  })
+
+  it('hides the exchange when any destination could receive the same currency or its wrapped form', () => {
+    const weth = '0xfff9976782d46cc05630d1f6ebab18b2324d6b14' as const
+    for (const token of [NATIVE_TOKEN, zeroAddress, weth]) {
+      const ambiguous = { ...surface, contexts: [...surface.contexts, { ...direct, token }] }
+      expect(hasOnlyDifferentDestinationCurrencies(chainId, eth, quote, ambiguous)).toBe(false)
+    }
+    expect(hasOnlyDifferentDestinationCurrencies(chainId, { ...eth, token: weth }, quote, {
+      ...surface, contexts: [{ ...direct, token: NATIVE_TOKEN }],
+    })).toBe(false)
+  })
+})
+
+describe('registry conversion evidence', () => {
+  it('requires an attached registry to resolve to a recorded router or gateway', async () => {
+    const readContract = vi.fn()
+    const client = clientWith(readContract)
+    expect(await readRegistryRoutesToKnownRouter(client, chainId, 3n, [gateway])).toBe(true)
+    expect(readContract).not.toHaveBeenCalled()
+    for (const [target, confirmed] of [[gateway, true], [router, true], [unknown, false], [registry, false]] as const) {
+      readContract.mockResolvedValueOnce(target)
+      expect(await readRegistryRoutesToKnownRouter(client, chainId, 3n, [registry])).toBe(confirmed)
+      expect(readContract).toHaveBeenLastCalledWith({ address: registry, abi: jbRouterTerminalRegistryAbi, functionName: 'terminalOf', args: [3n] })
+    }
+    readContract.mockRejectedValueOnce(new Error('RPC unavailable'))
+    expect(await readRegistryRoutesToKnownRouter(client, chainId, 3n, [registry])).toBe(false)
+  })
+})
 
 describe('attached payment router entry', () => {
   it.each([1, 10, 8453, 42161, chainId] as const)('keeps the recorded gateway as the preview, approval, and payment target when attached directly on chain %i', async deployedChainId => {

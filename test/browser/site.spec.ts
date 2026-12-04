@@ -378,24 +378,22 @@ async function exerciseProjectSurfaces(
     expect(Math.abs(firstRowGap - secondRowGap)).toBeLessThanOrEqual(1)
   }
 
-  const shopPreview = payCard.getByText('Shop', { exact: true })
-  if ((await shopPreview.count()) === 0) {
-    const paySpacing = await payCard.evaluate(card => {
-      const select = card.querySelector<HTMLSelectElement>('select[aria-label="Payment mode"]')
-      const label = select?.previousElementSibling
-      const note = card.querySelector<HTMLInputElement>('input[aria-label="Note"]')
-      if (!label || !note) return null
-      const cardRect = card.getBoundingClientRect()
-      const labelRect = label.getBoundingClientRect()
-      const noteRect = note.getBoundingClientRect()
-      return {
-        top: labelRect.top - cardRect.top,
-        bottom: cardRect.bottom - noteRect.bottom,
-      }
-    })
-    expect(paySpacing).not.toBeNull()
-    expect(Math.abs(paySpacing!.top - paySpacing!.bottom)).toBeLessThanOrEqual(6)
-  }
+  await expect(payCard.getByText('Shop', { exact: true })).toHaveCount(0)
+  const paySpacing = await payCard.evaluate(card => {
+    const select = card.querySelector<HTMLSelectElement>('select[aria-label="Payment mode"]')
+    const label = select?.previousElementSibling
+    const note = card.querySelector<HTMLInputElement>('input[aria-label="Note"]')
+    if (!label || !note) return null
+    const cardRect = card.getBoundingClientRect()
+    const labelRect = label.getBoundingClientRect()
+    const noteRect = note.getBoundingClientRect()
+    return {
+      top: labelRect.top - cardRect.top,
+      bottom: cardRect.bottom - noteRect.bottom,
+    }
+  })
+  expect(paySpacing).not.toBeNull()
+  expect(Math.abs(paySpacing!.top - paySpacing!.bottom)).toBeLessThanOrEqual(6)
 
   if (viewport.width <= 800) {
     const activity = projectTabs.getByRole('tab', {

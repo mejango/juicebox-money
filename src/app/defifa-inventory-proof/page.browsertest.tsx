@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ProjectFlavor } from '@/components/project/ProjectFlavor'
 import { PayPanel } from '@/components/project/PayPanel'
 import { ShopTab } from '@/components/project/ShopTab'
-import { ShopCartProvider } from '@/components/project/ShopCartProvider'
+import { OverviewShopPreviewHost, ShopCartProvider } from '@/components/project/ShopCartProvider'
 import { NFT_AUTHORITY_QUERY } from '@/lib/nft-checkout-authority'
 import { shop721QueryKey, type Shop } from '@/hooks/useShop721'
 
@@ -51,6 +51,7 @@ export default function DefifaInventoryProof() {
     {ready && <p>Flavor: <ProjectFlavor chainId={1} projectId={1} isRevnet={false} /></p>}
     {ready ? <ShopCartProvider chainId={1}>
       <section aria-label="Payment surface"><PayPanel chainId={1} projectId={1} projectName="Fixture" isRevnet={false} chains={[[1, 1]]} /></section>
+      <section aria-label="Overview"><OverviewShopPreviewHost /></section>
       <section aria-label="NFT inventory"><ShopTab chainId={1} projectId={1} isRevnet={false} chains={[[1, 1]]} /></section>
     </ShopCartProvider> : null}
   </main>

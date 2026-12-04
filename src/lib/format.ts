@@ -9,6 +9,16 @@ export function formatTokenAmount(
   return formatAmount(Number(formatUnits(BigInt(wei), decimals)), maxDigits)
 }
 
+/** A compact lower bound. Truncate the exact decimal so rounding never promises extra tokens. */
+export function formatTokenMinimum(raw: bigint): string {
+  const [whole, fraction = ''] = formatUnits(raw, 18).split('.')
+  const firstNonzero = fraction.search(/[1-9]/)
+  const precision = whole === '0' && firstNonzero >= 4 ? firstNonzero + 4 : 4
+  const shown = fraction.slice(0, precision).replace(/0+$/, '')
+  const integer = BigInt(whole).toLocaleString('en-US')
+  return shown ? `${integer}.${shown}` : integer
+}
+
 /** A token amount already in whole-token units. */
 export function formatAmount(value: number, maxDigits = 4): string {
   if (value === 0) return '0'

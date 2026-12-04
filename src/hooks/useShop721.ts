@@ -39,6 +39,8 @@ export type ShopTier = {
   /** Full (undiscounted) price in the shop's pricing terms. */
   price: bigint
   remaining: number
+  /** Already minted reserves when a nearly sold-out tier needs them to price a public cart. */
+  reservesMinted?: number
   initial: number
   category: number
   /** Out of the SDK's 200-point discount denominator. */

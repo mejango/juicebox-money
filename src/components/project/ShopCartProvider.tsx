@@ -6,11 +6,11 @@ import {
   useContext,
   useMemo,
   useState,
-  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type { Address } from 'viem'
 
 type ShopCartItem = {
@@ -50,6 +50,8 @@ const ShopCartContext = createContext<{
   chainId: number
   carts: Record<number, ChainCart>
   setCarts: Dispatch<SetStateAction<Record<number, ChainCart>>>
+  previewHost: HTMLDivElement | null
+  setPreviewHost: (node: HTMLDivElement | null) => void
 } | null>(null)
 
 const itemCount = (cart: ChainCart) =>
@@ -73,7 +75,8 @@ function cartFor(cart: ChainCart, collection: string): ChainCart | null {
  */
 export function ShopCartProvider({ chainId, children }: { chainId: number; children: ReactNode }) {
   const [carts, setCarts] = useState<Record<number, ChainCart>>({})
-  const value = useMemo(() => ({ chainId, carts, setCarts }), [chainId, carts])
+  const [previewHost, setPreviewHost] = useState<HTMLDivElement | null>(null)
+  const value = useMemo(() => ({ chainId, carts, setCarts, previewHost, setPreviewHost }), [chainId, carts, previewHost])
 
   return (
     <ShopCartContext.Provider value={value}>
@@ -176,16 +179,13 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
   )
 }
 
-function subscribeToHash(onChange: () => void) {
-  window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
+/** The checkout supplies the preview for the deployment and cart currently selected. */
+export function OverviewShopPreviewHost() {
+  const cart = useContext(ShopCartContext)
+  return <div ref={cart?.setPreviewHost} className="empty:hidden" />
 }
 
-/** The Shop tab has the grid, so the pay card leaves out its preview of the same items. */
-export function useShopTabOpen() {
-  return useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.replace('#', '').split('/')[0] === 'shop',
-    () => false,
-  )
+export function OverviewShopPreview({ children }: { children: ReactNode }) {
+  const host = useContext(ShopCartContext)?.previewHost
+  return host ? createPortal(children, host) : null
 }
