@@ -615,3 +615,25 @@ Six focused payment tests passed, including partial selection, cumulative Add al
 - **Evidence and unknowns:** Both previous hosted builds missed the aggregate budget by 0.1 KiB. Keep its existing threshold and verify the final build.
 - **Verification:** Check rendered 56 px and 64 px frames, 1 px border, fallback and control alignment, named buttons, quantities and the actual remaining payment.
 - **Resource budget:** Reuse existing components and browser checks. Keep styling scoped to checkout rows.
+
+## Checkout unit-price subtitles
+
+## Plan refinement
+- **Objective:** Show a muted unit price below each suggested and selected item name, including multi-quantity rows.
+- **System fit:** Current shop inventory owns tier prices, discounts, decimals and currency. Checkout row renders the label as presentation; cart totals and transaction review keep their existing owners.
+- **Reuse and simplicity:** Use the existing effectiveTierPrice and token formatter, sharing the shop price label between checkout cards, suggested rows and cart rows.
+- **Evidence and unknowns:** PayPanel and DefifaCheckout both render NftCartLine. A retained cart item can lack a corresponding live tier, so only display its price when identifiable in the current collection.
+- **Verification:** Exercise multi-quantity, discounts, currency, and both stages of checkout, then review code, run CI and verify the merged result.
+- **Resource budget:** Stay in the existing checkout path and avoid extra reads or dependencies.
+- [x] Render and verify the shared price subtitle.
+
+### Review
+Confirmed live-tier lookup, discount and shop-denomination formatting, and omitted labels for unmatched tiers. Focused component tests passed for a two-item suggested and accepted selection at the discounted unit price and native checkout in six-decimal USDC.
+
+## Plan refinement
+- **Objective:** Deliver the verified subtitles within existing release limits.
+- **System fit:** Catalog cards, item details and checkout use the same tier inventory, pricing unit and effective discount.
+- **Reuse and simplicity:** Replace duplicate shop price strings and the catalog's identical subtotal reduction with the existing shared owners.
+- **Evidence and unknowns:** Hosted gzip exceeds the budget by under 0.1 KiB. Catalog and checkout formatting should agree for all supported units.
+- **Verification:** Run catalog, cart, checkout and currency tests and inspect the hosted budget without changing the limit.
+- **Resource budget:** Limit consolidation to the existing price and subtotal displays.

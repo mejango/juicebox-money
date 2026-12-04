@@ -1,4 +1,19 @@
 import { effectiveTierPrice } from '@bananapus/nana-sdk-core/v6'
+import { formatTokenAmount } from '@/lib/format'
+
+type ShopCurrency = { decimals: number; symbol: string }
+
+export function formatShopAmount(amount: bigint, pricing: ShopCurrency): string {
+  return `${formatTokenAmount(amount, pricing.decimals)} ${pricing.symbol}`
+}
+
+/** One item's discounted price as the shop shows it, for checkout cards and cart rows alike. */
+export function shopPriceLabel(
+  tier: { price: bigint; discountPercent: number },
+  pricing: ShopCurrency,
+): string {
+  return formatShopAmount(effectiveTierPrice(tier.price, tier.discountPercent), pricing)
+}
 
 /** Subtotal in the shop's pricing units; credits and payment routes stay with callers. */
 export function shopCartTotal(

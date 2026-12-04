@@ -2066,7 +2066,10 @@ describe('NFT purchases and the active collection', () => {
   })
 
   it('offers affordable items on request, keeps the typed total and reviews the additional payment', async () => {
-    const inventory = shopOf(COLLECTION)
+    const inventory = inventoryOf({
+      hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18,
+      tiers: [{ ...hat, price: 2n * hat.price, discountPercent: 100 }],
+    })
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     m.prepareUserPay = vi.fn(async (_client: unknown, args: { tiers?: unknown }) => ({
       ...PREPARED, metadata: args.tiers ? OTHER_METADATA : PREPARED.metadata,
@@ -2078,6 +2081,7 @@ describe('NFT purchases and the active collection', () => {
     const offer = button('Add all').parentElement!
     expect(offer.textContent).toContain('Paying could get you')
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
+    expect(offer.querySelector('li')?.textContent).toContain('0.001 ETH each')
     expect(offer.querySelector('li img')?.getAttribute('src')).toBe('/hat.svg')
     expect(host.textContent).toContain('Additional project payment: 0.0005 ETH')
     expect(cart.count).toBe(0)
@@ -2088,6 +2092,8 @@ describe('NFT purchases and the active collection', () => {
     await act(async () => rowAdd.click())
     expect(button('Add all', false)).toBeUndefined()
     expect(cart.quantities).toEqual({ 1: 2 })
+    const selectedRow = host.querySelector('[aria-label="Hat quantity"]')?.parentElement
+    expect(selectedRow?.textContent).toContain('0.001 ETH each')
     expect(amountField().value).toBe('0.0025')
     await waitUntil(() => tierCalls().some(args => !!args.tiers) && !button('Pay').disabled)
     expect(tierCalls().at(-1)).toMatchObject({ amount: 25n * 10n ** 14n, tiers: { tierIdsToMint: [1n, 1n] } })
