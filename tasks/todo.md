@@ -798,3 +798,23 @@ All 16 responsive site browser tests passed on the production build. The outline
 ### Share card review
 
 Reviewed 1200 × 630 output at both 440 and 320 pixels with the Banny logo and tagline, no artwork, zero or unknown activity, and a long unbroken name. The homepage uses the existing hero and original wordmark. The project and explorer variants use licensed Agrandir, fall back gracefully when artwork exceeds the stream or pixel budget and omit unverified payment counts. Fifty focused renderer, data, availability and stream checks passed, along with ESLint and Knip. A JavaScript-disabled Twitterbot browser verified the homepage, project and verified handle, loaded both PNG themes and decoded their 1200 × 630 dimensions.
+
+# Project share card volume and holders
+
+## Plan refinement
+
+- **Objective:** Replace the orange artwork pane and payment-count footer of the Juicebox project share image with a quiet neutral field and two prominent, labeled numbers for lifetime USD payment volume and current distinct token holders or Revnet owners.
+- **System fit:** Start from the existing verified project deployment set, lifetime volumeUsd and positive participant rows. Reuse compact USD output and established holder/owner terminology. Keep image, cached URL and accessible metadata consistent and retain JuiceScan’s distinct presentation.
+- **Reuse and simplicity:** Share the existing holder counting rule, use the existing positive-balance participant operation for bounded reads by verified V6 chain/project references, and omit failed metrics independently. Show a lower bound on a truncated positive result. Skip metrics work for the scanner’s identity and artwork routes.
+- **Evidence and unknowns:** Live Banny V6 spans Ethereum, Base, Optimism and Arbitrum project 4. The indexer reports zero lifetime USD on all four, and its participant endpoint returns 154 positive rows representing 129 wallets. Group IDs may change after extension, so holder totals cannot rely on matching just the current group ID.
+- **Verification:** Check PNGs at feed size with Banny, busy and sparse projects, multi-chain address overlap, grouped volume, exact zero, partial/failed participant reads, cache identity and existing crawler and scanner regressions. Review the candidate and diff before pushing, then verify the main deployment.
+- **Resource budget:** Use one bounded positive-balance participant page by verified refs and reuse existing request caching/pacing. Do not introduce unbounded pagination into crawlers or add dependencies.
+
+- [x] Implement card-specific presentation and metric source changes.
+- [x] Review candidate renders and run source, availability and renderer regressions before release.
+
+### Review
+
+The 320px and 440px real PNG renders show both verified Banny numbers, readable figures on a high-volume project, an explicit holder lower bound for a truncated multi-chain sample and a sparse layout when both facts are unavailable. The header and Owners tab now share the existing deployment-scoped participant cache entry. The card's indexer read revalidates after 60 seconds and is bounded to 250 rows and 2.5 seconds. A single deployment's indexed positive-row count is exact via the participant primary key. Seventy-three targeted checks passed, including old persisted responses, scoped indexer queries, scanner isolation, a genuine zero, missing totals and distinct cross-chain wallets. The standalone production build, asset budgets and all 17 browser tests passed, including their fixture audit.
+
+The full hosted suite caught the repository's persisted-query hydration guard. The shared participant reader now owns a single hydration-aware hook for both consumers. The persistence guard, availability and metadata suites passed 116 checks locally after the fix, as did TypeScript and ESLint.

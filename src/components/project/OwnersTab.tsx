@@ -1,5 +1,6 @@
 'use client'
 
+import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import { projectDisplayKey } from '@/lib/project-display-cache'
@@ -73,7 +74,6 @@ import { useProjectTokenSymbol } from '@/hooks/useProjectTokenSymbol'
 import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
 import { clientFor } from '@/lib/authority'
-import type { BsParticipant } from '@/lib/bendystraw'
 import { netOfCashOutFee } from '@/lib/cashOut'
 import {
   compactTokenTotal,
@@ -977,26 +977,7 @@ function AllHoldersCard({
   // only a few indexer tables, so a group-keyed read drops every holder who has not
   // transacted since the extension. `(chainId, projectId)` keys never move.
   const refs = chains.length ? chains : [[chainId, projectId] as [number, number]]
-  const refsParam = refs.map(([cid, pid]) => `${cid}:${pid}`).join(',')
-
-  const { data, isLoading, isError } = useKeptQuery({
-    queryKey: ['participants', refsParam, suckerGroupId],
-    meta: PERSIST,
-    staleTime: 60_000,
-    retry: 1,
-    enabled: !groupPending,
-    queryFn: async () => {
-      const qs = new URLSearchParams({ refs: refsParam })
-      if (suckerGroupId) qs.set('suckerGroupId', suckerGroupId)
-      const res = await fetch(`/api/participants?${qs.toString()}`)
-      if (!res.ok) throw new Error('Holder data unavailable')
-      return (await res.json()) as {
-        items: BsParticipant[]
-        totalCount: number
-        groupExtended?: boolean
-      }
-    },
-  })
+  const { data, isLoading, isError } = useProjectParticipants(refs, suckerGroupId, !groupPending)
 
   // One row per holder: an omnichain holder shows up once per chain in the
   // indexer, so fold the rows together by address before ranking.

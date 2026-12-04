@@ -398,6 +398,24 @@ describe('Bendystraw pagination and trust boundaries', () => {
     ])
   })
 
+  it('reads one bounded positive-balance participant page scoped to the exact share-card deployments', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ data: { participants: { items: [], totalCount: 0 } } }),
+    )
+    const { getShareCardParticipants } = await import('@/lib/bendystraw')
+    await getShareCardParticipants([{ chainId: 1, projectId: 5, version: 6 }, { chainId: 8453, projectId: 9, version: 6 }])
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 60 } })
+    const variables = JSON.parse(String(fetch.mock.calls[0][1]?.body)).variables
+    expect(variables).toEqual({
+      where: { AND: [{ OR: [
+        { AND: [{ chainId: 1 }, { projectId: 5 }, { version: 6 }] },
+        { AND: [{ chainId: 8453 }, { projectId: 9 }, { version: 6 }] },
+      ] }, { balance_gt: '0' }] },
+      limit: 250, offset: 0,
+    })
+  })
+
   it('routes suckerGroup-keyed participant reads to the testnet endpoint via the chainId hint', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       graphqlResponse({

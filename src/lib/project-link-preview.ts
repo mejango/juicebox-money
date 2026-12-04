@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import { cache } from 'react'
 import {
   projectGroupIsIncomplete,
-  projectGroupPaymentsCount,
+  getShareCardParticipants,
   resolveProjectDeployments,
-  type BsProject,
 } from '@/lib/bendystraw'
+import { distinctTokenHolders, projectVolumeUsd } from '@/lib/project-stats'
 import {
   getPreviewPageData,
   getPreviewSiblings,
@@ -18,8 +18,9 @@ type ProjectLinkPreview = {
   name: string
   tagline: string | null
   logoUri: string | null
-  /** Verified across every known deployment, or null when any part is unknown. */
-  paymentsCount: number | null
+  volumeUsd: string | null
+  holders: ReturnType<typeof distinctTokenHolders>
+  isRevnet: boolean
 }
 
 export function projectPreviewSlogan(...values: Array<string | null | undefined>): string | null {
@@ -38,37 +39,31 @@ export function projectPreviewSlogan(...values: Array<string | null | undefined>
   return null
 }
 
-/**
- * The group's payment count, only when every deployment states one. A missing
- * or malformed count would silently read as zero, understating the group, so
- * it makes the whole fact unknown instead.
- */
-export function knownPaymentsCount(
-  deployments: readonly Pick<BsProject, 'paymentsCount'>[],
-): number | null {
-  if (deployments.some(({ paymentsCount }) => !Number.isSafeInteger(paymentsCount) || paymentsCount < 0)) {
-    return null
-  }
-  const count = projectGroupPaymentsCount(deployments)
-  return Number.isSafeInteger(count) ? count : null
-}
-
 const linkPreview = (
   pageData: typeof getProjectPageData,
   siblingsOf: typeof getProjectSiblings,
 ) => cache(
-  async (chainId: number, projectId: number): Promise<ProjectLinkPreview | null> => {
+  async (chainId: number, projectId: number, includeStats = true): Promise<ProjectLinkPreview | null> => {
     const result = await pageData(chainId, projectId)
     if (!result) return null
 
     const project = result.project
     const [metadata, siblings] = await Promise.all([
       getProjectMetadata(project.metadataUri),
-      !result.degraded && project.suckerGroupId
+      includeStats && !result.degraded && project.suckerGroupId
         ? siblingsOf(chainId, projectId, project.suckerGroupId).catch(() => null)
         : Promise.resolve(result.degraded && project.suckerGroupId ? null : []),
     ])
     const name = metadata?.name?.trim() || project.name || `Project ${project.projectId}`
+
+    const deployments = includeStats && !result.degraded && siblings && !projectGroupIsIncomplete(project, siblings)
+      ? resolveProjectDeployments(project, siblings)
+      : null
+    const holders = deployments
+      ? await getShareCardParticipants(deployments)
+          .then(page => distinctTokenHolders(page, deployments.length === 1))
+          .catch(() => null)
+      : null
 
     return {
       name,
@@ -78,13 +73,9 @@ const linkPreview = (
         project.projectTagline,
       ),
       logoUri: metadata?.logoUri?.trim() || project.logoUri,
-      // A degraded identity, an unreadable sibling list or an incomplete group
-      // could all understate the count; the card shows a number only when the
-      // whole group is known.
-      paymentsCount:
-        result.degraded || siblings === null || projectGroupIsIncomplete(project, siblings)
-          ? null
-          : knownPaymentsCount(resolveProjectDeployments(project, siblings)),
+      isRevnet: project.isRevnet === true,
+      volumeUsd: deployments ? projectVolumeUsd(deployments) : null,
+      holders,
     }
   },
 )
@@ -96,7 +87,7 @@ export const getProjectLinkPreview = linkPreview(getProjectPageData, getProjectS
 export const getCardLinkPreview = linkPreview(getPreviewPageData, getPreviewSiblings)
 
 /** Bumped whenever the card's drawing changes, so scrapers refetch a cached URL. */
-export const CARD_DESIGN_VERSION = 2
+export const CARD_DESIGN_VERSION = 3
 
 /** Cache key for the share card: changes exactly when the rendered card does. */
 export function previewVersion(preview: ProjectLinkPreview | null): string {
@@ -105,8 +96,9 @@ export function previewVersion(preview: ProjectLinkPreview | null): string {
     preview.name,
     preview.tagline,
     preview.logoUri,
-    // The card only draws a verified nonzero count, so zero and unknown share a URL.
-    preview.paymentsCount != null && preview.paymentsCount > 0 ? preview.paymentsCount : null,
+    preview.volumeUsd,
+    preview.holders,
+    preview.isRevnet,
   ])
   const digest = createHash('sha256').update(identity).digest('base64url').slice(0, 12)
   return `${CARD_DESIGN_VERSION}-${digest}`

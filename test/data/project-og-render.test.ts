@@ -9,6 +9,15 @@ import { GET } from '@/app/api/project-og/[chainId]/[projectId]/route'
 const PNG_LOGO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
+const quiet = {
+  name: 'Quiet',
+  tagline: null,
+  logoUri: null,
+  volumeUsd: null,
+  holders: null,
+  isRevnet: false,
+}
+
 const read = async (preview: unknown) => {
   mocks.preview.mockResolvedValueOnce(preview)
   return GET(new NextRequest('https://juicebox.money/api/project-og/1/45'), {
@@ -28,36 +37,50 @@ const png = async (preview: unknown) => {
 }
 
 describe('project card rendering', () => {
-  it('draws the 1200x630 card with artwork, tagline and a verified count', async () => {
+  it('draws the 1200x630 card with artwork, tagline and both metrics, reading stats', async () => {
+    // Banny on four chains today: zero lifetime USD, 129 verified owners.
     const bytes = await png({
       name: 'Banny Retail',
       tagline: 'Fund your thing',
       logoUri: PNG_LOGO,
-      paymentsCount: 1234,
+      volumeUsd: '0',
+      holders: { count: 129, exact: true },
+      isRevnet: true,
     })
     expect(bytes.length).toBeGreaterThan(0)
+    expect(mocks.preview).toHaveBeenLastCalledWith(1, 45, true)
   }, 30_000)
 
-  it('holds arbitrary unclamped strings and missing artwork to the frame', async () => {
+  it('holds a long name, two-line tagline, large numbers and missing artwork to the frame', async () => {
     await png({
+      ...quiet,
       name: `${'N'.repeat(120)} ${'name '.repeat(60)}`,
       tagline: 'word '.repeat(60) + 'x'.repeat(120),
-      logoUri: null,
-      paymentsCount: null,
+      // $987.7B lifetime, over a million bounded holders: both compact.
+      volumeUsd: '987654321000' + '0'.repeat(18),
+      holders: { count: 1_234_567, exact: false },
+    })
+    await png({
+      ...quiet,
+      name: 'Busy',
+      tagline: 'A tagline that wraps across the column onto a second rendered line of text.',
+      volumeUsd: '999999490000000000000000', // $999,999 — the widest uncompacted figure.
+      holders: { count: 999_999, exact: false },
     })
   }, 30_000)
 
-  it('serves the explorer the same identity as its image without fetching artwork', async () => {
+  it('serves the explorer the same identity as its image without stats or artwork reads', async () => {
     const network = vi.fn()
     vi.stubGlobal('fetch', network)
     const identity = { name: 'Banny Network', tagline: 'Look around.' }
-    mocks.preview.mockResolvedValueOnce({ ...identity, logoUri: 'ipfs://logo', paymentsCount: 0 })
+    mocks.preview.mockResolvedValueOnce({ ...quiet, ...identity, logoUri: 'ipfs://logo' })
     const response = await GET(new NextRequest('https://juicebox.money/api/project-og/8453/4?site=juicescan&format=json'), {
       params: Promise.resolve({ chainId: '8453', projectId: '4' }),
     })
     expect(await response.json()).toEqual(identity)
     expect(response.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
     expect(network).not.toHaveBeenCalled()
+    expect(mocks.preview).toHaveBeenLastCalledWith(8453, 4, false)
   })
 
   it('cancels oversized unadvertised artwork and renders the fallback', async () => {
@@ -68,7 +91,7 @@ describe('project card rendering', () => {
     })
     const fetchImage = vi.fn().mockResolvedValue(new Response(body))
     vi.stubGlobal('fetch', fetchImage)
-    const project = { name: 'Project', tagline: null, paymentsCount: null }
+    const project = { ...quiet, name: 'Project' }
     const fallback = await png({ ...project, logoUri: null })
     expect(await png({ ...project, logoUri: 'ipfs://logo' })).toEqual(fallback)
     expect(fetchImage).toHaveBeenCalledWith('https://juicebox.center/ipfs/logo', expect.objectContaining({ cache: 'no-store' }))
@@ -76,20 +99,48 @@ describe('project card rendering', () => {
   })
 
   it('uses the fallback for a small payload with oversized decoded dimensions', async () => {
-    const base = { name: 'Project', tagline: null, paymentsCount: null }
+    const base = { ...quiet, name: 'Project' }
     const fallback = await png({ ...base, logoUri: null })
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="8192"><rect width="100%" height="100%" fill="red"/></svg>'
     expect(await png({ ...base, logoUri: 'data:image/svg+xml,' + encodeURIComponent(svg) })).toEqual(fallback)
     expect(await png({ ...base, logoUri: PNG_LOGO })).not.toEqual(fallback)
   })
 
-  it('shows the payments fact only when it is verified and nonzero', async () => {
-    const base = { name: 'Quiet', tagline: null, logoUri: null }
-    const unknown = await png({ ...base, paymentsCount: null })
-    const zero = await png({ ...base, paymentsCount: 0 })
-    const counted = await png({ ...base, paymentsCount: 7 })
-    // Zero and unknown draw the identical card: no fabricated or empty stat.
-    expect(zero.equals(unknown)).toBe(true)
+  it('shows volume when verified, zero included, and omits it when unknown', async () => {
+    const unknown = await png(quiet)
+    const zero = await png({ ...quiet, volumeUsd: '0' })
+    const counted = await png({ ...quiet, volumeUsd: '1234' + '0'.repeat(18) })
+    const unreadable = await png({ ...quiet, volumeUsd: 'not-a-number' })
+    // A verified zero is a fact worth drawing; an unreadable value is not.
+    expect(zero.equals(unknown)).toBe(false)
     expect(counted.equals(unknown)).toBe(false)
+    expect(counted.equals(zero)).toBe(false)
+    expect(unreadable.equals(unknown)).toBe(true)
+  }, 30_000)
+
+  it('shows holders independently of volume, suppressing only the empty lower bound', async () => {
+    const unknown = await png(quiet)
+    const exact = await png({ ...quiet, holders: { count: 129, exact: true } })
+    const bounded = await png({ ...quiet, holders: { count: 129, exact: false } })
+    const exactZero = await png({ ...quiet, holders: { count: 0, exact: true } })
+    const boundedZero = await png({ ...quiet, holders: { count: 0, exact: false } })
+    expect(exact.equals(unknown)).toBe(false)
+    // An incomplete positive count still shows, as a "+" lower bound.
+    expect(bounded.equals(exact)).toBe(false)
+    expect(bounded.equals(unknown)).toBe(false)
+    // "0 Holders" is verified; "0+" says nothing and is suppressed.
+    expect(exactZero.equals(unknown)).toBe(false)
+    expect(boundedZero.equals(unknown)).toBe(true)
+  }, 30_000)
+
+  it('labels a revnet with owners and a verified single holder in the singular', async () => {
+    const holders = { count: 129, exact: true }
+    const revnet = await png({ ...quiet, holders, isRevnet: true })
+    const custom = await png({ ...quiet, holders })
+    expect(revnet.equals(custom)).toBe(false)
+    const one = await png({ ...quiet, holders: { count: 1, exact: true } })
+    const atLeastOne = await png({ ...quiet, holders: { count: 1, exact: false } })
+    // "1 Holder" and "1+ Holders" are different facts and draw differently.
+    expect(one.equals(atLeastOne)).toBe(false)
   }, 30_000)
 })

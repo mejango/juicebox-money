@@ -41,6 +41,7 @@ import {
 } from "@/lib/bendystraw";
 import { getProjectPageData as getPageDataCached, getIndexedProjectDisplay, getProjectSiblings, getProjectMetadata as fetchProjectMetadata } from "@/lib/project-server-data";
 import type { ProjectPageData } from "@/lib/project-fallback";
+import { projectVolumeUsd } from "@/lib/project-stats";
 import {
   getProjectLinkPreview,
   previewVersion,
@@ -466,9 +467,7 @@ async function ProjectPageContents({ urn, result: pending }: {
     ].map(candidate => candidate.toLowerCase())),
   );
 
-  const totalRaisedUsd = chains
-    .reduce((sum, row) => sum + BigInt(row.volumeUsd || "0"), 0n)
-    .toString();
+  const totalRaisedUsd = siblings.error ? null : projectVolumeUsd(chains);
   const paymentsCount = projectGroupPaymentsCount(chains);
 
   return (

@@ -1,5 +1,6 @@
 'use client'
 
+import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import {
@@ -10,7 +11,7 @@ import {
   jbTerminalStoreAbi,
   type JBChainId,
 } from '@bananapus/nana-sdk-core'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   useEffect,
   useId,
@@ -24,7 +25,6 @@ import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { ChainIcon } from '@/components/ChainIcon'
 import { Skeleton } from '@/components/ui/Skeleton'
-import type { BsParticipant } from '@/lib/bendystraw'
 import {
   formatTokenAmount,
   formatUsd18,
@@ -35,6 +35,7 @@ import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
 import { PERSIST } from '@/lib/query-persist'
 import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
+import { distinctTokenHolders } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
 
 type TreasuryRow = {
@@ -93,17 +94,6 @@ export async function readTreasuryUsdPrice(
     if (contractReverted(error)) return null
     throw error
   }
-}
-
-type ParticipantPage = {
-  items: BsParticipant[]
-  totalCount: number
-}
-
-async function fetchParticipants(query: string): Promise<ParticipantPage> {
-  const response = await fetch(`/api/participants?${query}`)
-  if (!response.ok) throw new Error('Holder data unavailable')
-  return (await response.json()) as ParticipantPage
 }
 
 async function readChainTreasury(
@@ -289,7 +279,7 @@ export function ProjectStats({
   isRevnet,
 }: {
   /** Bendystraw's indexed, 18-decimal fixed-point USD volume. */
-  totalRaisedUsd: string
+  totalRaisedUsd: string | null
   /**
    * Bendystraw's indexed volume for each deployment: USD, plus the raw amount
    * in the deployment's accounting token when the indexer knows that token.
@@ -336,69 +326,20 @@ export function ProjectStats({
     isLoading: holdersLoading,
     isError: holdersError,
     isFetching: holdersFetching,
-  } = useQuery({
-    queryKey: [
-      'participants',
-      suckerGroupId ??
-        chains
-          .map(([chainId, projectId]) => `${chainId}:${projectId}`)
-          .join(','),
-    ],
-    enabled: chains.length > 0,
-    staleTime: 60_000,
-    retry: 1,
-    queryFn: async () => {
-      // A sucker-group query returns every deployment in one response. Fall
-      // back to the verified chain/project pairs if that aggregate is not yet
-      // available, as can happen while the indexer catches up to a new group.
-      if (suckerGroupId) {
-        try {
-          // The chainId rides along as an endpoint-routing hint (testnet
-          // groups live on the testnet indexer).
-          const grouped = await fetchParticipants(
-            `suckerGroupId=${encodeURIComponent(suckerGroupId)}&chainId=${chains[0]?.[0] ?? ''}`,
-          )
-          if (grouped.items.length > 0) return grouped
-        } catch {
-          // The per-deployment reads below are the authoritative fallback.
-        }
-      }
+  } = useProjectParticipants(chains, suckerGroupId, chains.length > 0)
 
-      const pages = await Promise.all(
-        chains.map(([chainId, projectId]) =>
-          fetchParticipants(`chainId=${chainId}&projectId=${projectId}`),
-        ),
-      )
-      return {
-        items: pages.flatMap(page => page.items),
-        totalCount: pages.reduce((sum, page) => sum + page.totalCount, 0),
-      }
-    },
-  })
-
-  // Bendystraw emits one participant row per deployment. Count each address
-  // once so an omnichain token holder is still one holder in this card.
-  const holderCount = useMemo(() => {
-    const addresses = new Set<string>()
-    for (const participant of participantData?.items ?? []) {
-      try {
-        if (BigInt(participant.balance) > 0n) {
-          addresses.add(participant.address.toLowerCase())
-        }
-      } catch {
-        // Ignore malformed indexer rows rather than calling them holders.
-      }
-    }
-    return addresses.size
-  }, [participantData])
-  const holderCountIsExact =
-    !!participantData &&
-    participantData.totalCount <= participantData.items.length
+  const raisedValue = totalRaisedUsd ? formatUsd18(totalRaisedUsd) : '—'
+  const holders = useMemo(
+    () => participantData ? distinctTokenHolders(participantData, chains.length === 1) : null,
+    [participantData, chains.length],
+  )
+  const holderCountIsExact = holders?.exact ?? false
+  const holderCount = holders?.count
   const holderValue = holdersLoading
     ? <Skeleton as="span" className="inline-block h-7 w-20 rounded align-middle" />
-    : holdersError || !participantData
+    : holdersError || !holders
       ? '—'
-      : `${holderCount.toLocaleString('en-US')}${holderCountIsExact ? '' : '+'}`
+      : `${holders.count.toLocaleString('en-US')}${holders.exact ? '' : '+'}`
 
   // From the rows at render, so a persisted answer from an older build still reads.
   const treasury = data ? treasuryTotal(data.rows, data.failedChainIds) : null
@@ -418,7 +359,7 @@ export function ProjectStats({
       <div className="flex items-center gap-x-4 md:contents">
         <HoverBreakdownStat
           label="raised"
-          value={formatUsd18(totalRaisedUsd)}
+          value={raisedValue}
           tooltipId={raisedTooltipId}
           align="left"
         >
@@ -454,7 +395,7 @@ export function ProjectStats({
           </div>
           <div className="mt-2 flex items-center justify-between gap-4 border-t border-smoke-200 pt-2 text-xs font-medium text-ink">
             <span>All chains</span>
-            <span className="tabular-nums">{formatUsd18(totalRaisedUsd)}</span>
+            <span className="tabular-nums">{raisedValue}</span>
           </div>
         </HoverBreakdownStat>
 

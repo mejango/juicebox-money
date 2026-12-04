@@ -7,6 +7,7 @@ import {
   RevnetCoreContracts,
   bendystrawCacheTtl,
   bendystrawProjectRefFilter as projectRefAnd,
+  bendystrawProjectRefsFilter as projectRefsFilter,
   bendystrawProjectRefsFilters as projectRefsWheres,
   BendystrawRequestError,
   downsampleTimeSeries,
@@ -1001,6 +1002,30 @@ export async function getProjectPayers(
     })
 }
 
+function participantPage(
+  where: BendystrawFilter,
+  limit: number,
+  offset: number,
+  chainId: number | undefined,
+  options: { retryDelaysMs?: readonly number[]; signal?: AbortSignal } = {},
+) {
+  return bendystraw<{ participants: { items: BsParticipant[]; totalCount: number } }>(
+    PARTICIPANTS_BY_FILTER_QUERY,
+    { where, limit, offset },
+    { network: bendystrawNetworkHint(chainId), policy: 'stable', ...options },
+  )
+}
+
+/** A crawler needs just one bounded page, scoped to the exact V6 deployments even after group extension. */
+export async function getShareCardParticipants(refs: VersionedProjectRef[]) {
+  const where = { AND: [projectRefsFilter(refs), { balance_gt: '0' }] }
+  const result = await participantPage(where, 250, 0, refs[0].chainId, {
+    retryDelaysMs: [],
+    signal: AbortSignal.timeout(2500),
+  })
+  return result.participants
+}
+
 /**
  * A project's token holders, largest balances first (website/ parity:
  * BENDYSTRAW_PARTICIPANTS queries). Queried by sucker group when one exists
@@ -1039,16 +1064,7 @@ export async function getParticipants(
 
   while (items.length < max) {
     const pageLimit = Math.min(pageSize, max - items.length)
-    const data = await bendystraw<{
-      participants: { items: BsParticipant[]; totalCount: number }
-    }>(
-      PARTICIPANTS_BY_FILTER_QUERY,
-      { where, limit: pageLimit, offset },
-      {
-        network: bendystrawNetworkHint(args.chainId),
-        policy: 'stable',
-      },
-    )
+    const data = await participantPage(where, pageLimit, offset, args.chainId)
 
     const page = data.participants.items ?? []
     totalCount = data.participants.totalCount ?? totalCount
