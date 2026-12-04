@@ -599,3 +599,11 @@ The checkout tests cover one suggested tier with two copies and three distinct s
 
 ### Review
 Six focused payment tests passed, including partial selection, cumulative Add all, the exact-payment guard, per-tier artwork, stale offers, and the amount entering review. The ordinary client release workflow checks the production build, browser and budget before merge.
+
+## Plan refinement
+- **Objective:** Deliver the same rows within the existing aggregate JavaScript limit.
+- **System fit:** Hosted CI measured 1982.1 KiB against 1982.0 KiB. Both suggested and selected items already share the same presentation and cart owner.
+- **Reuse and simplicity:** Render the suggested variant through NftCartLine and simplify applying the live offered quantities.
+- **Evidence and unknowns:** The hosted bundle differs from local output. Hosted CI decides merge readiness.
+- **Verification:** Rerun payment, cart presentation and image tests, the budget, and required CI.
+- **Resource budget:** Keep this change in the row and its caller and retain existing limits.

@@ -109,7 +109,6 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { NftCheckoutImage } from "@/components/project/NftCheckoutImage";
 import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
@@ -1380,18 +1379,17 @@ export function PayPanel({
     });
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
   // A refreshed offer can extend a selection only while it still covers every chosen item.
-  const offered = suggestion && shop && Object.entries(cart).every(([id, quantity]) => quantity <= (suggestion.quantities[Number(id)] ?? 0))
-    ? shop.tiers.flatMap(tier => {
-        const quantity = (suggestion.quantities[tier.id] ?? 0) - (cart[tier.id] ?? 0);
-        return quantity > 0 ? [{ tier, quantity }] : [];
-      })
-    : [];
-  const acceptOffered = (rows: typeof offered) => {
+  const quantities = suggestion?.quantities ?? {};
+  const offered = suggestion && shop && Object.entries(cart).every(([id, count]) => count <= (quantities[Number(id)] ?? 0))
+    ? shop.tiers.filter(tier => quantities[tier.id] > (cart[tier.id] ?? 0)) : [];
+  const acceptOffered = (tiers: typeof offered) => {
     if (!shop) return;
     const next = { ...cart };
-    for (const { tier, quantity } of rows) next[tier.id] = (next[tier.id] ?? 0) + quantity;
+    for (const { id } of tiers) {
+      next[id] = quantities[id];
+      setQuantity(id, next[id], undefined, shop.hook);
+    }
     setAcceptedSuggestion(suggestionKey(next));
-    for (const { tier } of rows) setQuantity(tier.id, next[tier.id], undefined, shop.hook);
   };
   const additionalPayment = usingSuggestion && mode === "pay" && nftReady && shopMatchesToken &&
     amount === debouncedAmount && amountRaw > cartTotalInToken
@@ -2105,20 +2103,13 @@ export function PayPanel({
         <div className="mt-3 space-y-2 text-sm">
           <p>Paying could get you</p>
           <ul className="space-y-2">
-            {offered.map(row => {
-              const { tier } = row;
+            {offered.map(tier => {
               const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
               const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
               return (
-                <li key={tier.id} className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white text-[10px] text-smoke-500">
-                    <NftCheckoutImage image={tier.image ?? registered?.image} name={name} imageAlt="" className="h-full w-full object-contain" fallback={`#${tier.id}`} />
-                  </span>
-                  <span className="min-w-0 flex-1 break-words text-xs font-medium text-ink">{row.quantity} × {name}</span>
-                  <button type="button" aria-label={`Add ${name}`} onClick={() => acceptOffered([row])}
-                    className="shrink-0 rounded-full border border-smoke-300 px-3 py-1 text-xs font-medium text-ink">
-                    Add
-                  </button>
+                <li key={tier.id}>
+                  <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
+                    quantity={quantities[tier.id] - (cart[tier.id] ?? 0)} onAdd={() => acceptOffered([tier])} />
                 </li>
               );
             })}
