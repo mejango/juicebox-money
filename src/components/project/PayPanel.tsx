@@ -59,7 +59,6 @@ import {
   formatUnits,
   isAddressEqual,
   maxUint256,
-  parseUnits,
   zeroAddress,
   type Address,
   type Hex,
@@ -80,7 +79,7 @@ import {
   type PickedPayToken,
 } from "@/lib/pay-choices";
 import { OverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
-import { contractReverted } from "@/lib/errors";
+import { shopPriceReader } from "@/lib/shop-pricing";
 import { exactUnits, excessDecimals, formatTokenAmount, formatTokenMinimum, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
 import { isCanonicalUsdc, tokenSymbol } from "@/lib/token-symbol";
@@ -305,7 +304,6 @@ type ShopPayRoute = {
   supported: boolean;
   /** Payment-token units per one whole shop-pricing unit. */
   pricePerUnit: bigint | null;
-  reason?: string;
   /** The feed could not be READ, as opposed to not existing. Temporary, and worth retrying. */
   unavailable?: boolean;
 };
@@ -400,7 +398,7 @@ export function PayPanel({
 
   const [mode, setMode] = useState<"pay" | "addbalance">("pay");
   const [amount, setAmount] = useState("");
-  const [acceptedSuggestion, setAcceptedSuggestion] = useState<string | null>(null);
+  const [typedBudgetScope, setTypedBudgetScope] = useState<string | null>(null);
   const [debouncedAmount, setDebouncedAmount] = useState("");
   const [tokenIndex, setTokenIndex] = useState(0);
   // True once the user explicitly picks a pay token. Until then the selection
@@ -592,16 +590,14 @@ export function PayPanel({
   }, [startsAt, now]);
   const notStarted = mode === "pay" && startsAt > now;
 
-  const amountRaw = useMemo(() => {
+  const parsedAmount = useMemo(() => {
     try {
-      const trimmed = debouncedAmount.trim();
-      if (!trimmed || Number(trimmed) <= 0) return 0n;
-      // Never a rounded amount: digits the token cannot hold stop the payment instead.
-      return exactUnits(trimmed, decimals);
+      return exactUnits(debouncedAmount.trim(), decimals);
     } catch {
-      return 0n;
+      return null;
     }
   }, [debouncedAmount, decimals]);
+  const amountRaw = parsedAmount !== null && parsedAmount > 0n ? parsedAmount : 0n;
   const amountTooFine = excessDecimals(debouncedAmount, decimals);
 
   const payActionLabel = notStarted
@@ -671,18 +667,19 @@ export function PayPanel({
     },
   });
 
-  // The digits on screen stop meaning what they meant when the cart that set them empties.
-  // A cart that remains sets its own total below.
+  // An explicit budget belongs to this payment route and shop, regardless of the selected quantities.
+  const budgetScope = mode === "pay" && context && shop
+    ? JSON.stringify([chainId, projectId, payTokenKey(context), shop.hook]) : null;
+  const usingTypedBudget = budgetScope !== null && typedBudgetScope === budgetScope;
   const previousCartCount = useRef(cartCount);
   useEffect(() => {
     const hadItems = previousCartCount.current > 0;
     previousCartCount.current = cartCount;
-    if (hadItems && cartCount === 0) {
-      setAcceptedSuggestion(null);
+    if (hadItems && cartCount === 0 && !usingTypedBudget) {
       setAmount("");
       setDebouncedAmount("");
     }
-  }, [cartCount]);
+  }, [cartCount, usingTypedBudget]);
 
   // Keep the shared cart's presentation metadata fresh even before the user
   // opens the Shop tab. Clamp stale quantities against live per-chain supply.
@@ -734,100 +731,25 @@ export function PayPanel({
       "payShopRoutes",
       chainId,
       projectId,
+      shop?.hook,
       shop?.pricing.currency,
       shop?.pricing.decimals,
-      contexts.map(payTokenKey).join(","),
+      contexts.map(ctx => [payTokenKey(ctx), ctx.currency, ctx.decimals]),
     ],
     enabled: !!publicClient && !!shop && contexts.length > 0,
     staleTime: 60_000,
     retry: 1,
     queryFn: async (): Promise<Record<string, ShopPayRoute>> => {
-      const prices = jbV6ContractAddress[JBCoreContracts.JBPrices][chainId];
-      const entries = await Promise.all(
-        contexts.map(async (payContext) => {
-          const key = payTokenKey(payContext);
-          if (payContext.viaRouter) {
-            return [
-              key,
-              {
-                supported: false,
-                pricePerUnit: null,
-                reason: "Item checkout requires a directly accepted token.",
-              },
-            ] as const;
-          }
-
-          const sameCurrency =
-            payContext.currency === shop!.pricing.currency ||
-            (shop!.pricing.currency === BASE_CURRENCY_ETH &&
-              payContext.token.toLowerCase() === NATIVE_TOKEN.toLowerCase());
-          if (sameCurrency) {
-            return [
-              key,
-              {
-                supported: true,
-                pricePerUnit: 10n ** BigInt(payContext.decimals),
-              },
-            ] as const;
-          }
-
-          if (!prices) {
-            return [
-              key,
-              {
-                supported: false,
-                pricePerUnit: null,
-                reason: "No price contract is available on this chain.",
-              },
-            ] as const;
-          }
-          // A REVERT is JBPrices_PriceFeedNotFound — the chain answered, and this pair really
-          // has no feed. A transport failure is not, and used to collapse into the same `0n`
-          // and produce the same permanent-sounding verdict about a momentary outage. Both
-          // still fail closed; only the explanation, and whether it's worth retrying, differ.
-          let pricePerUnit: bigint;
-          try {
-            pricePerUnit = await publicClient!.readContract({
-              address: prices,
-              abi: jbPricesAbi,
-              functionName: "pricePerUnitOf",
-              args: [
-                BigInt(projectId),
-                BigInt(payContext.currency),
-                BigInt(shop!.pricing.currency),
-                BigInt(payContext.decimals),
-              ],
-            });
-          } catch (error) {
-            return [
-              key,
-              contractReverted(error)
-                ? {
-                    supported: false,
-                    pricePerUnit: null,
-                    reason: "No price feed converts this payment token.",
-                  }
-                : {
-                    supported: false,
-                    pricePerUnit: null,
-                    unavailable: true,
-                    reason:
-                      "Couldn't check this token's price feed. Try again in a moment.",
-                  },
-            ] as const;
-          }
-          return [
-            key,
-            pricePerUnit > 0n
-              ? { supported: true, pricePerUnit }
-              : {
-                  supported: false,
-                  pricePerUnit: null,
-                  reason: "No price feed converts this payment token.",
-                },
-          ] as const;
-        }),
-      );
+      const priceFor = shopPriceReader(publicClient!, shop!.hook, BigInt(projectId), shop!.pricing.currency);
+      const entries = await Promise.all(contexts.map(async (ctx) => {
+        const key = payTokenKey(ctx);
+        try {
+          const pricePerUnit = ctx.viaRouter ? 0n : await priceFor(ctx);
+          return [key, { supported: pricePerUnit > 0n, pricePerUnit }] as const;
+        } catch {
+          return [key, { supported: false, pricePerUnit: null, unavailable: true }] as const;
+        }
+      }));
       return Object.fromEntries(entries);
     },
   });
@@ -912,8 +834,8 @@ export function PayPanel({
     if (!shop || !cartHere) return 0n;
     return shopCartTotal(shop.tiers.filter(tier => tier.cantBuyWithCredits), cart);
   }, [shop, cart, cartHere]);
-  const shopCreditApplied = shopCartCredit(cartTotal, restrictedCartTotal, shopCredits);
-  const cartAmountDue = cartTotal - shopCreditApplied;
+  const spendableShopCredit = shopCartCredit(cartTotal, restrictedCartTotal, shopCredits);
+  const cartAmountDue = cartTotal - spendableShopCredit;
   const selectedCartRows = useMemo(
     () =>
       Object.entries(cart)
@@ -955,27 +877,16 @@ export function PayPanel({
     return shopPaymentAmount(cartAmountDue, pricePerUnit, shop.pricing.decimals);
   }, [shop, nftReady, mode, cartAmountDue, context, selectedShopRoute]);
 
-  const suggestionKey = (quantities: Record<number, number>) =>
-    JSON.stringify([chainId, projectId, context?.token, shop?.hook, quantities]);
-  const usingSuggestion = cartHere && acceptedSuggestion === suggestionKey(cart);
-
   useEffect(() => {
-    // A suggested cart draws from the amount the payer typed. A manually built cart sets its own total.
-    if (acceptedSuggestion && !usingSuggestion) setAcceptedSuggestion(null);
-    if (usingSuggestion || mode !== "pay" || cartCount === 0 || !nftReady || !shopMatchesToken) return;
-    const current = (() => {
-      try {
-        return parseUnits(amount.trim() || "0", decimals);
-      } catch {
-        return 0n;
-      }
-    })();
-    if (current === cartTotalInToken) return;
+    // A typed budget owns the amount across cart edits. A cart built without one sets the field itself.
+    if (typedBudgetScope && !usingTypedBudget) setTypedBudgetScope(null);
+    if (usingTypedBudget || mode !== "pay" || cartCount === 0 || !nftReady || !shopMatchesToken) return;
     const next = formatUnits(cartTotalInToken, decimals);
+    if (amount === next || (!amount && cartTotalInToken === 0n)) return;
     setAmount(next);
     setDebouncedAmount(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartTotalInToken, cartCount, nftReady, shopMatchesToken, mode, usingSuggestion]);
+  }, [cartTotalInToken, cartCount, nftReady, shopMatchesToken, mode, usingTypedBudget]);
 
   const tierIds = useMemo(
     () =>
@@ -1020,6 +931,10 @@ export function PayPanel({
     if (payerSlippage && payerSlippage.payment !== paymentInputs) setPayerSlippage(null);
   }, [payerSlippage, paymentInputs]);
 
+  // Only cart changes may carry a previous floor as a provisional estimate.
+  const quoteScope = JSON.stringify([chainId, projectId, context?.token, context?.viaRouter, entryTerminal,
+    address, amountRaw.toString(), slippageBps, shop?.hook]);
+  const quotedItems = tierIds.join(",");
   // One read prepares the payment: the metadata to send (shop items plus the
   // buyback hook's pool-or-mint choice), the preview, and the minimum.
   const {
@@ -1031,34 +946,17 @@ export function PayPanel({
     isStale: previewIsStale,
     refetch: refetchPreview,
   } = useQuery({
-    queryKey: [
-      "prepareUserPay",
-      chainId,
-      projectId,
-      context?.token,
-      context?.viaRouter,
-      candidatesKey,
-      amountRaw.toString(),
-      address ?? null,
-      tiers?.metadataIdTarget ?? null,
-      tierIds.join(","),
-      slippageBps ?? null,
-    ],
+    queryKey: ["prepareUserPay", quoteScope, candidatesKey, tiers?.metadataIdTarget, quotedItems],
     enabled:
       !!publicClient &&
       !!context &&
       payCandidates.length > 0 &&
       (amountRaw > 0n || cartCount > 0) &&
       mode === "pay" && !nativeMarket && identity.isSuccess,
-    // Keep the last verified quote mounted while the next amount is quoted.
-    // The receipt gently dims it below, and submission stays blocked until the
-    // fresh quote arrives. Another token's or chain's is no hint at all.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === chainId &&
-      previousQuery?.queryKey[3] === context?.token &&
-      previousQuery?.queryKey[4] === context?.viaRouter
-        ? previous
-        : undefined,
+      previous && previousQuery?.queryKey[1] === quoteScope && previousQuery.queryKey[4] !== quotedItems &&
+      payCandidates.some(candidate => isAddressEqual(candidate.terminal, previous.terminal))
+        ? previous : undefined,
     retry: false,
     queryFn: async () => {
       const payment = {
@@ -1092,6 +990,7 @@ export function PayPanel({
   const terminalAddress = (mode === "pay" ? prepared?.terminal : undefined) ?? entryTerminal;
 
   const currentQuote = amount === debouncedAmount && !previewIsPrevious && !previewError;
+  const estimateKept = amount === debouncedAmount && previewIsPrevious && previewLoading && !previewError;
   const checkConversion = mode === "pay" && amountRaw > 0n && currentQuote && !surfaceError &&
     hasOnlyDifferentDestinationCurrencies(chainId, context, prepared, surface);
   const { data: tokensPerDollar } = useQuery({
@@ -1363,45 +1262,37 @@ export function PayPanel({
     addBalanceViaRouter ||
     (surface?.pausePay && mode === "pay");
   const formBlocked = busy || formClosed;
-  const suggestionReady = mode === "pay" && !formBlocked && !sequenceOpen && !insufficientBalance &&
-    amount === debouncedAmount && amountRaw > 0n && (cartCount === 0 || usingSuggestion) && canAddNft &&
-    !inventory.isError && !shopCreditsLoading && !shopCreditsFailed && !shopRoutesLoading && !shopRoutesFailed &&
-    context && !context.viaRouter && surface?.terminals.some(t => isAddressEqual(t, context.terminal)) &&
-    shopMatchesToken;
+  const canQuoteShopPayment = mode === "pay" && !formClosed && !insufficientBalance &&
+    amount === debouncedAmount && (amountRaw > 0n || cartCount > 0) && canAddNft && !inventory.isError &&
+    !shopRoutesLoading && !shopRoutesFailed && shopMatchesToken && context && !context.viaRouter &&
+    surface?.terminals.some(t => isAddressEqual(t, context.terminal));
+  const suggestionReady = canQuoteShopPayment && amountRaw > 0n && !busy && !sequenceOpen && !shopCreditsLoading && !shopCreditsFailed &&
+    (cartCount === 0 || usingTypedBudget);
   const suggestion = useMemo(() => {
     if (!suggestionReady || !shop || !selectedShopRoute?.pricePerUnit) return null;
     return shopCartSuggestion(shop.tiers, {
       payment: amountRaw, pricePerUnit: selectedShopRoute.pricePerUnit, pricingDecimals: shop.pricing.decimals,
-      credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending,
+      credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending, selected: cart,
     });
-  }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
-  // A refreshed offer can extend a selection only while it still covers every chosen item.
-  const quantities = suggestion?.quantities ?? {};
-  const offered = suggestion && shop && Object.entries(cart).every(([id, count]) => count <= (quantities[Number(id)] ?? 0))
-    ? shop.tiers.filter(tier => quantities[tier.id] > (cart[tier.id] ?? 0)) : [];
+  }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop, cart]);
+  const quantities = suggestion ?? {};
+  const offered = suggestion && shop ? shop.tiers.filter(tier => quantities[tier.id]) : [];
   const acceptOffered = (tiers: typeof offered) => {
     if (!shop) return;
-    const next = { ...cart };
-    for (const { id } of tiers) {
-      next[id] = quantities[id];
-      setQuantity(id, next[id], undefined, shop.hook);
-    }
-    setAcceptedSuggestion(suggestionKey(next));
+    for (const { id } of tiers) setQuantity(id, (cart[id] ?? 0) + quantities[id], undefined, shop.hook);
+    setTypedBudgetScope(budgetScope);
   };
-  const additionalPayment = usingSuggestion && mode === "pay" && nftReady && shopMatchesToken &&
+  const additionalPayment = usingTypedBudget && cartHere && nftReady && shopMatchesToken &&
     amount === debouncedAmount && amountRaw > cartTotalInToken
       ? `${formatUnits(amountRaw - cartTotalInToken, decimals)} ${symbol}`
       : undefined;
-  const suggestionAmountError = usingSuggestion && mode === "pay" && shop && nftReady && shopMatchesToken &&
+  const suggestionAmountError = usingTypedBudget && cartHere && shop && nftReady && shopMatchesToken &&
     selectedShopRoute?.pricePerUnit && amount === debouncedAmount &&
     (amountRaw < cartTotalInToken || (inventoryShop?.configFlags?.preventOverspending !== false &&
       shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricing.decimals) + shopCredits !== cartTotal))
       ? offered.length ? "Add the remaining suggested items or adjust the amount to pay for your selection."
         : "The payment no longer fits these items. Adjust the amount or edit your cart."
       : null;
-  // Once items are chosen, the remainder is what the chosen cart leaves, not what the whole offer would.
-  const displayedRemainder = !usingSuggestion && suggestion && suggestion.remainder > 0n
-    ? `${formatUnits(suggestion.remainder, decimals)} ${symbol}` : additionalPayment;
   const cartBlocked = !!suggestionAmountError || mode === "pay" && shopCheckoutBlocked({
     count: cartCount,
     routesLoading: shopRoutesLoading,
@@ -1410,9 +1301,21 @@ export function PayPanel({
     matchesToken: shopMatchesToken,
     collectionActive: nftReady,
   });
+  // The hook adds the fresh payment less the full price of the selected items. Existing
+  // credits can fund a mint, but never count as newly earned. Routers and arbitrary
+  // transfer-tax tokens do not guarantee how much the terminal actually receives.
+  const shopCreditChange = canQuoteShopPayment && !cartBlocked && currentQuote && prepared?.type === "multi" &&
+    isAddressEqual(prepared.terminal, context.terminal) && (isNative || isCanonicalUsdc(context.token, chainId)) &&
+    shop && selectedShopRoute?.pricePerUnit
+      ? shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricing.decimals) - cartTotal : 0n;
+  const allowsCredit = inventoryShop?.configFlags?.preventOverspending === false;
+  const earnedShopCredit = allowsCredit && shopCreditChange > 0n ? shopCreditChange : 0n;
+  const shopCreditApplied = shopCreditChange < 0n && -shopCreditChange <= spendableShopCredit &&
+    (allowsCredit || -shopCreditChange === shopCredits) ? -shopCreditChange : 0n;
   const cartKey = mode === "pay" ? tierIds.join(",") : "";
   /** Every item is covered by shop credit: a payment of nothing that still mints them. */
-  const creditOnlyCheckout = mode === "pay" && cartCount > 0 && nftReady && cartAmountDue === 0n;
+  const creditOnlyCheckout = mode === "pay" && cartCount > 0 && nftReady && cartAmountDue === 0n &&
+    (!usingTypedBudget || parsedAmount === 0n);
 
   // The last check before the wallet: the same guards, the payment's preparation
   // settled and unchanged, and the form still saying what was reviewed. Read live,
@@ -1702,6 +1605,7 @@ export function PayPanel({
     dispatchSequence({ type: "reset" });
     setRetrySlippageBps(null);
     setPayerSlippage(null);
+    setTypedBudgetScope(null);
     setAmount("");
     setDebouncedAmount("");
     setMemo("");
@@ -1810,6 +1714,7 @@ export function PayPanel({
   const contributionOpen = mode === "pay" && !!surface && !surfaceError && identity.isSuccess &&
     pairCheck.linked && !notStarted && !surface.pausePay && !terminalBlocked;
   const clearCartAndPay = () => {
+    setTypedBudgetScope(null);
     // The digits were the items' total: gone before the payment becomes a plain one.
     setAmount("");
     setDebouncedAmount("");
@@ -1996,7 +1901,10 @@ export function PayPanel({
             type="text"
             inputMode="decimal"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setTypedBudgetScope(budgetScope);
+              setAmount(e.target.value);
+            }}
             disabled={busy || droppedToken !== null}
             placeholder="0.00"
             aria-label="Amount"
@@ -2069,10 +1977,10 @@ export function PayPanel({
             ) : null}
           </div>
         </div>
-      {showReceipt ? (
+      {showReceipt || earnedShopCredit > 0n ? (
           <div className="mt-3">
-            <p className="text-xs text-smoke-500">You get at least</p>
-            {currentQuote && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
+            <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : "You get at least"}</p>
+            {(currentQuote || estimateKept) && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
               <p
                 aria-live="polite"
                 aria-busy={receiptPending}
@@ -2081,20 +1989,25 @@ export function PayPanel({
                 {formatTokenMinimum(prepared.minReturnedTokens)}{" "}
                 {projectTokenLabel}
               </p>
-            ) : (
+            ) : showReceipt ? (
               <Skeleton
                 className="mt-1 h-7 w-28 rounded"
                 role="status"
                 aria-label="Calculating token return"
               />
-            )}
+            ) : null}
+            {earnedShopCredit > 0n && shop ? (
+              <p aria-live="polite" className="text-sm text-smoke-700">
+                {formatUnits(earnedShopCredit, shop.pricing.decimals)} {shop.pricing.symbol} of shop credits
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
 
       {offered.length > 0 && shop ? (
         <div className="mt-3 space-y-2 text-sm">
-          <p>Paying could get you</p>
+          <p>Paying could also get you</p>
           <ul className="space-y-2">
             {offered.map(tier => {
               const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
@@ -2102,7 +2015,7 @@ export function PayPanel({
               return (
                 <li key={tier.id}>
                   <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
-                    quantity={quantities[tier.id] - (cart[tier.id] ?? 0)} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered([tier])} />
+                    quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered([tier])} />
                 </li>
               );
             })}
@@ -2111,11 +2024,6 @@ export function PayPanel({
             Add all
           </button>
         </div>
-      ) : null}
-      {displayedRemainder && !suggestionAmountError ? (
-        <p className="mt-2 text-xs text-smoke-600">
-          Additional project payment: {displayedRemainder}. Any unused shop value becomes shop credit.
-        </p>
       ) : null}
       {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}
 

@@ -102,3 +102,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - Match suggested items to the cart layout when the payer can choose rows. Give each row an Add action, keep Add all available for the rest, and exercise both against the same typed payment.
 - Give small or transparent shop artwork a visible frame in the cart. Check actual thumbnail size and border at both phone and desktop widths.
 - When a checkout item is shown before and after adding it, show its unit price in both rows. Verify discounted and multiple-quantity examples in the shop currency.
+- Reproduce add, remove, and retype with retained cart items. Keep new credit, prior credit balance, and an unaccepted offer distinct in checkout. Mark a previous cart quote as provisional while preparing current NFT metadata.

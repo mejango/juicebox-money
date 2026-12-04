@@ -637,3 +637,39 @@ Confirmed live-tier lookup, discount and shop-denomination formatting, and omitt
 - **Evidence and unknowns:** Hosted gzip exceeds the budget by under 0.1 KiB. Catalog and checkout formatting should agree for all supported units.
 - **Verification:** Run catalog, cart, checkout and currency tests and inspect the hosted budget without changing the limit.
 - **Resource budget:** Limit consolidation to the existing price and subtotal displays.
+
+## Editable checkout budget and cart-only quote refresh
+
+## Plan refinement
+- **Objective:** Keep the previous return visible through a cart-only refresh, verify the exact replacement before payment, and offer affordable additions after removing items and editing a payment. Use “Paying could also get you”.
+- **System fit:** PayPanel owns entered amount, route, displayed minimum and submission. The cart and shopCartSuggestion own existing selection and affordability. The actual terminal and hook still decide the final quote.
+- **Reuse and simplicity:** Retain the existing previous-query facility with stricter identity for cart-only changes. Extend the existing allocator to account for retained quantities, remaining stock, credits and the overall limit.
+- **Evidence and unknowns:** The existing minimum hides placeholder data and suggestion eligibility depends on an accepted-cart fingerprint. Source and integration tests will establish applicable hook behavior.
+- **Verification:** Check the reported remove/retype sequence, incremental offers, stale/changed/failed quotes, exact checkout value, hook/chain/beneficiary boundaries, and the live BAN flow.
+- **Resource budget:** Separate the cart allocator and receipt-display work in the same checkout; use focused regressions followed by hosted CI.
+- [x] Verify offer recovery, quote presentation and copy.
+
+## Plan refinement
+- **Objective:** In the same pay card, replace projected remainder copy with “X of shop credits” beneath the token return, whenever the current payment would earn credits.
+- **System fit:** The active NFT hook credits normalized fresh payment less full selected tier cost after a successful payment. Prior credits, unaccepted offers and route-specific terminal amounts are distinct from this balance increase.
+- **Reuse and simplicity:** Use the verified direct route, inventory flags, SDK tier pricing and existing payment normalization. Keep receipt freshness and monetary review unchanged.
+- **Evidence and unknowns:** JB721TiersHookLib and JB721TiersHook apply this rule with no default tier when metadata is absent. Only verified, supported routes can state an amount.
+- **Verification:** Exercise empty and partial carts, existing credits, full spend, unsupported routes and strict shops. Check both credits and the BAN quote while the cart changes.
+- **Resource budget:** Each change stays with its existing owner. Use one hosted gate per final client revision.
+
+### Review
+- On the local client using live Base project 4 data, 1.2 ETH showed 1.2 ETH of credits before selection, 0.2 after adding Alien, and no credit after adding Baggies and Chef Hat. The BAN minimum was 162.8683 before and after.
+- Removing Alien and retyping 1.2 ETH offered Alien again and displayed 1 ETH of credits with the other two items retained.
+- Component and allocator regressions cover amount and beneficiary changes, provisional estimates, normalized shop pricing, exact credit consumption, restricted tiers and unknown routes. The previous cart estimate cannot authorize a payment.
+- Hosted verification measured 1982.2 KiB across all emitted scripts and 549.5 KiB on the project route. Rounded the aggregate ceiling to 1983 KiB following the release budget convention.
+
+## Plan refinement
+- **Objective:** Quote cross-currency NFT purchases and credit only with the oracle the selected hook actually uses.
+- **System fit:** The hook's immutable PRICES address controls normalization. Equal currency IDs need no oracle. Unavailable shop pricing must preserve ordinary contributions while disabling unsupported NFT checkout.
+- **Reuse and simplicity:** Share the pricing read between the pay card and its chain recovery check, using the installed ABI and the existing integer conversion. Remove unused per-route reason strings.
+- **Evidence and unknowns:** The V6 hook skips mint and credit for differing IDs with a zero oracle. A protocol-wide price may exist independently.
+- **Verification:** Exercise the live query function for equal IDs, missing and custom shop oracles, replacement hooks, earned credit and selected NFT checkout.
+- **Resource budget:** At most one hook-oracle lookup per route batch; keep same-currency reads local and run focused regressions, typecheck and lint.
+
+### Review
+The live route calculation reads the selected hook's immutable oracle only for mismatched IDs. A replacement hook gets a fresh quote. Component tests exercised the production query with no oracle, a custom oracle, an empty payment cart and a selected cart. Matching currency IDs normalized without an oracle call. Typecheck, lint and the 8 focused regressions passed.
