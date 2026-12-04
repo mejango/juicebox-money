@@ -10,7 +10,7 @@ export function CopyProjectAuditPrompt({ urn }: { urn: string }) {
   return (
     <button
       type="button"
-      className="-mb-3 inline-flex min-h-11 items-center self-end rounded-lg text-sm text-smoke-700 transition-colors hover:text-ink hover:underline sm:absolute sm:-top-0.5 sm:right-0 sm:mb-0"
+      className="absolute right-0 top-0 inline-flex min-h-11 min-w-11 items-start justify-end rounded pt-0.5 text-xs font-normal text-smoke-500 transition-colors hover:text-ink hover:underline sm:items-center sm:pt-0"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(projectAuditPrompt(urn))

@@ -341,18 +341,36 @@ async function exerciseProjectSurfaces(
   const placement = await copyAudit.evaluate(button => {
     const action = button.getBoundingClientRect()
     const header = button.closest('header')!
-    const title = header.querySelector('h1')!.getBoundingClientRect()
+    const logo = header.querySelector(':scope > span[aria-hidden]')!.getBoundingClientRect()
+    const title = header.querySelector('h1')!
+    const titleText = document.createRange()
+    titleText.selectNodeContents(title)
+    const label = document.createRange()
+    label.selectNodeContents(button)
+    const overlapsTitle = [...titleText.getClientRects()].some(rect =>
+      rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom)
+    const headerBounds = header.getBoundingClientRect()
     return {
       height: action.height,
-      rightInset: header.getBoundingClientRect().right - action.right,
-      aboveTitle: action.bottom <= title.top + 1,
-      besideTitle: title.top < action.bottom && action.top < title.bottom,
+      width: action.width,
+      rightInset: headerBounds.right - action.right,
+      topInset: action.top - headerBounds.top,
+      logoInset: logo.top - headerBounds.top,
+      labelInset: label.getBoundingClientRect().top - logo.top,
+      logoGap: action.left - logo.right,
+      overlapsTitle,
     }
   })
   expect(placement.height).toBeGreaterThanOrEqual(44)
   expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
-  if (viewport.width < 640) expect(placement.aboveTitle).toBe(true)
-  if (viewport.width >= 1024) expect(placement.besideTitle).toBe(true)
+  expect(placement.width).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(placement.topInset)).toBeLessThanOrEqual(1)
+  expect(Math.abs(placement.logoInset)).toBeLessThanOrEqual(1)
+  expect(placement.logoGap).toBeGreaterThan(0)
+  expect(placement.overlapsTitle).toBe(false)
+  if (viewport.width < 640) expect(Math.abs(placement.labelInset)).toBeLessThanOrEqual(6)
+  await expect(copyAudit).toHaveCSS('font-size', '12px')
+  await expect(copyAudit).toHaveCSS('font-weight', '400')
   await expectVisibleFocus(page, copyAudit, `${viewport.label} project audit prompt`)
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {

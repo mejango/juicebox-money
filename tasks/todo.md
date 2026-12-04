@@ -751,3 +751,17 @@ The production budget check measured 551.2 KiB on the project page and 1985.8 Ki
 
 ### Review
 All 181 focused component tests, the production build, targeted ESLint and bundle budgets passed. Chromium covered the item details, opening the mint form, and the spacing and outer borders of both selected-item lists at 390 px and 1280 px. The rendered modal shows Info before the item facts and puts the management actions below Flags.
+
+## Compact project audit prompt at all widths
+
+## Plan refinement
+- **Objective:** Keep the full Copy audit prompt action legible and subtle. Align it with the top of the logo on small screens without its own row and at the top right of the header on wide screens.
+- **System fit:** The indexed and degraded headers mount the same copy button and a fixed-size logo or fallback tile. Both reserve room alongside the desktop title. Clipboard behavior is owned by the existing button.
+- **Reuse and simplicity:** Use the existing relative header and a single positioned button at every width. Keep the existing 44 px target, focus outline, copied feedback and canonical URN.
+- **Evidence and unknowns:** The mobile button currently participates in the flex column ahead of the logo. Test the header geometry, logo bounds, type contrast and behavior with both real artwork and the built-in fallback.
+- **Verification:** Exercise the standard responsive project fixture, narrow and wide degraded views, stored logo and initial tile, keyboard focus, successful copy, target size and text overlap.
+- **Resource budget:** Extend existing geometry checks and use existing project-route fixtures. No additional page reads or interaction flow.
+- [x] Verify compact action placement, visibility and copying.
+
+### Review
+All 16 responsive site browser tests passed. The project fixture verified keyboard focus, exact copied text and geometry at 320, 390, 768, 1100 and 1280 px. Isolated indexed and degraded project views with real image and fallback tile content also passed. The 44 px action and logo both start at the header top; the mobile text range starts 1 px below it. The 12 px text has 4.77:1 contrast on the page background.
