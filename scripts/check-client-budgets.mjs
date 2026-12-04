@@ -124,7 +124,8 @@ const budgets = {
   // Para removed: measured 1973.1 KiB, rounded up only.
   // Complete per-chain launch terms load on review; explicit split destinations and exact input checks: measured 1980.7 KiB.
   // Checkout suggestions, Overview placement and retryable Shop media measured 1981.1 KiB.
-  allScripts: 1982 * KIB,
+  // Retained-cart suggestions and earned shop credits measured 1982.2 KiB in CI.
+  allScripts: 1983 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }

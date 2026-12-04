@@ -661,3 +661,4 @@ Confirmed live-tier lookup, discount and shop-denomination formatting, and omitt
 - On the local client using live Base project 4 data, 1.2 ETH showed 1.2 ETH of credits before selection, 0.2 after adding Alien, and no credit after adding Baggies and Chef Hat. The BAN minimum was 162.8683 before and after.
 - Removing Alien and retyping 1.2 ETH offered Alien again and displayed 1 ETH of credits with the other two items retained.
 - Component and allocator regressions cover amount and beneficiary changes, provisional estimates, normalized shop pricing, exact credit consumption, restricted tiers and unknown routes. The previous cart estimate cannot authorize a payment.
+- Hosted verification measured 1982.2 KiB across all emitted scripts and 549.5 KiB on the project route. Rounded the aggregate ceiling to 1983 KiB following the release budget convention.
