@@ -735,3 +735,5 @@ Five ABI-encoded regression tests passed, covering direct and routed payments, s
 
 Confirmed payments use the project name as the headline. A single purchased tier shows a featured image, and a basket shows the collection together. Missing media preserves the item name. The amount control reveals exact onchain precision on demand. Plain payments and gift beneficiaries use the same layout. Chromium verified the actual component at 320, 390 and 1280 px using original Banny artwork. Component tests covered quantity, image failure, the complete gallery, focus, precision and dismissal. The payment, receipt and native mint suites also passed together.
 The production budget check measured 551.2 KiB on the project page and 1985.8 KiB across all scripts. The project ceiling is 552 KiB and the aggregate ceiling is 1987 KiB, with the receipt decoder loaded after confirmation.
+
+- [x] Confirmed checkout clears matching collections, tiers and quantities once per execution. Seven payment flow checks passed, including an edited cart and new selections made while the receipt remained open. TypeScript and targeted ESLint passed.

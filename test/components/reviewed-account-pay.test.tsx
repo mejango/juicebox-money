@@ -2187,7 +2187,9 @@ describe('NFT purchases and the active collection', () => {
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
   })
 
-  it('shows only minted quantities using the reviewed item artwork after checkout clears the cart', async () => {
+  it.each([false, true])('shows only minted quantities and preserves a new cart, including edits before confirmation (%s)', async edited => {
+    m.queries.nativeInventory = inventoryOf({ hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18,
+      tiers: [hat, { ...hat, id: 2 }] })
     const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][1]
     m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal }], terminals: [terminal] })
     m.queries.payShopRoutes = { data: { [`${NATIVE.toLowerCase()}:false:${terminal.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } } }
@@ -2198,6 +2200,7 @@ describe('NFT purchases and the active collection', () => {
     await confirmReview()
     await waitUntil(() => wallet.awaits(sentHash(1)))
     m.queries.shopMedia = { 1: { name: 'Changed artwork', image: '/other.png' } }
+    if (edited) await act(async () => cart.setQuantity(1, 1))
     await rerender()
     const amount = { token: NATIVE, value: hat.price * 2n, decimals: 18, currency: 61166 }
     const payment = { rulesetId: 2n, projectId: 42n, payer: ALICE, beneficiary: ALICE, newlyIssuedTokenCount: 0n }
@@ -2216,7 +2219,11 @@ describe('NFT purchases and the active collection', () => {
     })
     await waitUntil(() => !!host.querySelector('[aria-label="Payment receipt"]'))
     const receipt = host.querySelector('[aria-label="Payment receipt"]')
-    expect(cart.count).toBe(0)
+    expect(cart.count).toBe(edited ? 1 : 0)
+    // Even reselecting the exact original quantities while the receipt is open starts a new cart.
+    await act(async () => cart.setQuantity(1, 2, { tierId: 1, name: 'New hat' }, COLLECTION))
+    await act(async () => cart.setQuantity(2, 1, { tierId: 2, name: 'Scarf' }, COLLECTION))
+    expect(cart.quantities).toEqual({ 1: 2, 2: 1 })
     expect(receipt?.querySelector('figcaption')?.textContent).toBe('Hat')
     expect(receipt?.querySelector('img')?.getAttribute('src')).toBe('/hat.png')
     expect(receipt?.textContent).toContain('Shop credits earned0.001 ETH')

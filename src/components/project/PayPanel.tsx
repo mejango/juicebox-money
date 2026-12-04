@@ -1684,9 +1684,14 @@ export function PayPanel({
     setMemo("");
   };
 
+  const handledCheckouts = useRef(new Set<string>());
   useEffect(() => {
-    if (paid && cartCount > 0 && sameCollection(paymentContext?.collection, cartCollection)) clearCart();
-  }, [paid, cartCount, cartCollection, paymentContext?.collection, clearCart]);
+    if (!paid || !paymentContext?.collection || !paymentContext.items.length || !finalHash) return;
+    const execution = `${paymentContext.chainId}:${finalHash}`;
+    if (handledCheckouts.current.has(execution)) return;
+    handledCheckouts.current.add(execution);
+    if (chainId === paymentContext.chainId) clearCart({ collection: paymentContext.collection, items: paymentContext.items });
+  }, [paid, paymentContext, finalHash, chainId, clearCart]);
 
   // An approval whose run ended before it settled can confirm later: it counts as done, and the payment continues.
   useEffect(() => {
