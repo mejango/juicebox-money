@@ -26,7 +26,6 @@ import {
   PAY_DEFAULT_SLIPPAGE_BPS,
   PAY_MAX_SLIPPAGE_BPS,
   payRetrySlippageBps,
-  effectiveTierPrice,
   getProjectNftInventory,
   PAY_QUOTE_FAILED_MESSAGE,
   payNoticeView,
@@ -109,7 +108,7 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue } from "@/lib/shop-cart-total";
+import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue, shopPriceLabel } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
 import dynamic from 'next/dynamic'
@@ -264,8 +263,7 @@ type ShopInfo = {
    *  implementation), NOT the clone. Keying by the clone address makes the
    *  hook miss the tier ids entirely: payment goes through, no NFT mints. */
   idTarget: Address;
-  pricingCurrency: number;
-  pricingDecimals: number;
+  pricing: Shop["pricing"];
   tiers: {
     id: number;
     price: bigint;
@@ -285,8 +283,7 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
     tiersComplete: true,
     hook: shop.hook,
     idTarget: shop.idTarget!,
-    pricingCurrency: shop.pricing.currency,
-    pricingDecimals: shop.pricing.decimals,
+    pricing: shop.pricing,
     tiers: shop.tiers.filter(tier => tier.initial > 0).map(tier => ({
       id: tier.id,
       price: tier.price,
@@ -737,8 +734,8 @@ export function PayPanel({
       "payShopRoutes",
       chainId,
       projectId,
-      shop?.pricingCurrency,
-      shop?.pricingDecimals,
+      shop?.pricing.currency,
+      shop?.pricing.decimals,
       contexts.map(payTokenKey).join(","),
     ],
     enabled: !!publicClient && !!shop && contexts.length > 0,
@@ -761,8 +758,8 @@ export function PayPanel({
           }
 
           const sameCurrency =
-            payContext.currency === shop!.pricingCurrency ||
-            (shop!.pricingCurrency === BASE_CURRENCY_ETH &&
+            payContext.currency === shop!.pricing.currency ||
+            (shop!.pricing.currency === BASE_CURRENCY_ETH &&
               payContext.token.toLowerCase() === NATIVE_TOKEN.toLowerCase());
           if (sameCurrency) {
             return [
@@ -797,7 +794,7 @@ export function PayPanel({
               args: [
                 BigInt(projectId),
                 BigInt(payContext.currency),
-                BigInt(shop!.pricingCurrency),
+                BigInt(shop!.pricing.currency),
                 BigInt(payContext.decimals),
               ],
             });
@@ -860,12 +857,12 @@ export function PayPanel({
       .map((index) => ({ index, context: contexts[index] }))
       .sort((a, b) => {
         const score = (candidate: PayContext) =>
-          candidate.currency === shop?.pricingCurrency
+          candidate.currency === shop?.pricing.currency
             ? 3
-            : shop?.pricingCurrency === BASE_CURRENCY_ETH &&
+            : shop?.pricing.currency === BASE_CURRENCY_ETH &&
                 candidate.token.toLowerCase() === NATIVE_TOKEN.toLowerCase()
               ? 2
-              : shop?.pricingCurrency === BASE_CURRENCY_USD &&
+              : shop?.pricing.currency === BASE_CURRENCY_USD &&
                   isCanonicalUsdc(candidate.token, chainId)
                 ? 2
                 : 1;
@@ -893,22 +890,16 @@ export function PayPanel({
     amount,
     tokenTouched,
     droppedToken,
-    shop?.pricingCurrency,
+    shop?.pricing.currency,
     chainId,
   ]);
 
-  const shopPricingSymbol =
-    shop?.pricingCurrency === BASE_CURRENCY_ETH
-      ? nativeSymbol
-      : shop?.pricingCurrency === BASE_CURRENCY_USD
-        ? "USD"
-        : (contexts.find((c) => c.currency === shop?.pricingCurrency)?.symbol ??
-          "units");
+  // The symbol the shop read resolved for its pricing currency.
   const cartValueLine = (label: string, value: bigint, applied = false) => (
     <div>
       <span className="block text-smoke-500">{label}</span>
       <span className={`block text-sm tabular-nums ${applied ? "text-emerald-700" : "text-ink"}`}>
-        {applied && "−"}{formatTokenAmount(value, shop?.pricingDecimals ?? 18)}{" "}{shopPricingSymbol}
+        {applied && "−"}{formatTokenAmount(value, shop?.pricing.decimals ?? 18)}{" "}{shop?.pricing.symbol}
       </span>
     </div>
   );
@@ -937,6 +928,8 @@ export function PayPanel({
             name: registered?.name ?? tier?.name ?? `Item #${tierId}`,
             image: registered?.image ?? tier?.image ?? undefined,
             cap: tier ? (tier.unlimited ? 99 : tier.remaining) : quantity,
+            // A kept item with no live tier here has no price to show.
+            price: tier && shop ? shopPriceLabel(tier, shop.pricing) : undefined,
           };
         })
         .sort((a, b) => a.tierId - b.tierId),
@@ -959,7 +952,7 @@ export function PayPanel({
     ) {
       return 0n;
     }
-    return shopPaymentAmount(cartAmountDue, pricePerUnit, shop.pricingDecimals);
+    return shopPaymentAmount(cartAmountDue, pricePerUnit, shop.pricing.decimals);
   }, [shop, nftReady, mode, cartAmountDue, context, selectedShopRoute]);
 
   const suggestionKey = (quantities: Record<number, number>) =>
@@ -1378,7 +1371,7 @@ export function PayPanel({
   const suggestion = useMemo(() => {
     if (!suggestionReady || !shop || !selectedShopRoute?.pricePerUnit) return null;
     return shopCartSuggestion(shop.tiers, {
-      payment: amountRaw, pricePerUnit: selectedShopRoute.pricePerUnit, pricingDecimals: shop.pricingDecimals,
+      payment: amountRaw, pricePerUnit: selectedShopRoute.pricePerUnit, pricingDecimals: shop.pricing.decimals,
       credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending,
     });
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
@@ -1402,7 +1395,7 @@ export function PayPanel({
   const suggestionAmountError = usingSuggestion && mode === "pay" && shop && nftReady && shopMatchesToken &&
     selectedShopRoute?.pricePerUnit && amount === debouncedAmount &&
     (amountRaw < cartTotalInToken || (inventoryShop?.configFlags?.preventOverspending !== false &&
-      shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricingDecimals) + shopCredits !== cartTotal))
+      shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricing.decimals) + shopCredits !== cartTotal))
       ? offered.length ? "Add the remaining suggested items or adjust the amount to pay for your selection."
         : "The payment no longer fits these items. Adjust the amount or edit your cart."
       : null;
@@ -1915,10 +1908,6 @@ export function PayPanel({
                 const qty = cartHere ? cart[tier.id] ?? 0 : 0;
                 const soldOut = !tier.unlimited && tier.remaining === 0;
                 const cap = tier.unlimited ? 99 : tier.remaining;
-                const price = effectiveTierPrice(
-                  tier.price,
-                  tier.discountPercent,
-                );
                 const item = {
                   tierId: tier.id,
                   name: tier.name ?? undefined,
@@ -1926,7 +1915,7 @@ export function PayPanel({
                 };
                 return (
                   <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
-                    priceLabel={`${formatTokenAmount(price, shop.pricingDecimals)} ${shopPricingSymbol}`}
+                    priceLabel={shopPriceLabel(tier, shop.pricing)}
                     soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
                     onSelect={() => {
                       if (!canAddNft) return;
@@ -2113,7 +2102,7 @@ export function PayPanel({
               return (
                 <li key={tier.id}>
                   <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
-                    quantity={quantities[tier.id] - (cart[tier.id] ?? 0)} onAdd={() => acceptOffered([tier])} />
+                    quantity={quantities[tier.id] - (cart[tier.id] ?? 0)} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered([tier])} />
                 </li>
               );
             })}
@@ -2161,7 +2150,7 @@ export function PayPanel({
           {selectedCartRows.length > 0 ? (
             <div className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
               {selectedCartRows.map((row) => (
-                <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity}
+                <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity} price={row.price}
                   onRemove={() => setQuantity(row.tierId, row.quantity - 1)}
                   onAdd={() => { if (nftReady) setQuantity(row.tierId, Math.min(row.cap, row.quantity + 1), undefined, cartCollection); }}
                   removeDisabled={busy} addDisabled={busy || !nftReady || row.quantity >= row.cap} />

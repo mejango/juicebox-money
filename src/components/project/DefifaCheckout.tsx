@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { usePublicClient } from 'wagmi'
 import { encodeFunctionData, erc20Abi, formatUnits, isAddress, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { NATIVE_TOKEN, type JBChainId } from '@bananapus/nana-sdk-core'
-import { DefifaNftTransactionRevertedError, defifaPhaseAllowsPay, effectiveTierPrice, MAX_DEFIFA_ACTION_NFTS, prepareDefifaPay, verifyDefifaNftTransaction, type PreparedDefifaPay } from '@bananapus/nana-sdk-core/v6'
+import { DefifaNftTransactionRevertedError, defifaPhaseAllowsPay, MAX_DEFIFA_ACTION_NFTS, prepareDefifaPay, verifyDefifaNftTransaction, type PreparedDefifaPay } from '@bananapus/nana-sdk-core/v6'
 import { approvalIntent, verifyReviewedWriteReceipt, type ReviewedWriteRecoveryRecord, ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import { useWallet } from '@/hooks/useWallet'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
@@ -16,13 +16,12 @@ import { NftCheckoutCard } from '@/components/project/NftCheckoutCard'
 import { ShopMediaStatus } from '@/components/project/ShopMediaStatus'
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS, CHECKOUT_ACTION_BUTTON_CLASS } from '@/components/project/CheckoutAmountRow'
 import { NftCartLine } from '@/components/project/NftCartLine'
-import { shopCartTotal } from '@/lib/shop-cart-total'
+import { shopCartTotal, shopPriceLabel } from '@/lib/shop-cart-total'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
 import { clearDefifaWriteRecovery, defifaSequenceCalls, defifaWriteNamespace, finishDefifaSequence, PendingDefifaWriteError, readDefifaWriteRecovery, runRecoverableDefifaWrite } from '@/lib/defifa-write-recovery'
 import { DefifaRecovery } from '@/components/project/DefifaRecovery'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { WriteRecoveryInTabNote } from '@/components/ui/WriteRecoveryInTabNote'
-import { formatTokenAmount } from '@/lib/format'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { defifaPhaseLabel, defifaPhaseNote } from '@/lib/defifa-phase'
 import { friendlyError } from '@/lib/errors'
@@ -285,7 +284,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
             const name = tier.name ?? `Tier #${tier.id}`
             const canAdd = count < MAX_DEFIFA_ACTION_NFTS && quantity < tier.remaining
             return <NftCheckoutCard key={tier.id} tierId={tier.id} name={name} image={mediaById?.[tier.id]?.image} qty={quantity}
-              priceLabel={`${formatTokenAmount(effectiveTierPrice(tier.price, tier.discountPercent), shop.pricing.decimals)} ${shop.pricing.symbol}`}
+              priceLabel={shopPriceLabel(tier, shop.pricing)}
               soldOut={tier.remaining === 0} busy={!allowed || !!review || preparing} canAdd={canAdd}
               onSelect={() => { if (canAdd) setQuantities(q => ({ ...q, [tier.id]: 1 })) }}
               onAdd={() => setQuantities(q => ({ ...q, [tier.id]: quantity + 1 }))}
@@ -308,7 +307,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
       {selectedTiers.length ? <div aria-label="Selected NFTs" className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
         {selectedTiers.map(tier => {
           const quantity = quantities[tier.id]
-          return <NftCartLine key={tier.id} tierId={tier.id} name={tier.name ?? `Tier #${tier.id}`} image={mediaById?.[tier.id]?.image} quantity={quantity}
+          return <NftCartLine key={tier.id} tierId={tier.id} name={tier.name ?? `Tier #${tier.id}`} image={mediaById?.[tier.id]?.image} quantity={quantity} price={shopPriceLabel(tier, shop.pricing)}
             onRemove={() => setQuantities(q => ({ ...q, [tier.id]: quantity - 1 }))}
             onAdd={() => setQuantities(q => ({ ...q, [tier.id]: quantity + 1 }))}
             removeDisabled={preparing || !!review} addDisabled={preparing || !!review || count >= MAX_DEFIFA_ACTION_NFTS || quantity >= tier.remaining} />
