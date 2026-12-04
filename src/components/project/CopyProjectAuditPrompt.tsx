@@ -10,7 +10,7 @@ export function CopyProjectAuditPrompt({ urn }: { urn: string }) {
   return (
     <button
       type="button"
-      className="absolute right-0 top-0 inline-flex min-h-11 min-w-11 items-start justify-end rounded pt-0.5 text-xs font-normal text-smoke-500 transition-colors hover:text-ink hover:underline sm:items-center sm:pt-0"
+      className="absolute right-0 top-0 inline-flex min-h-11 min-w-11 items-start justify-end rounded text-xs font-normal text-smoke-500 transition-colors hover:text-ink hover:underline sm:items-center"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(projectAuditPrompt(urn))
@@ -22,7 +22,9 @@ export function CopyProjectAuditPrompt({ urn }: { urn: string }) {
         }
       }}
     >
-      {copied ? 'Copied' : 'Copy audit prompt'}
+      <span className="rounded-md border border-smoke-300 px-1.5 py-0.5">
+        {copied ? 'Copied' : 'Copy audit prompt'}
+      </span>
     </button>
   )
 }
