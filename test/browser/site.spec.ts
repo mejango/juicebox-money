@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { projectAuditPrompt } from '../../src/lib/project-audit-prompt'
 import {
   expect,
   test,
@@ -332,6 +333,35 @@ async function exerciseProjectSurfaces(
   await expect(
     payCard.getByText("This project doesn't list the direct payment terminal"),
   ).toHaveCount(0)
+
+  const header = page.locator('main header').filter({ has: page.getByRole('heading', { level: 1 }) })
+  const copyAudit = header.getByRole('button', { name: 'Copy audit prompt', exact: true })
+  await expect(copyAudit).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy audit prompt', exact: true, includeHidden: true })).toHaveCount(1)
+  const placement = await copyAudit.evaluate(button => {
+    const action = button.getBoundingClientRect()
+    const header = button.closest('header')!
+    const title = header.querySelector('h1')!.getBoundingClientRect()
+    return {
+      height: action.height,
+      rightInset: header.getBoundingClientRect().right - action.right,
+      aboveTitle: action.bottom <= title.top + 1,
+      besideTitle: title.top < action.bottom && action.top < title.bottom,
+    }
+  })
+  expect(placement.height).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
+  if (viewport.width < 640) expect(placement.aboveTitle).toBe(true)
+  if (viewport.width >= 1024) expect(placement.besideTitle).toBe(true)
+  await expectVisibleFocus(page, copyAudit, `${viewport.label} project audit prompt`)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (value: string) => { Reflect.set(window, 'copiedProjectAuditPrompt', value) },
+    } })
+  })
+  await copyAudit.press('Enter')
+  await expect(header.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, 'copiedProjectAuditPrompt'))).toBe(projectAuditPrompt('eth:1'))
 
   await expect(page.getByText('2 owners', { exact: true })).toBeVisible()
   const metadataIndex = viewport.width >= 768 ? 1 : 0

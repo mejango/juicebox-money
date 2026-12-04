@@ -117,6 +117,12 @@ for (const width of [390, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await page.screenshot({ path: `test-results/${presentation}-checkout-invalid-svg-${width}.png`, fullPage: true })
       if (presentation === 'ordinary') {
+        const inventory = page.getByRole('region', { name: 'NFT inventory' })
+        await expect(inventory.getByRole('button', { name: /^(Checkout|Review cart),/ })).toHaveCount(0)
+        await inventory.getByRole('button', { name: 'Add one Away team', exact: true }).click()
+        await expect(surface.getByRole('group', { name: 'Away team quantity' })).toContainText('2')
+        await surface.getByRole('button', { name: 'Remove one Away team', exact: true }).click()
+        await expect(inventory.getByRole('group', { name: 'Away team quantity' })).toContainText('1')
         await page.goto('/defifa-inventory-proof?phase=mint&presentation=ordinary&purchases=inactive')
         const inactiveItem = card.getByRole('button', { name: 'Away team', exact: true })
         await expect(inactiveItem).toBeVisible()

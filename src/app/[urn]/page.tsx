@@ -12,6 +12,7 @@ import { isAddressEqual, type Address } from "viem";
 import { ActionRowsSkeleton, ActivityRows, OverviewTabSkeleton, ProjectHeaderSkeleton, ProjectPayPanelSkeleton, ProjectPageSkeleton } from "@/components/LoadingSkeletons";
 import { ProjectHeader, ProjectTreasury, ProjectOverview, ProjectExtras, ProjectBackOffice } from "@/app/[urn]/ProjectMetadataSections";
 import { ProjectActivity } from "@/app/[urn]/ProjectActivity";
+import { CopyProjectAuditPrompt } from "@/components/project/CopyProjectAuditPrompt";
 import { ProjectContractWarning } from "@/components/project/ProjectContractWarning";
 import { PendingPaymentsGate } from "@/components/project/PendingPaymentsGate";
 import { ChainIcon } from "@/components/ChainIcon";
@@ -248,15 +249,16 @@ async function DegradedProjectShell({
   );
   return (
     <div className="mx-auto max-w-6xl px-4 pb-8 pt-6 sm:px-6 sm:pb-12">
-      <header className="flex flex-col gap-5 sm:flex-row sm:items-start">
+      <header className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
+        <CopyProjectAuditPrompt urn={toUrn(route.chainId, route.projectId)} />
         <ProjectLogoWithFallback
           name={name}
           logoUri={metadata?.logoUri ?? null}
           size={144}
           className="rounded-xl"
         />
-        <div className="min-w-0">
-          <h1 className="font-agrandir text-3xl font-medium sm:text-4xl">
+        <div className="min-w-0 sm:flex-1">
+          <h1 className="break-words font-agrandir text-3xl font-medium sm:pr-36 sm:text-4xl">
             {name}
           </h1>
           {metadata?.projectTagline ? (

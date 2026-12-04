@@ -51,7 +51,7 @@ import {
   ModalDialog,
   ModalShell,
 } from '@/components/ui/ModalShell'
-import { formatShopAmount, shopCartTotal, shopPriceLabel } from '@/lib/shop-cart-total'
+import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
@@ -175,7 +175,7 @@ export function ShopTab({
   const { deployments: chains, line: pairLine } = useLinkedDeployments([chainId, projectId], listed)
   const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
   const { address } = useViewedAccount()
-  const { quantities: cart, count: cartCount, collection: cartCollection } = useShopCart()
+  const { count: cartCount, collection: cartCollection } = useShopCart()
   const [category, setCategory] = useState<number | null>(null)
   const [addItemsOpen, setAddItemsOpen] = useState(false)
   const [detailTierId, setDetailTierId] = useState<number | null>(null)
@@ -236,11 +236,6 @@ export function ShopTab({
       ? shop.tiers
       : shop.tiers.filter(tier => tier.category === activeCategory)
   }, [shop, activeCategory])
-  const cartTotal = useMemo(() => {
-    // Items chosen in another collection are not priced by this one's tiers.
-    if (!shop || !sameCollection(cartCollection, shop.hook)) return 0n
-    return shopCartTotal(shop.tiers, cart)
-  }, [shop, cart, cartCollection])
   const detailTier =
     detailTierId == null
       ? null
@@ -557,25 +552,6 @@ export function ShopTab({
           isRevnet={isRevnet}
           onClose={() => setMintTierId(null)}
         />
-      ) : null}
-
-      {cartCount > 0 ? (
-        <button
-          type="button"
-          onClick={() =>
-            document
-              .getElementById('project-pay-card')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }
-          className="fixed bottom-4 left-4 right-4 z-50 flex min-h-[52px] items-center justify-between rounded-xl bg-bluebs-600 px-5 text-sm font-medium text-white shadow-xl lg:sticky lg:left-auto lg:right-auto lg:z-10 lg:w-full"
-        >
-          <span>
-            {canAdd ? 'Checkout' : 'Review cart'}, {cartCount} item{cartCount === 1 ? '' : 's'}
-          </span>
-          <span className="tabular-nums">
-            {canAdd ? `${formatShopAmount(cartTotal, shop.pricing)} ` : ''}→
-          </span>
-        </button>
       ) : null}
     </div>
   )

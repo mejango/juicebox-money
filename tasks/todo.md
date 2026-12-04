@@ -673,3 +673,45 @@ Confirmed live-tier lookup, discount and shop-denomination formatting, and omitt
 
 ### Review
 The live route calculation reads the selected hook's immutable oracle only for mismatched IDs. A replacement hook gets a fresh quote. Component tests exercised the production query with no oracle, a custom oracle, an empty payment cart and a selected cart. Matching currency IDs normalized without an oracle call. Typecheck, lint and the 8 focused regressions passed.
+
+## Plan refinement
+- **Objective:** Remove the bulk Add all action from shop suggestions and keep the individual Add action for each item.
+- **System fit:** The suggestion rows in PayPanel own selection. The cart, credit and payment review use the same selection flow.
+- **Reuse and simplicity:** Remove the extra button and simplify its handler to accept one tier.
+- **Evidence and unknowns:** The component tests currently use the bulk action to locate offers and select items.
+- **Verification:** Update those tests to use the per-item controls, assert the bulk action is absent, run the suite and hosted checks.
+- **Resource budget:** Limit changes to this UI, its current tests and the required task records.
+- [x] Verify individual selection and remove the bulk action.
+
+### Review
+The pay card offers one Add per suggested tier. The 126-test payment component suite passed, including individual purchases of Alien, Baggies and Chef Hat, entered amounts, updated credits and reviewed NFT quantities.
+
+## Remove the Shop inventory checkout banner
+
+## Plan refinement
+- **Objective:** Remove the sticky checkout or review-cart summary from the bottom of Shop Inventory while keeping cart edits and the pay card accessible.
+- **System fit:** Inventory and the pay card share the page cart. The pay card is mounted outside the tab panels, above the tab list on phones and alongside the tabs on desktop.
+- **Reuse and simplicity:** Delete the scroll button and its subtotal calculation. Keep the existing item steppers and the pay card as the checkout entry point.
+- **Evidence and unknowns:** The banner only scrolls to the existing pay card. Existing component tests assert the banner appears for a selected or stranded cart.
+- **Verification:** Update those tests to check selected and removed quantities without a duplicate banner, and verify both viewport sizes in the ordinary checkout browser fixture.
+- **Resource budget:** Change the inventory component and its existing regression tests. No additional navigation or reads.
+- [x] Verify inventory selection remains available in the pay card.
+
+### Review
+The active-collection, shared-cart and inventory recovery suites passed all 16 tests. The affected files passed ESLint. All eight inventory browser tests passed, including quantity changes from Inventory to the pay card and back at 390 px and 1280 px.
+
+## Move the project audit prompt into the header
+
+## Plan refinement
+
+- **Objective:** Place one subtle Copy audit prompt action at the top right of the project header. Give it a separate right-aligned line on small screens and keep its touch target at least 44 px tall.
+- **System fit:** The resolved project route already supplies the canonical chain and project ID. Header placement makes the action accessible across tabs and when project metadata is absent.
+- **Reuse and simplicity:** Reuse CopyProjectAuditPrompt, its clipboard handling and toUrn. Remove the action and its layout wrapper from About. Preserve title and metadata width.
+- **Evidence and unknowns:** The ordinary and degraded project pages each have a header. The responsive project fixture exercises five viewport sizes and a known canonical route.
+- **Verification:** Check header position, target size and copied project URL on the responsive project fixture. Run affected lint and TypeScript checks.
+- **Resource budget:** Use CSS layout, existing client and existing browser tests. Avoid new data reads.
+- [x] Move and verify the project audit action.
+
+### Review
+
+The project header now owns the copy action on indexed and degraded project pages. Chromium verified right alignment, a 44 px target, visible keyboard focus and the exact copied project prompt at five widths from 320 to 1280 px. The production build, all 24 responsive site and inventory checks, and client budgets passed.

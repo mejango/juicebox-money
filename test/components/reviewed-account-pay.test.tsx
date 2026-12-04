@@ -2057,6 +2057,10 @@ describe('NFT purchases and the active collection', () => {
   }
   const rerender = () => act(async () => root.render(panel()))
   /** A hat chosen from the active collection, priced and ready to pay. */
+  function suggestedList() {
+    return button('Add').closest('ul')!
+  }
+
   async function chooseHat(quantity = 1) {
     await act(async () => cart.setQuantity(1, quantity, { tierId: 1, name: 'Hat' }, COLLECTION))
     await waitUntil(() => tierCalls().some(args => !!args.tiers) && button('Pay', false)?.disabled === false)
@@ -2089,7 +2093,7 @@ describe('NFT purchases and the active collection', () => {
     expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: COLLECTION, functionName: 'PRICES' }))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
     expect(host.textContent).not.toContain('of shop credits')
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     expect(button('Pay').disabled).toBe(false)
     await act(async () => cart.setQuantity(1, 1, undefined, COLLECTION))
     expect(host.textContent).toContain('No directly accepted payment token has a verified price feed')
@@ -2101,7 +2105,7 @@ describe('NFT purchases and the active collection', () => {
     await typeAmount('0.00999')
     await vi.waitFor(() => expect(host.textContent).toContain('4.99 USD of shop credits'))
     expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: oracle, functionName: 'pricePerUnitOf', args: [42n, 61166n, 2n, 18n] }))
-    await click('Add all')
+    await click('Add')
     await vi.waitFor(() => expect(host.textContent).toContain('0.99 USD of shop credits'))
     expect(cart.count).toBe(4)
   })
@@ -2147,8 +2151,8 @@ describe('NFT purchases and the active collection', () => {
     m.queries.payShopCredits = { data: 9n * 10n ** 14n, isLoading: false }
     await mount()
     await typeAmount('0.0016')
-    await waitUntil(() => !!button('Add all', false))
-    await click('Add all')
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     expect(cart.count).toBe(2)
     await waitUntil(() => !!tierCalls().at(-1)?.tiers && !button('Pay').disabled)
     expect(amountField().value).toBe('0.0016')
@@ -2193,8 +2197,9 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await act(async () => cart.registerItem({ tierId: 1, name: 'Hat', image: '/hat.svg' }, COLLECTION))
     await typeAmount('0.0025')
-    await waitUntil(() => !!button('Add all', false))
-    const offer = button('Add all').parentElement!
+    await waitUntil(() => !!button('Add', false))
+    const offer = suggestedList().parentElement!
+    expect(button('Add all', false)).toBeUndefined()
     expect(offer.textContent).toContain('Paying could also get you')
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
     expect(offer.querySelector('li')?.textContent).toContain('0.001 ETH each')
@@ -2208,7 +2213,7 @@ describe('NFT purchases and the active collection', () => {
     const rowAdd = offer.querySelector('li button') as HTMLButtonElement
     expect(rowAdd.textContent).toBe('Add')
     await act(async () => rowAdd.click())
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.quantities).toEqual({ 1: 2 })
     const selectedRow = host.querySelector('[aria-label="Hat quantity"]')?.parentElement
     expect(selectedRow?.textContent).toContain('0.001 ETH each')
@@ -2233,7 +2238,7 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await typeAmount('0.002')
     await waitUntil(() => host.textContent?.includes('You get at least700 TKN') === true)
-    await click('Add all')
+    await click('Add')
     await waitUntil(() => !!release)
     expect(host.textContent).toContain('Updating estimate…700 TKN')
     expect(host.querySelector('[aria-label="Calculating token return"]')).toBeNull()
@@ -2251,7 +2256,7 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await typeAmount('0.002')
     await waitUntil(() => host.textContent?.includes('You get at least700 TKN') === true)
-    await click('Add all')
+    await click('Add')
     expect(host.textContent).toContain('Updating estimate…700 TKN')
     await act(async () => wallet.connect(BOB))
     expect(host.textContent).not.toContain('700 TKN')
@@ -2270,8 +2275,8 @@ describe('NFT purchases and the active collection', () => {
     }
     await mount()
     await typeAmount('0.007')
-    await waitUntil(() => !!button('Add all', false))
-    const rows = [...button('Add all').parentElement!.querySelectorAll('li')]
+    await waitUntil(() => !!button('Add', false))
+    const rows = [...suggestedList().querySelectorAll('li')]
     expect(rows).toHaveLength(3)
     for (const [name, image] of [['Chef Hat', '/chef-hat.svg'], ['Baggies', '/baggies.svg']] as const) {
       const row = rows.find(item => item.textContent?.includes(name))!
@@ -2288,13 +2293,15 @@ describe('NFT purchases and the active collection', () => {
     await act(async () => baggies.querySelector('button')!.click())
     expect(cart.quantities).toEqual({ 2: 1 })
     expect(amountField().value).toBe('0.007')
-    const remainingRows = [...button('Add all').parentElement!.querySelectorAll('li')]
+    const remainingRows = [...suggestedList().querySelectorAll('li')]
     expect(remainingRows).toHaveLength(2)
     expect(remainingRows.some(row => row.textContent?.includes('Baggies'))).toBe(false)
     expect(button('Pay').disabled).toBe(true)
     expect(wallet.writeContract).not.toHaveBeenCalled()
-    await click('Add all')
-    expect(button('Add all', false)).toBeUndefined()
+    for (const name of ['Alien', 'Chef Hat']) {
+      await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Add ${name}"]`)!.click())
+    }
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.quantities).toEqual({ 1: 1, 2: 1, 3: 1 })
     await waitUntil(() => tierCalls().at(-1)?.tiers !== undefined && !button('Pay').disabled)
     expect(tierCalls().at(-1)).toMatchObject({ tiers: { tierIdsToMint: [1n, 2n, 3n] } })
@@ -2309,9 +2316,8 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('0.0035')
-    await waitUntil(() => !!button('Add all', false))
-    const firstRow = button('Add all').parentElement!.querySelector('li button') as HTMLButtonElement
-    await act(async () => firstRow.click())
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     expect(cart.quantities).toEqual({ 1: 1 })
     await waitUntil(() => !!host.textContent?.includes('0.0025 ETH of shop credits'))
     expect(host.textContent).toContain('0.0025 ETH of shop credits')
@@ -2330,13 +2336,12 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = shop(2n * hat.price)
     await mount()
     await typeAmount('0.003')
-    await waitUntil(() => !!button('Add all', false))
-    const firstRow = button('Add all').parentElement!.querySelector('li button') as HTMLButtonElement
-    await act(async () => firstRow.click())
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     expect(cart.quantities).toEqual({ 1: 1 })
     m.queries.nativeInventory = shop(3n * hat.price)
     await rerender()
-    expect(button('Add all').parentElement!.querySelector('li')?.textContent).toContain('2 × Item #1')
+    expect(suggestedList().querySelector('li')?.textContent).toContain('2 × Item #1')
     expect(cart.quantities).toEqual({ 1: 1 })
     expect(amountField().value).toBe('0.003')
     expect(wallet.writeContract).not.toHaveBeenCalled()
@@ -2349,24 +2354,24 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('0.003')
-    await waitUntil(() => !!button('Add all', false))
-    await click('Add all')
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     expect(cart.quantities).toEqual({ 1: 3 })
     const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remove one Item #1"]')!
     await act(async () => remove.click())
     expect(cart.quantities).toEqual({ 1: 2 })
     expect(amountField().value).toBe('0.003')
-    expect(button('Add all').parentElement!.querySelector('li')?.textContent).toContain('1 × Item #1')
+    expect(suggestedList().querySelector('li')?.textContent).toContain('1 × Item #1')
     const addOne = host.querySelector<HTMLButtonElement>('[aria-label="Add one Item #1"]')!
     await act(async () => addOne.click())
     expect(amountField().value).toBe('0.003')
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await act(async () => remove.click())
 
     // A 0.004 item fits the whole budget, but the two items already chosen have first claim on it.
     await typeAmount('0.0045')
-    await waitUntil(() => !!button('Add all', false))
-    const rows = button('Add all').parentElement!.querySelectorAll('li')
+    await waitUntil(() => !!button('Add', false))
+    const rows = suggestedList().querySelectorAll('li')
     expect(rows).toHaveLength(1)
     expect(rows[0].textContent).toContain('2 × Item #1')
     expect(cart.quantities).toEqual({ 1: 2 })
@@ -2382,20 +2387,20 @@ describe('NFT purchases and the active collection', () => {
   it('blocks a typed amount below a manually selected cart and offers items again after clearing it', async () => {
     await mount()
     await chooseHat(1)
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await typeAmount('0.0002')
     await waitUntil(() => host.textContent?.includes('The payment no longer fits these items') ?? false)
     expect(cart.quantities).toEqual({ 1: 1 })
     expect(amountField().value).toBe('0.0002')
     expect(button('Pay').disabled).toBe(true)
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove one Hat"]')!.click())
     expect(cart.count).toBe(0)
     expect(amountField().value).toBe('0.0002')
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await typeAmount('0.002')
-    await waitUntil(() => !!button('Add all', false))
-    expect(button('Add all').parentElement!.querySelector('li')?.textContent).toContain('2 × Hat')
+    await waitUntil(() => !!button('Add', false))
+    expect(suggestedList().querySelector('li')?.textContent).toContain('2 × Hat')
     expect(cart.count).toBe(0)
   })
 
@@ -2405,12 +2410,12 @@ describe('NFT purchases and the active collection', () => {
     })) as never
     await mount()
     await typeAmount('0.001')
-    await waitUntil(() => !!button('Add all', false))
-    await click('Add all')
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove one Item #1"]')!.click())
     expect(cart.count).toBe(0)
     expect(amountField().value).toBe('0.001')
-    expect(button('Add all').parentElement!.querySelector('li')?.textContent).toContain('1 × Item #1')
+    expect(suggestedList().querySelector('li')?.textContent).toContain('1 × Item #1')
     await waitUntil(() => !button('Pay').disabled)
     const request = await confirmAndSend()
     expect(request.args[2]).toBe(hat.price)
@@ -2424,7 +2429,7 @@ describe('NFT purchases and the active collection', () => {
     await typeAmount('oops')
     await waitUntil(() => button('Pay').disabled)
     expect(button('Pay').disabled).toBe(true)
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.quantities).toEqual({ 1: 1 })
     await typeAmount('0')
     await waitUntil(() => !button('Pay').disabled)
@@ -2435,8 +2440,8 @@ describe('NFT purchases and the active collection', () => {
   it('keeps an accepted amount and blocks payment when the suggested items become more expensive', async () => {
     await mount()
     await typeAmount('0.002')
-    await waitUntil(() => !!button('Add all', false))
-    await click('Add all')
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     m.queries.nativeInventory = shopOf(COLLECTION, undefined, hat.price * 2n)
     await rerender()
     expect(amountField().value).toBe('0.002')
@@ -2448,16 +2453,16 @@ describe('NFT purchases and the active collection', () => {
   it('removes a suggestion immediately after a keystroke or loss of the active collection', async () => {
     await mount()
     await typeAmount('0.002')
-    await waitUntil(() => !!button('Add all', false))
-    expect(button('Add all')).toBeDefined()
+    await waitUntil(() => !!button('Add', false))
+    expect(button('Add')).toBeDefined()
     await typeAmount('0.0001')
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await typeAmount('0.003')
-    await waitUntil(() => !!button('Add all', false))
-    expect(button('Add all')).toBeDefined()
+    await waitUntil(() => !!button('Add', false))
+    expect(button('Add')).toBeDefined()
     m.queries.payActiveNftHook = activeRead(null)
     await rerender()
-    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.count).toBe(0)
   })
 
