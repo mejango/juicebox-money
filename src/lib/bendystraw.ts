@@ -385,6 +385,12 @@ export type BsActivityEvent = {
     beneficiary: string
     memo: string | null
     newlyIssuedTokenCount: string
+    /** Who called the terminal's `pay`. Optional: rows cached before it was selected lack it. */
+    caller?: string | null
+    /** Set when another project funded this pay as a fee. */
+    feeFromProject?: number | string | null
+    /** Set when another project funded this pay as a payout split. */
+    distributionFromProjectId?: number | string | null
   } & EventToken | null
   cashOutTokensEvent: {
     cashOutCount: string
@@ -540,11 +546,11 @@ export type BsActivityEvent = {
   } | null
 }
 
+const PAY_EVENT_FIELDS = 'amount amountUsd beneficiary memo newlyIssuedTokenCount caller feeFromProject distributionFromProjectId token decimals tokenSymbol'
+
 const ACTIVITY_EVENT_FIELDS = `
   id chainId projectId timestamp from txHash
-  payEvent {
-    amount amountUsd beneficiary memo newlyIssuedTokenCount token decimals tokenSymbol
-  }
+  payEvent { ${PAY_EVENT_FIELDS} }
   cashOutTokensEvent {
     cashOutCount reclaimAmount reclaimAmountUsd beneficiary holder token decimals tokenSymbol
   }
@@ -2029,7 +2035,7 @@ const BENEFICIARY_EVENT_SOURCES = [
   {
     list: 'payEvents',
     field: 'payEvent',
-    selection: 'amount amountUsd beneficiary memo newlyIssuedTokenCount token decimals tokenSymbol',
+    selection: PAY_EVENT_FIELDS,
   },
   {
     list: 'cashOutTokensEvents',

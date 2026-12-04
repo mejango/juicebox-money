@@ -4,7 +4,6 @@ import { ContractFunctionRevertedError, zeroAddress, type Address, type PublicCl
 import { describe, expect, it, vi } from 'vitest'
 import { attachedPaymentRouterEntries, readPaymentRouterEntry } from '@/lib/payment-router-entry'
 import { rolloutAddress, rolloutChain } from '@/lib/protocol-rollout'
-import * as rollout from '@/lib/protocol-rollout'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
 
 const chainId = 11155111
@@ -53,13 +52,16 @@ describe('attached payment router entry', () => {
 
   it('rejects unknown entries and a gateway whose chain deployment record is missing', async () => {
     const unrecordedGateway = rolloutAddress('JBRouterTerminalGateway', 1)!
-    const recordedAddress = rollout.rolloutAddress
-    vi.spyOn(rollout, 'rolloutAddress').mockImplementation((name, id) =>
-      id === 1 && name === 'JBRouterTerminalGateway' ? null : recordedAddress(name, id),
-    )
-    const readContract = vi.fn()
-    expect(await readPaymentRouterEntry(clientWith(readContract), { ...args, chainId: 1, terminals: [unrecordedGateway, unknown, zeroAddress] })).toBeNull()
-    expect(readContract).not.toHaveBeenCalled()
+    const record = rolloutChain(1)!.contracts
+    const address = record.JBRouterTerminalGateway
+    try {
+      record.JBRouterTerminalGateway = null
+      const readContract = vi.fn()
+      expect(await readPaymentRouterEntry(clientWith(readContract), { ...args, chainId: 1, terminals: [unrecordedGateway, unknown, zeroAddress] })).toBeNull()
+      expect(readContract).not.toHaveBeenCalled()
+    } finally {
+      record.JBRouterTerminalGateway = address
+    }
   })
 
   it('tries another attached entry when the first contract rejects the token', async () => {

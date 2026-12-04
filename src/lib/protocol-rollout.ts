@@ -1,23 +1,9 @@
 import { jbDirectoryAbi, jbRouterTerminalRegistryAbi } from '@bananapus/nana-sdk-core'
-import { getAddress, isAddressEqual, zeroAddress, type Address, type PublicClient } from 'viem'
-import snapshot from './protocol-rollout.json'
+import { isAddressEqual, zeroAddress, type Address, type PublicClient } from 'viem'
+import { rolloutAddress, rolloutChain } from './rollout-addresses'
 import { routerGatewayAbi } from './router-gateway-abi'
 
-type ContractName = keyof (typeof snapshot.chains)['1']['contracts']
-type ChainRecord = {
-  alias: string
-  contracts: Record<ContractName, string | null>
-  history: Record<string, Record<string, string | null>>
-}
-
-export function rolloutChain(chainId: number): ChainRecord | undefined {
-  return (snapshot.chains as Record<string, ChainRecord>)[chainId]
-}
-
-export function rolloutAddress(name: ContractName, chainId: number): Address | null {
-  const address = rolloutChain(chainId)?.contracts[name]
-  return address ? getAddress(address) : null
-}
+export { rolloutAddress, rolloutChain } from './rollout-addresses'
 
 export function rolloutTargets(chainId: number): { hook: Address; terminal: Address } | null {
   const hook = rolloutAddress('JBBuybackHook', chainId)

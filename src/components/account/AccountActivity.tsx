@@ -108,7 +108,7 @@ function Row({ group }: { group: BsAccountActivityEvent[] }) {
   )
   const tokenUnit = isV6 ? v6TokenUnit : 'tokens'
   const parts = combinedActivityParts(group, tokenUnit)
-  const { actor, actions, direction, kind, headline, memo, amountUsd } = parts
+  const { actor, actions, direction, kind, headline, memo, amountUsd, attribution } = parts
   const amountToken = feedAmountToken(parts, event.project, event.chainId)
   const explorer = explorerHostname(event.chainId)
   const txLink = explorer
@@ -170,12 +170,20 @@ function Row({ group }: { group: BsAccountActivityEvent[] }) {
               <ActivityOnChain chainId={event.chainId} txHash={event.txHash} />
             </span>
           </div>
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-smoke-500">
-            {actorPrefix(direction)}{' '}
-            <span className="min-w-0 truncate">
-              <ActorLink actor={actor} />
-            </span>
-          </p>
+          {attribution !== undefined ? (
+            // A payment says only what the event proves; it wraps rather than
+            // truncating so both named wallets stay readable.
+            attribution ? (
+              <p className="mt-1 break-words text-xs text-smoke-500">{attribution}</p>
+            ) : null
+          ) : (
+            <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-smoke-500">
+              {actorPrefix(direction)}{' '}
+              <span className="min-w-0 truncate">
+                <ActorLink actor={actor} />
+              </span>
+            </p>
+          )}
           {isV6 ? (
             <ProjectLink
               href={projectHref}
