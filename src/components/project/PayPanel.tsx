@@ -58,6 +58,7 @@ import { ProjectPayPanelSkeleton } from "@/components/LoadingSkeletons";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   formatUnits,
+  isAddressEqual,
   maxUint256,
   parseUnits,
   zeroAddress,
@@ -79,9 +80,9 @@ import {
   pickedTokenIndex,
   type PickedPayToken,
 } from "@/lib/pay-choices";
-import { useShopCart, useShopTabOpen } from "@/components/project/ShopCartProvider";
+import { OverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
 import { contractReverted } from "@/lib/errors";
-import { exactUnits, excessDecimals, formatTokenAmount, formatUsd18 } from "@/lib/format";
+import { exactUnits, excessDecimals, formatTokenAmount, formatTokenMinimum, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
 import { isCanonicalUsdc, tokenSymbol } from "@/lib/token-symbol";
 import {
@@ -108,12 +109,12 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { shopCartTotal, shopCheckoutBlocked } from "@/lib/shop-cart-total";
+import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
 import dynamic from 'next/dynamic'
 import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
-import { attachedPaymentRouterEntries, knownPaymentRouterEntries, readPaymentRouterEntry } from '@/lib/payment-router-entry'
+import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, knownPaymentRouterEntries, readPaymentRouterEntry, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 
 const NO_NFT_ROUTES: number[] = []
@@ -169,6 +170,7 @@ type ReviewedPayment = {
   terminal: Address;
   token: Address;
   cartKey: string;
+  additionalPayment?: string;
   /** The collection the reviewed items mint from, or null for a payment that buys none. */
   collection: Address | null;
   metadata: Hex | undefined;
@@ -269,6 +271,7 @@ type ShopInfo = {
     price: bigint;
     discountPercent: number;
     remaining: number;
+    publicRemaining: number;
     initial: number;
     unlimited: boolean;
     cantBuyWithCredits: boolean;
@@ -291,6 +294,7 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
       price: tier.price,
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
+      publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
       initial: tier.initial,
       unlimited: tier.initial >= TIER_UNLIMITED_SUPPLY,
       // Fail closed if a legacy store does not return flags: charging
@@ -337,7 +341,6 @@ export function PayPanel({
 }) {
   const queryClient = useQueryClient();
   const { isConnected, address, openSignIn } = useWallet();
-  const shopTabOpen = useShopTabOpen();
 
   // The chain being paid — a project lives on every linked chain, and the
   // payer picks which one. projectId can differ per chain (sucker groups).
@@ -404,6 +407,7 @@ export function PayPanel({
 
   const [mode, setMode] = useState<"pay" | "addbalance">("pay");
   const [amount, setAmount] = useState("");
+  const [acceptedSuggestion, setAcceptedSuggestion] = useState<string | null>(null);
   const [debouncedAmount, setDebouncedAmount] = useState("");
   const [tokenIndex, setTokenIndex] = useState(0);
   // True once the user explicitly picks a pay token. Until then the selection
@@ -681,6 +685,7 @@ export function PayPanel({
     const hadItems = previousCartCount.current > 0;
     previousCartCount.current = cartCount;
     if (hadItems && cartCount === 0) {
+      setAcceptedSuggestion(null);
       setAmount("");
       setDebouncedAmount("");
     }
@@ -731,7 +736,7 @@ export function PayPanel({
   // Verify every direct accounting token against the shop's pricing context.
   // JBPrices returns payment-token units per one whole shop-pricing unit;
   // router inputs stay disabled because the hook only sees the post-swap token.
-  const { data: shopRoutes, isLoading: shopRoutesLoading } = useQuery({
+  const { data: shopRoutes, isLoading: shopRoutesLoading, isError: shopRoutesFailed } = useQuery({
     queryKey: [
       "payShopRoutes",
       chainId,
@@ -912,11 +917,7 @@ export function PayPanel({
     if (!shop || !cartHere) return 0n;
     return shopCartTotal(shop.tiers.filter(tier => tier.cantBuyWithCredits), cart);
   }, [shop, cart, cartHere]);
-  const shopCreditApplied = useMemo(() => {
-    const eligible = cartTotal - restrictedCartTotal;
-    if (eligible <= 0n || shopCredits <= 0n) return 0n;
-    return shopCredits < eligible ? shopCredits : eligible;
-  }, [cartTotal, restrictedCartTotal, shopCredits]);
+  const shopCreditApplied = shopCartCredit(cartTotal, restrictedCartTotal, shopCredits);
   const cartAmountDue = cartTotal - shopCreditApplied;
   const selectedCartRows = useMemo(
     () =>
@@ -954,13 +955,17 @@ export function PayPanel({
     ) {
       return 0n;
     }
-    const denominator = 10n ** BigInt(shop.pricingDecimals);
-    return (cartAmountDue * pricePerUnit + denominator - 1n) / denominator;
+    return shopPaymentAmount(cartAmountDue, pricePerUnit, shop.pricingDecimals);
   }, [shop, nftReady, mode, cartAmountDue, context, selectedShopRoute]);
 
+  const suggestionKey = (quantities: Record<number, number>) =>
+    JSON.stringify([chainId, projectId, context?.token, shop?.hook, quantities]);
+  const usingSuggestion = cartHere && acceptedSuggestion === suggestionKey(cart);
+
   useEffect(() => {
-    // Only a cart that can be bought sets the amount: one that cannot leaves the digits alone.
-    if (mode !== "pay" || cartCount === 0 || !nftReady || !shopMatchesToken) return;
+    // A suggested cart draws from the amount the payer typed. A manually built cart sets its own total.
+    if (acceptedSuggestion && !usingSuggestion) setAcceptedSuggestion(null);
+    if (usingSuggestion || mode !== "pay" || cartCount === 0 || !nftReady || !shopMatchesToken) return;
     const current = (() => {
       try {
         return parseUnits(amount.trim() || "0", decimals);
@@ -973,7 +978,7 @@ export function PayPanel({
     setAmount(next);
     setDebouncedAmount(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartTotalInToken, cartCount, nftReady, shopMatchesToken, mode]);
+  }, [cartTotalInToken, cartCount, nftReady, shopMatchesToken, mode, usingSuggestion]);
 
   const tierIds = useMemo(
     () =>
@@ -1089,34 +1094,35 @@ export function PayPanel({
   // payment not quoted yet, use the token's own entry.
   const terminalAddress = (mode === "pay" ? prepared?.terminal : undefined) ?? entryTerminal;
 
-  // ---- What the amount is worth in dollars ----
-  // Display only: nothing sends these. A token with no price simply shows no figure.
+  const currentQuote = amount === debouncedAmount && !previewIsPrevious && !previewError;
+  const checkConversion = mode === "pay" && amountRaw > 0n && currentQuote && !surfaceError &&
+    hasOnlyDifferentDestinationCurrencies(chainId, context, prepared, surface);
   const { data: tokensPerDollar } = useQuery({
-    queryKey: ["payTokensPerDollar", chainId, projectId, context?.currency, decimals],
-    enabled: !!publicClient && !!context && mode === "pay" && amountRaw > 0n,
+    queryKey: ["payTokensPerDollar", chainId, projectId, context?.currency, decimals, prepared?.terminal, surface?.terminals],
+    enabled: !!publicClient && checkConversion,
     staleTime: 60_000,
     retry: 1,
-    queryFn: () =>
-      publicClient!.readContract({
+    queryFn: async () => {
+      if (!await readRegistryRoutesToKnownRouter(publicClient!, chainId, BigInt(projectId), surface!.terminals)) return null;
+      return publicClient!.readContract({
         address: jbV6ContractAddress[JBCoreContracts.JBPrices][chainId],
         abi: jbPricesAbi,
         functionName: "pricePerUnitOf",
         args: [BigInt(projectId), BigInt(context!.currency), BigInt(BASE_CURRENCY_USD), BigInt(decimals)],
-      }),
+      });
+    },
   });
-  const amountUsd = tokensPerDollar && amountRaw > 0n
+  const amountUsd = checkConversion && tokensPerDollar
     ? (amountRaw * 10n ** 18n) / tokensPerDollar
     : null;
 
-  // What the receipt reads, and whether it still answers what is typed.
-  const receipt = prepared;
   const receiptPending =
     amount !== debouncedAmount || previewLoading || previewIsPrevious;
   const receiptPendingClass = receiptPending ? "opacity-40" : "";
   const showReceipt =
     mode === "pay" &&
-    amountRaw > 0n && !previewError && (previewLoading || (!!preview && preview.beneficiaryTokenCount > 0n));
-  const receiptIsEstimate = !!prepared && prepared.minReturnedTokens < (preview?.beneficiaryTokenCount ?? 0n);
+    amountRaw > 0n && !previewError &&
+    ((previewLoading && (!prepared || previewIsPrevious)) || (!!preview && preview.beneficiaryTokenCount > 0n));
   // The payment whose quote the payer asked to read again, until that read settles.
   // A background refetch keeps the notice; only the payer's own retry says Refreshing.
   const [quoteRetryFor, setQuoteRetryFor] = useState<string | null>(null);
@@ -1360,7 +1366,31 @@ export function PayPanel({
     addBalanceViaRouter ||
     (surface?.pausePay && mode === "pay");
   const formBlocked = busy || formClosed;
-  const cartBlocked = mode === "pay" && shopCheckoutBlocked({
+  const suggestionReady = mode === "pay" && !formBlocked && !sequenceOpen && !insufficientBalance &&
+    amount === debouncedAmount && amountRaw > 0n && cartCount === 0 && canAddNft &&
+    !inventory.isError && !shopCreditsLoading && !shopCreditsFailed && !shopRoutesLoading && !shopRoutesFailed &&
+    context && !context.viaRouter && surface?.terminals.some(t => isAddressEqual(t, context.terminal)) &&
+    shopMatchesToken;
+  const suggestion = useMemo(() => {
+    if (!suggestionReady || !shop || !selectedShopRoute?.pricePerUnit) return null;
+    return shopCartSuggestion(shop.tiers, {
+      payment: amountRaw, pricePerUnit: selectedShopRoute.pricePerUnit, pricingDecimals: shop.pricingDecimals,
+      credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending,
+    });
+  }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
+  const additionalPayment = usingSuggestion && mode === "pay" && nftReady && shopMatchesToken &&
+    amount === debouncedAmount && amountRaw > cartTotalInToken
+      ? `${formatUnits(amountRaw - cartTotalInToken, decimals)} ${symbol}`
+      : undefined;
+  const suggestionAmountError = usingSuggestion && mode === "pay" && shop && nftReady && shopMatchesToken &&
+    selectedShopRoute?.pricePerUnit && amount === debouncedAmount &&
+    (amountRaw < cartTotalInToken || (inventoryShop?.configFlags?.preventOverspending !== false &&
+      shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricingDecimals) + shopCredits !== cartTotal))
+      ? "The payment no longer fits these items. Adjust the amount or edit your cart."
+      : null;
+  const displayedRemainder = suggestion && suggestion.remainder > 0n
+    ? `${formatUnits(suggestion.remainder, decimals)} ${symbol}` : additionalPayment;
+  const cartBlocked = !!suggestionAmountError || mode === "pay" && shopCheckoutBlocked({
     count: cartCount,
     routesLoading: shopRoutesLoading,
     creditsLoading: shopCreditsLoading,
@@ -1384,7 +1414,7 @@ export function PayPanel({
       reviewed.token === context?.token &&
       reviewed.amountRaw === amountRaw &&
       amount === debouncedAmount &&
-      reviewed.cartKey === cartKey &&
+      reviewed.cartKey === cartKey && reviewed.additionalPayment === additionalPayment &&
       (reviewed.collection?.toLowerCase() ?? null) === (mode === "pay" ? checkoutCollection?.toLowerCase() ?? null : null);
     const preparedFresh =
       mode !== "pay" ||
@@ -1447,7 +1477,7 @@ export function PayPanel({
       actions,
       summary: {
         amountRaw, minReturned, account: address, mode, terminal: terminalAddress, token: context.token,
-        cartKey, collection: mode === "pay" ? checkoutCollection : null,
+        cartKey, additionalPayment, collection: mode === "pay" ? checkoutCollection : null,
         metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
         slippageBps: slippageBps !== undefined ? BigInt(slippageBps) : PAY_DEFAULT_SLIPPAGE_BPS,
         quoteFailed: mode === "pay" && !!prepared?.quoteFailed,
@@ -1474,9 +1504,10 @@ export function PayPanel({
       value: `${formatUnits(sequenceSummary?.amountRaw ?? amountRaw, decimals)} ${tokenLabels[tokenIndex] ?? symbol}`,
       strong: true,
     },
+    ...(sequenceSummary?.additionalPayment ? [{ label: "Additional project payment", value: sequenceSummary.additionalPayment }] : []),
     { label: "On", value: chainName(chainId) },
     ...(mode === "pay" && sequenceSummary
-      ? [{ label: "You get at least", value: `${formatTokenAmount(sequenceSummary.minReturned, 18)} ${projectTokenLabel}`, strong: true }]
+      ? [{ label: "You get at least", value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     ...(memo.trim() ? [{ label: "Note", value: memo.trim() }] : []),
@@ -1762,8 +1793,7 @@ export function PayPanel({
     if (identity.isError) void identity.refetch();
   };
 
-  const shopInPay = !!shop && shop.tiers.length > 0 && mode === "pay";
-  const hasShopPreview = shopInPay && !shopTabOpen;
+  const hasShopItems = !!shop && shop.tiers.length > 0;
   // A plain payment the project takes now, whatever becomes of the items.
   const contributionOpen = mode === "pay" && !!surface && !surfaceError && identity.isSuccess &&
     pairCheck.linked && !notStarted && !surface.pausePay && !terminalBlocked;
@@ -1775,7 +1805,7 @@ export function PayPanel({
   };
   const nftChain = chainName(chainId);
   // What the payer is told once items cannot be bought here. A failed read is never a verdict.
-  const nftNotice = mode !== "pay" || (!shopInPay && cartCount === 0) ? null : nftStatus === "unreadable" ? (
+  const nftNotice = mode !== "pay" || (!hasShopItems && cartCount === 0) ? null : nftStatus === "unreadable" ? (
     <p role="alert" className="text-xs leading-relaxed text-red-600">
       Couldn&apos;t check whether NFT purchases are available on {nftChain}.{" "}
       <button
@@ -1825,7 +1855,7 @@ export function PayPanel({
       ) : null}
     </div>
   ) : null;
-  const shopCheckoutNotice = !shopInPay || cartCount === 0 || !nftReady ? null : shopRoutesLoading ? (
+  const shopCheckoutNotice = mode !== "pay" || !hasShopItems || cartCount === 0 || !nftReady ? null : shopRoutesLoading ? (
     <Skeleton
       className="mt-2 h-3 w-40 rounded"
       role="status"
@@ -1844,53 +1874,62 @@ export function PayPanel({
   ) : null;
 
   return (
-    <div className={hasShopPreview ? undefined : "-mt-3"}>
-      {/* Shop strip */}
-      {hasShopPreview ? (
-        <div className="mt-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="field-label">Shop</span>
-            <button
-              type="button"
-              onClick={() => {
-                replaceProjectTabHash("#shop");
-              }}
-              className="text-xs font-medium text-bluebs-600 hover:underline"
-            >
-              All →
-            </button>
-          </div>
-          {shopCheckoutNotice}
-
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-3">
-            {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
-              // Items chosen in another collection are not these, whatever IDs they share.
-              const qty = cartHere ? cart[tier.id] ?? 0 : 0;
-              const soldOut = !tier.unlimited && tier.remaining === 0;
-              const cap = tier.unlimited ? 99 : tier.remaining;
-              const price = effectiveTierPrice(
-                tier.price,
-                tier.discountPercent,
-              );
-              const item = {
-                tierId: tier.id,
-                name: tier.name ?? undefined,
-                image: tier.image ?? undefined,
-              };
-              return (
-                <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
-                  priceLabel={`${formatTokenAmount(price, shop.pricingDecimals)} ${shopPricingSymbol}`}
-                  soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
-                  onSelect={() => { if (canAddNft) setQuantity(tier.id, 1, item, shop.hook); }} />
-              );
-            })}
-          </div>
-        </div>
-      ) : shopCheckoutNotice ? (
+    <div className="-mt-3">
+      {hasShopItems ? (
+        <OverviewShopPreview>
+          <section aria-label="Shop">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-agrandir text-xl font-medium">Shop</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  replaceProjectTabHash("#shop");
+                }}
+                className="text-xs font-medium text-bluebs-600 hover:underline"
+              >
+                All →
+              </button>
+            </div>
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-3">
+              {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
+                // Items chosen in another collection are not these, whatever IDs they share.
+                const qty = cartHere ? cart[tier.id] ?? 0 : 0;
+                const soldOut = !tier.unlimited && tier.remaining === 0;
+                const cap = tier.unlimited ? 99 : tier.remaining;
+                const price = effectiveTierPrice(
+                  tier.price,
+                  tier.discountPercent,
+                );
+                const item = {
+                  tierId: tier.id,
+                  name: tier.name ?? undefined,
+                  image: tier.image ?? undefined,
+                };
+                return (
+                  <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
+                    priceLabel={`${formatTokenAmount(price, shop.pricingDecimals)} ${shopPricingSymbol}`}
+                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
+                    onSelect={() => {
+                      if (!canAddNft) return;
+                      if (mode !== "pay") {
+                        // A balance deposit's digits do not belong to the item purchase.
+                        setAmount("");
+                        setDebouncedAmount("");
+                        setMode("pay");
+                      }
+                      setQuantity(tier.id, 1, item, shop.hook);
+                    }} />
+                );
+              })}
+            </div>
+          </section>
+        </OverviewShopPreview>
+      ) : null}
+      {shopCheckoutNotice ? (
         <div className="mb-3">{shopCheckoutNotice}</div>
       ) : null}
       {nftNotice || nftRecovery ? (
-        <div className={hasShopPreview ? "mt-1" : "mb-3"}>
+        <div className="mb-3">
           {nftNotice}
           {nftRecovery}
         </div>
@@ -1898,7 +1937,7 @@ export function PayPanel({
 
       {/* Mode on chain — subtle underlined text dropdowns (website/ parity) */}
       <div
-        className={`${hasShopPreview ? "mt-4" : ""} flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base text-smoke-700`}
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base text-smoke-700"
       >
         <TextSelect
           value={mode}
@@ -1992,7 +2031,6 @@ export function PayPanel({
               {symbol}
             </span>
           )}
-            {/* Inside the field, under the token it refers to. */}
         </>} />
         <div className="mt-1.5 flex items-start">
           <div className="min-w-0 flex-1 pr-3">
@@ -2025,14 +2063,14 @@ export function PayPanel({
         </div>
       {showReceipt ? (
           <div className="mt-3">
-            <p className="text-xs text-smoke-500">{receiptIsEstimate ? "You get about" : "You get"}</p>
-            {receipt && receipt.preview.beneficiaryTokenCount > 0n ? (
+            <p className="text-xs text-smoke-500">You get at least</p>
+            {currentQuote && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
               <p
                 aria-live="polite"
                 aria-busy={receiptPending}
                 className={`font-agrandir text-xl font-medium text-ink transition-opacity duration-200 ${receiptPendingClass}`}
               >
-                {formatTokenAmount(receipt.preview.beneficiaryTokenCount, 18)}{" "}
+                {formatTokenMinimum(prepared.minReturnedTokens)}{" "}
                 {projectTokenLabel}
               </p>
             ) : (
@@ -2042,20 +2080,31 @@ export function PayPanel({
                 aria-label="Calculating token return"
               />
             )}
-            {receiptIsEstimate && prepared ? (
-              <p className={`text-xs text-smoke-500 ${receiptPendingClass}`}>
-                At least {formatTokenAmount(prepared.minReturnedTokens, 18)} {projectTokenLabel}
-              </p>
-            ) : null}
-            {receipt && receipt.preview.reservedTokenCount > 0n ? (
-              <p className={`mt-1 text-xs text-smoke-500 ${receiptPendingClass}`}>
-                Other recipients get {formatTokenAmount(receipt.preview.reservedTokenCount, 18)}{" "}
-                {projectTokenLabel}
-              </p>
-            ) : null}
           </div>
         ) : null}
       </div>
+
+      {suggestion && shop ? (
+        <div className="mt-3 space-y-1 text-sm">
+          <p>{shop.tiers.filter(tier => suggestion.quantities[tier.id]).map(tier => {
+            const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
+            return `${suggestion.quantities[tier.id]} × ${tier.name ?? registered?.name ?? `Item #${tier.id}`}`;
+          }).join(", ")}</p>
+          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2"
+            onClick={() => {
+              setAcceptedSuggestion(suggestionKey(suggestion.quantities));
+              for (const [id, quantity] of Object.entries(suggestion.quantities)) setQuantity(Number(id), quantity, undefined, shop.hook);
+            }}>
+            Add suggested items
+          </button>
+        </div>
+      ) : null}
+      {displayedRemainder && !suggestionAmountError ? (
+        <p className="mt-2 text-xs text-smoke-600">
+          Additional project payment: {displayedRemainder}. Any unused shop value becomes shop credit.
+        </p>
+      ) : null}
+      {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}
 
       {mode === "pay" && cartCount > 0 && shopCreditsFailed ? (
         <p role="alert" className="mt-4 text-sm text-red-600">
@@ -2094,7 +2143,7 @@ export function PayPanel({
                   removeDisabled={busy} addDisabled={busy || !nftReady || row.quantity >= row.cap} />
               ))}
               {/* Priced only while the items can be bought: a kept cart shows what was chosen, not a total. */}
-              {nftReady && shop ? (
+              {nftReady && shop && (cartAmountDue !== cartTotal || (!shopCreditsLoading && shopCredits > 0n)) ? (
               <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
                 {cartAmountDue !== cartTotal ? (
                   <div>
@@ -2149,16 +2198,6 @@ export function PayPanel({
                       </span>
                     </div>
                 ) : null}
-                <div>
-                  <span className="block text-smoke-500">Amount due</span>
-                  <span className="block text-sm font-medium tabular-nums text-ink">
-                    {formatTokenAmount(
-                      cartAmountDue,
-                      shop?.pricingDecimals ?? 18,
-                    )}{" "}
-                    {shopPricingSymbol}
-                  </span>
-                </div>
               </div>
               ) : null}
             </div>

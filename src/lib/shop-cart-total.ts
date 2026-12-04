@@ -11,6 +11,92 @@ export function shopCartTotal(
   )
 }
 
+/** Stored credit can cover only the items that accept it. */
+export function shopCartCredit(total: bigint, restricted: bigint, credits: bigint): bigint {
+  const eligible = total - restricted
+  return credits < eligible ? credits : eligible
+}
+
+/** Payment-token units needed to cover `owed` pricing units, rounded up as the hook's normalization requires. */
+export function shopPaymentAmount(owed: bigint, pricePerUnit: bigint, pricingDecimals: number): bigint {
+  const unit = 10n ** BigInt(pricingDecimals)
+  return (owed * pricePerUnit + unit - 1n) / unit
+}
+
+// Bound the number of token IDs that one click can add to payment metadata.
+export const MAX_SUGGESTED_ITEMS = 99
+
+/** The last public mint must still leave enough tokens for every accrued reserve. */
+export function publicShopStock(initial: number, remaining: number, frequency: number, reservesMinted = 0): number {
+  if (!frequency) return remaining
+  const lifetimeReserves = Math.ceil(initial / (frequency + 1))
+  return Math.min(remaining, Math.max(0, remaining - lifetimeReserves + reservesMinted))
+}
+
+/** The value the hook credits to a payment, in the shop's pricing units. */
+export function shopPaymentValue(payment: bigint, pricePerUnit: bigint, pricingDecimals: number): bigint {
+  return payment * 10n ** BigInt(pricingDecimals) / pricePerUnit
+}
+
+const least = (a: bigint, b: bigint) => (a < b ? a : b)
+
+/**
+ * The items a typed payment buys: dearest effective price first, ties by tier
+ * id, free tiers left out. `remaining` is already the public mintable stock and
+ * `credits` are in pricing units. A credit-restricted tier is paid from the
+ * fresh payment alone, so credits are spent on the other tiers first. The
+ * remainder is the part of `payment` no item needs. Null when nothing fits, or
+ * when a shop not known to accept overspending would be left with any value.
+ */
+export function shopCartSuggestion(
+  tiers: readonly {
+    id: number
+    price: bigint
+    discountPercent: number
+    remaining: number
+    publicRemaining?: number
+    cantBuyWithCredits: boolean
+  }[],
+  { payment, pricePerUnit, pricingDecimals, credits, preventOverspending }: {
+    payment: bigint
+    pricePerUnit: bigint
+    pricingDecimals: number
+    credits: bigint
+    preventOverspending: boolean | undefined
+  },
+): { quantities: Record<number, number>; remainder: bigint } | null {
+  if (payment <= 0n || pricePerUnit <= 0n) return null
+  // Rounded down, as the hook values a payment.
+  const fresh = shopPaymentValue(payment, pricePerUnit, pricingDecimals)
+  const usableCredits = credits > 0n ? credits : 0n
+  const budget = fresh + usableCredits
+  const priced = tiers
+    .map(tier => ({ tier, cost: effectiveTierPrice(tier.price, tier.discountPercent) }))
+    .filter(({ cost }) => cost > 0n)
+    .sort((a, b) => (a.cost === b.cost ? a.tier.id - b.tier.id : a.cost > b.cost ? -1 : 1))
+
+  const quantities: Record<number, number> = {}
+  let total = 0n
+  let restricted = 0n
+  let slots = BigInt(MAX_SUGGESTED_ITEMS)
+  for (const { tier, cost } of priced) {
+    let count = least((budget - total) / cost, slots)
+    if (tier.cantBuyWithCredits) count = least(count, (fresh - restricted) / cost)
+    count = least(count, BigInt(tier.publicRemaining ?? tier.remaining))
+    if (count <= 0n) continue
+    quantities[tier.id] = Number(count)
+    total += count * cost
+    if (tier.cantBuyWithCredits) restricted += count * cost
+    slots -= count
+    if (slots === 0n) break
+  }
+  if (total === 0n) return null
+  if (preventOverspending !== false && budget !== total) return null
+  // Same amount due as the cart: credits cover unrestricted items only.
+  const due = total - shopCartCredit(total, restricted, usableCredits)
+  return { quantities, remainder: payment - shopPaymentAmount(due, pricePerUnit, pricingDecimals) }
+}
+
 /**
  * Whether a cart must wait before checkout. A credit read that failed is not
  * zero credits: checkout waits for it, so credits are never left unspent.

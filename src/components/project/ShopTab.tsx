@@ -1313,11 +1313,9 @@ function StoreMediaPreview({
   detail?: boolean
 }) {
   const resolved = resolvedStoreMedia(media)
-  const [failed, setFailed] = useState(false)
+  const [failedSource, setFailedSource] = useState<string | null>(null)
 
-  useEffect(() => setFailed(false), [resolved?.source])
-
-  if (!resolved || failed) {
+  if (!resolved) {
     return (
       media ? (
         <div className="flex h-full w-full items-center justify-center text-xs text-smoke-500">
@@ -1329,6 +1327,16 @@ function StoreMediaPreview({
     )
   }
 
+  if (failedSource === resolved.source) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <div className="relative z-10 px-2 text-center">
+          <ShopReadFailed message="Couldn’t load media." fetching={false} retry={() => setFailedSource(null)} />
+        </div>
+      </div>
+    )
+  }
+
   if (resolved.kind === 'image') {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -1337,7 +1345,7 @@ function StoreMediaPreview({
         alt={alt}
         loading={detail ? 'eager' : 'lazy'}
         decoding="async"
-        onError={() => setFailed(true)}
+        onError={() => setFailedSource(resolved.source)}
         className={
           detail
             ? 'max-h-[28rem] w-full rounded-lg object-contain'
@@ -1354,7 +1362,7 @@ function StoreMediaPreview({
         poster={resolved.poster}
         alt={alt}
         detail={detail}
-        onError={() => setFailed(true)}
+        onError={() => setFailedSource(resolved.source)}
       />
     )
   }
@@ -1367,7 +1375,7 @@ function StoreMediaPreview({
         preload="none"
         aria-label={alt}
         className="w-full"
-        onError={() => setFailed(true)}
+        onError={() => setFailedSource(resolved.source)}
       />
     )
   }
@@ -1473,12 +1481,13 @@ function TierCard({
         quantity > 0 ? '!border-bluebs-500' : ''
       } ${soldOut ? 'opacity-60' : ''}`}
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        className="relative block aspect-square w-full bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-bluebs-500"
-        aria-label={`View details for ${item.name}`}
-      >
+      <div className="relative aspect-square w-full bg-white">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`View details for ${item.name}`}
+          className="absolute inset-0 z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-bluebs-500"
+        />
         <StoreMediaPreview media={media} alt={item.name} />
         {discounted ? (
           <span className="absolute left-2 top-2 rounded-full bg-ink px-2 py-0.5 text-[11px] font-medium text-bone">
@@ -1500,7 +1509,7 @@ function TierCard({
             {quantity}
           </span>
         ) : null}
-      </button>
+      </div>
 
       <div className="flex-1 bg-split-25 p-3.5">
         <button

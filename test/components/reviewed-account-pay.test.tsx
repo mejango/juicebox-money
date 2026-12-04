@@ -170,7 +170,8 @@ vi.mock('@/components/project/ShopCartProvider', async original => {
 })
 vi.mock('@/providers/preload-sign-in', () => ({ preloadSignIn: () => {} }))
 vi.mock('@/components/project/MarketSection', () => ({ resolveMarket: vi.fn() }))
-vi.mock('@/components/project/Tabs', () => ({ replaceProjectTabHash: () => {} }))
+vi.mock('@/components/project/FundingChart', () => ({ FundingChart: () => null }))
+vi.mock('@/components/project/TokenPanel', () => ({ TokenPanel: () => null }))
 vi.mock('@/components/ui/ModalShell', () => ({
   ModalShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }))
@@ -221,6 +222,8 @@ function query(key: string) {
 }
 
 import { sentHash, wallet } from '../support/fake-wallet'
+import { OverviewTab } from '@/components/project/OverviewTab'
+import { OverviewShopPreviewHost } from '@/components/project/ShopCartProvider'
 import { PayPanel } from '@/components/project/PayPanel'
 import { clearSuckerGroups } from '@/lib/sucker-group'
 import { REVIEW_CLOSED_LINE } from '@/hooks/useReviewedAction'
@@ -875,7 +878,7 @@ describe('a checkout whose items change at the same total', () => {
   describe('shop checkout on the pay card', () => {
     const hat = { id: 1, price: 10n ** 15n, discountPercent: 0, remaining: 5, initial: 10, unlimited: false,
       cantBuyWithCredits: false, name: 'Hat', description: null, image: null }
-    async function withCart(routes: unknown) {
+    async function withCart(routes: unknown, overview: boolean) {
       m.realCart = true
       m.queries.nativeInventory = inventoryOf({ hook: USDC, idTarget: USDC, pricingCurrency: 61166, pricingDecimals: 18, tiers: [hat] })
       m.queries.payShopRoutes = routes
@@ -888,26 +891,47 @@ describe('a checkout whose items change at the same total', () => {
       await act(async () => root.render(
         <ShopCartProvider chainId={1}>
           <Probe />
-          <PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />
+          {overview && <main><OverviewTab chainId={1} projectId={42} isRevnet={false} chains={[[1, 42]]}
+            authority={null} authorities={[]} suckerGroupId={null} severalTokens={false}
+            description="" descriptionFallback={[]} socialLinks={[['Website', 'https://example.com']]} /></main>}
+          <aside><PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} /></aside>
         </ShopCartProvider>,
       ))
-      await act(async () => cart.setQuantity(1, 1, undefined, USDC))
+      return cart
     }
     const supported = { data: { [`${NATIVE.toLowerCase()}:false:${TERMINAL.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } }, isLoading: false }
     afterEach(() => { window.location.hash = '' })
 
-    it('has one stepper and one total for an item', async () => {
-      await withCart(supported)
+    it('lists items above About and adds the selected item to the pay card', async () => {
+      await withCart(supported, true)
+      expect([...host.querySelectorAll('main h2')].map(node => node.textContent)).toEqual(['Shop', 'About'])
+      expect(host.querySelector('aside [data-nft-checkout-tier]')).toBeNull()
+      const item = host.querySelector<HTMLButtonElement>('main [data-nft-checkout-tier="1"] button')!
+      await act(async () => item.click())
       expect(document.querySelectorAll('[aria-label^="Add one "]')).toHaveLength(1)
       expect(document.querySelectorAll('[aria-label^="Remove one "]')).toHaveLength(1)
-      expect(document.querySelector('[data-nft-checkout-tier="1"]')).not.toBeNull()
-      expect(document.body.textContent).toContain('Amount due')
+      expect(document.querySelector<HTMLInputElement>('input[aria-label="Amount"]')?.value).toBe('0.001')
+      expect(document.body.textContent).not.toContain('Amount due')
       expect(document.body.textContent).not.toContain('1 item')
+      await click('All →')
+      expect(window.location.hash).toBe('#shop')
     })
 
-    it('leaves the item preview to the Shop tab, keeping the checkout notice', async () => {
-      window.location.hash = '#shop'
-      await withCart({ data: {}, isLoading: false })
+    it('keeps Overview browsable during a balance deposit and opens Pay at the item price on selection', async () => {
+      await withCart(supported, true)
+      await setSelect('Payment mode', 'addbalance')
+      await typeAmount('12')
+      const item = host.querySelector<HTMLButtonElement>('main [data-nft-checkout-tier="1"] button')!
+      expect(item.disabled).toBe(false)
+      await act(async () => item.click())
+      expect(host.querySelector<HTMLSelectElement>('select[aria-label="Payment mode"]')!.value).toBe('pay')
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!.value).toBe('0.001')
+      expect(wallet.writeContract).not.toHaveBeenCalled()
+    })
+
+    it('keeps the checkout notice in the pay card when Overview is unmounted', async () => {
+      const cart = await withCart({ data: {}, isLoading: false }, false)
+      await act(async () => cart.setQuantity(1, 1, undefined, USDC))
       expect(document.querySelector('[data-nft-checkout-tier="1"]')).toBeNull()
       expect(document.body.textContent).not.toContain('All →')
       expect(document.body.textContent).toContain('No directly accepted payment token has a verified price feed')
@@ -1002,8 +1026,7 @@ describe('a checkout whose shop read fails', () => {
     m.queries.nativeInventory = inventoryOf({ hook: USDC, idTarget: USDC, pricingCurrency: 61166, pricingDecimals: 18, tiers: [tier] })
     m.queries.payShopRoutes = { data: { [`${NATIVE.toLowerCase()}:false:${TERMINAL.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } }, isLoading: false }
     await cartPanel()
-    expect(host.textContent).toContain('Amount due')
-    expect(host.textContent).toContain('0.001 ETH')
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')?.value).toBe('0.001')
     expect(host.textContent).not.toContain('units')
   })
 })
@@ -1028,19 +1051,19 @@ describe('changing chain with items in the cart', () => {
       </ShopCartProvider>,
     ))
     await act(async () => button('Add one').click())
-    expect(host.textContent).toContain('Amount due')
+    expect(host.querySelector('[aria-label^="Remove one "]')).not.toBeNull()
     const select = host.querySelector<HTMLSelectElement>('select[aria-label="Chain"]')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, '8453')
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     // Tier 1 on Base is not tier 1 on Ethereum: the item waits on its own chain.
-    expect(host.textContent).not.toContain('Amount due')
+    expect(host.querySelector('[aria-label^="Remove one "]')).toBeNull()
     expect(host.textContent).toContain('1 item in your Ethereum cart.')
     expect(button('Add one').dataset.count).toBe('1')
     await act(async () => button('Switch').click())
     expect(select.value).toBe('1')
-    expect(host.textContent).toContain('Amount due')
+    expect(host.querySelector('[aria-label^="Remove one "]')).not.toBeNull()
     expect(host.textContent).not.toContain('Ethereum cart')
   })
 })
@@ -1050,23 +1073,44 @@ describe('the pay receipt', () => {
   const amountInput = () => host.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!
   const quotedAmounts = () => vi.mocked(m.prepareUserPay).mock.calls.map(call => ((call as unknown[])[1] as { amount: bigint }).amount)
 
-  it('states what the payer gets, the minimum and other recipients, then the note and the action', async () => {
-    m.prepareUserPay = vi.fn(async () => ({ ...PREPARED, preview: { beneficiaryTokenCount: 10n ** 21n, reservedTokenCount: 5n * 10n ** 20n } }))
+  it('shows the signed minimum before the note and action on a direct payment', async () => {
+    m.prepareUserPay = vi.fn(async () => ({ ...PREPARED, minReturnedTokens: 135723699999999999999n, preview: { beneficiaryTokenCount: 10n ** 21n, reservedTokenCount: 5n * 10n ** 20n } }))
     m.queries.payTokensPerDollar = { data: WEI_PER_DOLLAR, isLoading: false }
     await enterAmount('1')
     const text = host.textContent!
-    expect(text).toContain('You get about')
-    expect(text).not.toContain('Estimated tokens')
-    expect(text).toContain('At least 700 TKN')
-    expect(text).toContain('Other recipients get 500 TKN')
-    expect(text).toMatch(/About \$2,230\.33/)
+    expect(text).toContain('You get at least135.7236 TKN')
+    expect(text).not.toContain('You get about')
+    expect(text).not.toContain('Other recipients get')
+    expect(text).not.toContain('About $')
     const note = host.querySelector<HTMLInputElement>('input[aria-label="Note"]')!
     expect(note.placeholder).toBe('Add a public note')
     const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
-    const receipt = [...host.querySelectorAll('p')].find(p => p.textContent === 'You get about')!
+    const receipt = [...host.querySelectorAll('p')].find(p => p.textContent === 'You get at least')!
     expect(follows(amountInput(), receipt)).toBe(true)
     expect(follows(receipt, note)).toBe(true)
     expect(follows(note, button('Pay'))).toBe(true)
+  })
+
+  it('shows a zero floor for a positive estimate and hides the old floor while requoting', async () => {
+    m.prepareUserPay = vi.fn(async () => ({ ...PREPARED, minReturnedTokens: 0n }))
+    await enterAmount('1')
+    expect(host.textContent).toContain('You get at least0 TKN')
+    await typeAmount('2')
+    expect(host.textContent).not.toContain('0 TKN')
+    expect(host.querySelector('[aria-label="Calculating token return"]')).not.toBeNull()
+  })
+
+  it('shows the input value in dollars only while a currency-converting router quote is current', async () => {
+    const [router] = knownPaymentRouterEntries(1)
+    m.queries.paySurface = surfaceWith({
+      contexts: [{ ...contextFor('native'), terminal: router, viaRouter: true }, contextFor('erc20')],
+      terminals: [router, TERMINAL],
+    })
+    m.queries.payTokensPerDollar = { data: WEI_PER_DOLLAR, isLoading: false }
+    await enterAmount('1')
+    expect(host.textContent).toContain('About $2,230.33')
+    await typeAmount('2')
+    expect(host.textContent).not.toContain('About $')
   })
 
   it('keeps the amount and token across a chain change, and quotes again', async () => {
@@ -2002,6 +2046,7 @@ describe('NFT purchases and the active collection', () => {
     panel = () => (
       <ShopCartProvider chainId={1}>
         <Probe />
+        <OverviewShopPreviewHost />
         <PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={chains} />
       </ShopCartProvider>
     )
@@ -2018,6 +2063,66 @@ describe('NFT purchases and the active collection', () => {
   beforeEach(() => {
     m.queries.nativeInventory = shopOf(COLLECTION)
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it('offers affordable items on request, keeps the typed total and reviews the additional payment', async () => {
+    const inventory = shopOf(COLLECTION)
+    m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
+    m.prepareUserPay = vi.fn(async (_client: unknown, args: { tiers?: unknown }) => ({
+      ...PREPARED, metadata: args.tiers ? OTHER_METADATA : PREPARED.metadata,
+    })) as never
+    await mount()
+    await act(async () => cart.registerItem({ tierId: 1, name: 'Hat' }, COLLECTION))
+    await typeAmount('0.0025')
+    await waitUntil(() => !!button('Add suggested items', false))
+    expect(host.textContent).toContain('2 × Hat')
+    expect(host.textContent).toContain('Additional project payment: 0.0005 ETH')
+    expect(cart.count).toBe(0)
+    expect(tierCalls().every(args => !args.tiers)).toBe(true)
+    expect(wallet.writeContract).not.toHaveBeenCalled()
+    await click('Add suggested items')
+    expect(button('Add suggested items', false)).toBeUndefined()
+    expect(cart.quantities).toEqual({ 1: 2 })
+    expect(amountField().value).toBe('0.0025')
+    await waitUntil(() => tierCalls().some(args => !!args.tiers) && !button('Pay').disabled)
+    expect(tierCalls().at(-1)).toMatchObject({ amount: 25n * 10n ** 14n, tiers: { tierIdsToMint: [1n, 1n] } })
+    await click('Pay')
+    expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH')
+    await confirmReview()
+    await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
+    const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[]; value: bigint }]
+    expect(request.args[2]).toBe(25n * 10n ** 14n)
+    expect(request.value).toBe(25n * 10n ** 14n)
+    expect(request.args[6]).toBe(OTHER_METADATA)
+  })
+
+  it('keeps an accepted amount and blocks payment when the suggested items become more expensive', async () => {
+    await mount()
+    await typeAmount('0.002')
+    await waitUntil(() => !!button('Add suggested items', false))
+    await click('Add suggested items')
+    m.queries.nativeInventory = shopOf(COLLECTION, undefined, hat.price * 2n)
+    await rerender()
+    expect(amountField().value).toBe('0.002')
+    expect(host.textContent).toContain('The payment no longer fits these items')
+    expect(button('Pay').disabled).toBe(true)
+    expect(wallet.writeContract).not.toHaveBeenCalled()
+  })
+
+  it('removes a suggestion immediately after a keystroke or loss of the active collection', async () => {
+    await mount()
+    await typeAmount('0.002')
+    await waitUntil(() => !!button('Add suggested items', false))
+    expect(button('Add suggested items')).toBeDefined()
+    await typeAmount('0.0001')
+    expect(button('Add suggested items', false)).toBeUndefined()
+    await typeAmount('0.003')
+    await waitUntil(() => !!button('Add suggested items', false))
+    expect(button('Add suggested items')).toBeDefined()
+    m.queries.payActiveNftHook = activeRead(null)
+    await rerender()
+    expect(button('Add suggested items', false)).toBeUndefined()
+    expect(cart.count).toBe(0)
   })
 
   it('keeps an inactive collection browsable, adds nothing from it, and pays the project without reading it', async () => {

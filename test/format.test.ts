@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   billionthsToPct,
   fmtPct,
+  formatTokenMinimum,
   formatUsd18,
   projectLogoUrl,
   treasuryUsdValue,
@@ -17,6 +18,17 @@ describe('percent formatting', () => {
 
   it('never presents a non-zero issuance cut as zero', () => {
     expect(billionthsToPct(9_496)).toBe('0.0009496%')
+  })
+})
+
+describe('formatTokenMinimum', () => {
+  it('keeps a compact lower bound even below four decimals or above numeric precision', () => {
+    expect(formatTokenMinimum(0n)).toBe('0')
+    expect(formatTokenMinimum(19n)).toBe('0.000000000000000019')
+    expect(formatTokenMinimum(1000090000000000000n)).toBe('1')
+    expect(formatTokenMinimum(5n * 10n ** 17n)).toBe('0.5')
+    expect(formatTokenMinimum(135723699999999999999n)).toBe('135.7236')
+    expect(formatTokenMinimum(9007199254740993n * 10n ** 18n)).toBe('9,007,199,254,740,993')
   })
 })
 

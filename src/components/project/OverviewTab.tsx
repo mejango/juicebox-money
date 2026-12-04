@@ -6,6 +6,7 @@ import { RICH_CONTENT_CLASS, RichContent } from "@/components/RichContent";
 import { CopyProjectAuditPrompt } from "@/components/project/CopyProjectAuditPrompt";
 import { FundingChart } from "@/components/project/FundingChart";
 import { RevnetPriceCard } from "@/components/project/RevnetPriceCard";
+import { OverviewShopPreviewHost } from "@/components/project/ShopCartProvider";
 import { TokenPanel } from "@/components/project/TokenPanel";
 import { AddressLink } from "@/components/ui/AddressLink";
 import { chainName, toUrn } from "@/lib/urn";
@@ -140,6 +141,7 @@ export function OverviewTab({
   const links = socialLinks.filter(([, href]) => href);
   return (
     <div className="space-y-5">
+      <OverviewShopPreviewHost />
       {description || links.length > 0 ? (
         <section>
           <div className="mb-3 flex items-center justify-between gap-3">

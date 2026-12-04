@@ -33,6 +33,7 @@ import {
   tierMediaAssetUrl,
   tierMediaImageUrl,
 } from '@/lib/tier-metadata'
+import { MAX_SUGGESTED_ITEMS, publicShopStock } from '@/lib/shop-cart-total'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { fetchMetadataJson } from '@/lib/metadata-json'
 
@@ -250,10 +251,22 @@ export async function readShop(
     .then(resolver => resolver !== zeroAddress)
     .catch(() => true)
 
+  // Only a reserve tier close to selling out can need its minted-reserve counter for a suggested cart.
+  const needsReserveCount = rawTiers.filter(tier => tier.reserveFrequency > 0 && tier.initialSupply > tier.remainingSupply &&
+    publicShopStock(tier.initialSupply, tier.remainingSupply, tier.reserveFrequency) < Math.min(tier.remainingSupply, MAX_SUGGESTED_ITEMS))
+  const counts = needsReserveCount.length ? await client.multicall({
+    contracts: needsReserveCount.map(tier => ({
+      address: resolved.store, abi: jb721TiersHookStoreAbi, functionName: 'numberOfReservesMintedFor' as const,
+      args: [resolved.hook, BigInt(tier.id)] as const,
+    })),
+  }).catch(() => []) : []
+  const reserveCounts = new Map(needsReserveCount.map((tier, index) => [tier.id, Number(counts[index]?.result ?? 0n)]))
+
   const tiers: ShopTier[] = rawTiers.map(tier => ({
     id: tier.id,
     price: tier.price,
     remaining: tier.remainingSupply,
+    reservesMinted: reserveCounts.get(tier.id),
     initial: tier.initialSupply,
     category: tier.category,
     discountPercent: tier.discountPercent,

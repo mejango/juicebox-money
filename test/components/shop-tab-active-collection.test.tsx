@@ -89,6 +89,40 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+describe('Shop media availability', () => {
+  it('identifies an item with no media separately from a failed image', async () => {
+    mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
+    await mount()
+    expect(host.textContent).toContain('No media')
+    expect(retry()).toBeUndefined()
+  })
+
+  it('retries the reported source without opening details or changing the cart', async () => {
+    const source = 'https://example.com/work-station.svg'
+    mocks.resolveShopMedia.mockResolvedValue({ media: { 5: { name: 'Work Station', image: source } }, failedTierIds: [] })
+    mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
+    await mount()
+    const tile = host.querySelector('[data-tier-id="5"]')!
+    const image = tile.querySelector('img')!
+    expect(image.getAttribute('src')).toBe(source)
+    await act(async () => image.dispatchEvent(new Event('error')))
+    expect(tile.textContent).toContain('Couldn’t load media.')
+    expect(tile.textContent).not.toContain('No media')
+    const retryButton = retry()!
+    expect(retryButton.parentElement!.closest('button')).toBeNull()
+    await act(async () => retryButton.click())
+    const retried = tile.querySelector('img')!
+    expect(retried).not.toBe(image)
+    expect(retried.getAttribute('src')).toBe(source)
+    expect(tile.textContent).not.toContain('Couldn’t load media.')
+    expect(host.querySelector('dialog')).toBeNull()
+    await act(async () => tile.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
+    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(source)
+    expect(cart.count).toBe(0)
+    expect(mocks.resolveShopMedia).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('adding shop items and the active collection', () => {
   it('adds an item while payments mint from the listed collection, and binds the cart to it', async () => {
     mocks.readActiveNftHook.mockResolvedValue(COLLECTION.toUpperCase().replace('0X', '0x'))
