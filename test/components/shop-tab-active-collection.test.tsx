@@ -8,6 +8,7 @@ import { ShopTab } from '@/components/project/ShopTab'
 import { ShopCartProvider, useShopCart } from '@/components/project/ShopCartProvider'
 import type { Shop } from '@/hooks/useShop721'
 import { chainName } from '@/lib/urn'
+import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 
 /*
  * The Shop tab lists a collection whether or not payments reach it. Items stay browsable; adding
@@ -53,14 +54,14 @@ function Probe() {
   useLayoutEffect(() => { cart = current }, [current])
   return null
 }
-async function mount() {
+async function mount(isRevnet = false) {
   await act(async () => {
     root = createRoot(host)
     root.render(
       <QueryClientProvider client={queries}>
         <ShopCartProvider chainId={1}>
           <Probe />
-          <ShopTab chainId={1} projectId={4} isRevnet={false} chains={[[1, 4]]} />
+          <ShopTab chainId={1} projectId={4} isRevnet={isRevnet} chains={[[1, 4]]} />
         </ShopCartProvider>
       </QueryClientProvider>,
     )
@@ -120,6 +121,49 @@ describe('Shop media availability', () => {
     expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(source)
     expect(cart.count).toBe(0)
     expect(mocks.resolveShopMedia).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('item details', () => {
+  it.each([false, true])('labels minting below Flags for the project role (Revnet %s)', async isRevnet => {
+    const tier = { ...shop.tiers[0], flags: { allowOwnerMint: true } }
+    mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
+    await mount(isRevnet)
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
+    const dialog = host.querySelector('dialog')!
+    const text = dialog.textContent!
+    expect(text).toMatch(/Supply by chain.*Info.*Item ID.*Flags/s)
+    const actions = [...dialog.querySelectorAll('h3')].find(heading => heading.textContent === (isRevnet ? 'Operator actions' : 'Owner actions'))!
+    expect(text.indexOf('Flags')).toBeLessThan(text.indexOf(actions.textContent!))
+    expect(actions.closest('section')?.querySelector('button')?.textContent).toContain('Mint to a beneficiary without payment')
+  })
+
+  it.each([50, TIER_UNLIMITED_SUPPLY])('shows inventory only in Supply by chain for initial supply %s', async initial => {
+    const tier = { ...shop.tiers[0], initial, remaining: initial }
+    mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
+    queries.setQueryData(['shopTierSupply', [[1, 4]], false, 5], [{ chainId: 1, state: 'ready', remaining: initial, initial }])
+    await mount()
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
+    const dialog = host.querySelector('dialog')!
+    expect(dialog.textContent).toContain(initial === TIER_UNLIMITED_SUPPLY ? 'Unlimited' : '50 / 50 left')
+    const stepper = dialog.querySelector('[aria-label="Add one Work Station"]')!.parentElement!
+    expect(stepper.textContent).not.toMatch(/left|unlimited/i)
+  })
+
+  it.each([false, true])('omits empty management for an ineligible or sold-out item (sold out %s)', async soldOut => {
+    const tier = { ...shop.tiers[0], remaining: soldOut ? 0 : 3, flags: { allowOwnerMint: soldOut } }
+    mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
+    await mount()
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
+    const text = host.querySelector('dialog')!.textContent
+    expect(text).toContain('Item ID')
+    if (soldOut) {
+      const add = host.querySelector<HTMLButtonElement>('dialog [aria-label="Add one Work Station"]')!
+      expect(add.disabled).toBe(true)
+      expect(add.parentElement!.textContent).toContain('Sold out')
+    }
+    expect(text).not.toContain('Owner actions')
+    expect(text).not.toContain('Mint to a beneficiary without payment')
   })
 })
 
