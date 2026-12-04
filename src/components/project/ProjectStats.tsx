@@ -1,5 +1,6 @@
 'use client'
 
+import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import {
@@ -10,7 +11,7 @@ import {
   jbTerminalStoreAbi,
   type JBChainId,
 } from '@bananapus/nana-sdk-core'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   useEffect,
   useId,
@@ -33,7 +34,7 @@ import { contractReverted } from '@/lib/errors'
 import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
 import { PERSIST } from '@/lib/query-persist'
-import { accountingContextsQuery, projectDisplayQuery, projectParticipantsQuery } from '@/lib/project-display-queries'
+import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
 import { distinctTokenHolders } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
 
@@ -325,10 +326,7 @@ export function ProjectStats({
     isLoading: holdersLoading,
     isError: holdersError,
     isFetching: holdersFetching,
-  } = useQuery({
-    ...projectParticipantsQuery(chains, suckerGroupId),
-    enabled: chains.length > 0,
-  })
+  } = useProjectParticipants(chains, suckerGroupId, chains.length > 0)
 
   const raisedValue = totalRaisedUsd ? formatUsd18(totalRaisedUsd) : '—'
   const holders = useMemo(

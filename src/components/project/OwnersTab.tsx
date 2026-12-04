@@ -1,5 +1,6 @@
 'use client'
 
+import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import { projectDisplayKey } from '@/lib/project-display-cache'
@@ -9,7 +10,6 @@ import {
   allRulesetsQuery,
   currentRulesetQuery,
   projectDisplayQuery,
-  projectParticipantsQuery,
 } from '@/lib/project-display-queries'
 import {
   JBCoreContracts,
@@ -977,10 +977,7 @@ function AllHoldersCard({
   // only a few indexer tables, so a group-keyed read drops every holder who has not
   // transacted since the extension. `(chainId, projectId)` keys never move.
   const refs = chains.length ? chains : [[chainId, projectId] as [number, number]]
-  const { data, isLoading, isError } = useKeptQuery({
-    ...projectParticipantsQuery(refs, suckerGroupId),
-    enabled: !groupPending,
-  })
+  const { data, isLoading, isError } = useProjectParticipants(refs, suckerGroupId, !groupPending)
 
   // One row per holder: an omnichain holder shows up once per chain in the
   // indexer, so fold the rows together by address before ranking.

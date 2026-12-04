@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ participants: { data: undefined as unknown, isLoading: false, isError: false, isFetching: false } }))
+vi.mock('@/hooks/useProjectParticipants', () => ({ useProjectParticipants: () => mocks.participants }))
 vi.mock('wagmi', () => ({ useConfig: () => ({}) }))
 vi.mock('@tanstack/react-query', async original => ({
   ...await original<typeof import('@tanstack/react-query')>(),
   useQueryClient: () => ({}),
-  useQuery: ({ queryKey }: { queryKey: unknown[] }) => queryKey[0] === 'participants' ? mocks.participants : { data: undefined, isLoading: false },
+  useQuery: () => ({ data: undefined, isLoading: false }),
 }))
 import { ProjectStats } from '@/components/project/ProjectStats'
 

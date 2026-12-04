@@ -14,8 +14,6 @@ import type {
   UseQueryOptions,
 } from '@tanstack/react-query'
 import type { Address, PublicClient } from 'viem'
-import type { BsParticipant } from '@/lib/bendystraw'
-import { PERSIST } from '@/lib/query-persist'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { projectDisplayKey, type DisplayProject } from '@/lib/project-display-cache'
 
@@ -179,22 +177,4 @@ export function accountingContextSymbolsQuery(
         ),
       ),
   })
-}
-
-/** The header and Owners tab share the same exact-deployment read and cache entry. */
-export function projectParticipantsQuery(refs: readonly [number, number][], suckerGroupId: string | null) {
-  const refsParam = refs.map(([chainId, projectId]) => `${chainId}:${projectId}`).join(',')
-  return {
-    queryKey: ['participants', refsParam, suckerGroupId],
-    meta: PERSIST,
-    staleTime: 60_000,
-    retry: 1,
-    queryFn: async () => {
-      const params = new URLSearchParams({ refs: refsParam })
-      if (suckerGroupId) params.set('suckerGroupId', suckerGroupId)
-      const response = await fetch(`/api/participants?${params}`)
-      if (!response.ok) throw new Error('Holder data unavailable')
-      return await response.json() as { items: BsParticipant[]; totalCount: number; groupExtended?: boolean }
-    },
-  }
 }
