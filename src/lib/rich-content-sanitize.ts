@@ -100,6 +100,7 @@ export function sanitizeRichContent(value: string): string {
     SANITIZE_DOM: true,
     SANITIZE_NAMED_PROPS: true,
   })
+  if (!fragment) return ''
 
   for (const link of fragment.querySelectorAll('a')) {
     const href = link.getAttribute('href')?.trim()
