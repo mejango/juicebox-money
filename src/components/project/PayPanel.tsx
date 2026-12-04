@@ -109,7 +109,6 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { NftCheckoutImage } from "@/components/project/NftCheckoutImage";
 import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
@@ -273,11 +272,9 @@ type ShopInfo = {
     discountPercent: number;
     remaining: number;
     publicRemaining: number;
-    initial: number;
     unlimited: boolean;
     cantBuyWithCredits: boolean;
     name: string | null;
-    description: string | null;
     image: string | null;
   }[];
 };
@@ -296,14 +293,12 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
-      initial: tier.initial,
       unlimited: tier.initial >= TIER_UNLIMITED_SUPPLY,
       // Fail closed if a legacy store does not return flags: charging
       // fresh funds is safer than underfunding a credit-restricted mint.
       cantBuyWithCredits: tier.flags?.cantBuyWithCredits ?? true,
       // Metadata is cosmetic: a tier without it still sells.
       name: media[tier.id]?.name ?? null,
-      description: media[tier.id]?.description ?? null,
       image: media[tier.id]?.image ?? null,
     })),
   };
@@ -909,6 +904,14 @@ export function PayPanel({
         ? "USD"
         : (contexts.find((c) => c.currency === shop?.pricingCurrency)?.symbol ??
           "units");
+  const cartValueLine = (label: string, value: bigint, applied = false) => (
+    <div>
+      <span className="block text-smoke-500">{label}</span>
+      <span className={`block text-sm tabular-nums ${applied ? "text-emerald-700" : "text-ink"}`}>
+        {applied && "−"}{formatTokenAmount(value, shop?.pricingDecimals ?? 18)}{" "}{shopPricingSymbol}
+      </span>
+    </div>
+  );
   // Priced only from the collection the items were chosen in.
   const cartTotal = useMemo(() => {
     if (!shop || !cartHere) return 0n;
@@ -1368,7 +1371,7 @@ export function PayPanel({
     (surface?.pausePay && mode === "pay");
   const formBlocked = busy || formClosed;
   const suggestionReady = mode === "pay" && !formBlocked && !sequenceOpen && !insufficientBalance &&
-    amount === debouncedAmount && amountRaw > 0n && cartCount === 0 && canAddNft &&
+    amount === debouncedAmount && amountRaw > 0n && (cartCount === 0 || usingSuggestion) && canAddNft &&
     !inventory.isError && !shopCreditsLoading && !shopCreditsFailed && !shopRoutesLoading && !shopRoutesFailed &&
     context && !context.viaRouter && surface?.terminals.some(t => isAddressEqual(t, context.terminal)) &&
     shopMatchesToken;
@@ -1379,6 +1382,19 @@ export function PayPanel({
       credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending,
     });
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
+  // A refreshed offer can extend a selection only while it still covers every chosen item.
+  const quantities = suggestion?.quantities ?? {};
+  const offered = suggestion && shop && Object.entries(cart).every(([id, count]) => count <= (quantities[Number(id)] ?? 0))
+    ? shop.tiers.filter(tier => quantities[tier.id] > (cart[tier.id] ?? 0)) : [];
+  const acceptOffered = (tiers: typeof offered) => {
+    if (!shop) return;
+    const next = { ...cart };
+    for (const { id } of tiers) {
+      next[id] = quantities[id];
+      setQuantity(id, next[id], undefined, shop.hook);
+    }
+    setAcceptedSuggestion(suggestionKey(next));
+  };
   const additionalPayment = usingSuggestion && mode === "pay" && nftReady && shopMatchesToken &&
     amount === debouncedAmount && amountRaw > cartTotalInToken
       ? `${formatUnits(amountRaw - cartTotalInToken, decimals)} ${symbol}`
@@ -1387,9 +1403,11 @@ export function PayPanel({
     selectedShopRoute?.pricePerUnit && amount === debouncedAmount &&
     (amountRaw < cartTotalInToken || (inventoryShop?.configFlags?.preventOverspending !== false &&
       shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricingDecimals) + shopCredits !== cartTotal))
-      ? "The payment no longer fits these items. Adjust the amount or edit your cart."
+      ? offered.length ? "Add the remaining suggested items or adjust the amount to pay for your selection."
+        : "The payment no longer fits these items. Adjust the amount or edit your cart."
       : null;
-  const displayedRemainder = suggestion && suggestion.remainder > 0n
+  // Once items are chosen, the remainder is what the chosen cart leaves, not what the whole offer would.
+  const displayedRemainder = !usingSuggestion && suggestion && suggestion.remainder > 0n
     ? `${formatUnits(suggestion.remainder, decimals)} ${symbol}` : additionalPayment;
   const cartBlocked = !!suggestionAmountError || mode === "pay" && shopCheckoutBlocked({
     count: cartCount,
@@ -2085,29 +2103,23 @@ export function PayPanel({
         ) : null}
       </div>
 
-      {suggestion && shop ? (
+      {offered.length > 0 && shop ? (
         <div className="mt-3 space-y-2 text-sm">
-          <p>Paying this could get you</p>
-          <ul className="flex flex-wrap gap-x-3 gap-y-2">
-            {shop.tiers.filter(tier => suggestion.quantities[tier.id]).map(tier => {
+          <p>Paying could get you</p>
+          <ul className="space-y-2">
+            {offered.map(tier => {
               const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
               const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
               return (
-                <li key={tier.id} className="flex min-w-0 max-w-full items-center gap-2">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white text-[10px] text-smoke-500">
-                    <NftCheckoutImage image={tier.image ?? registered?.image} name={name} imageAlt="" className="h-full w-full object-contain" fallback={`#${tier.id}`} />
-                  </span>
-                  <span className="min-w-0 break-words">{suggestion.quantities[tier.id]} × {name}</span>
+                <li key={tier.id}>
+                  <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
+                    quantity={quantities[tier.id] - (cart[tier.id] ?? 0)} onAdd={() => acceptOffered([tier])} />
                 </li>
               );
             })}
           </ul>
-          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2"
-            onClick={() => {
-              setAcceptedSuggestion(suggestionKey(suggestion.quantities));
-              for (const [id, quantity] of Object.entries(suggestion.quantities)) setQuantity(Number(id), quantity, undefined, shop.hook);
-            }}>
-            Add
+          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2" onClick={() => acceptOffered(offered)}>
+            Add all
           </button>
         </div>
       ) : null}
@@ -2156,61 +2168,18 @@ export function PayPanel({
               ))}
               {/* Priced only while the items can be bought: a kept cart shows what was chosen, not a total. */}
               {nftReady && shop && (cartAmountDue !== cartTotal || (!shopCreditsLoading && shopCredits > 0n)) ? (
-              <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
-                {cartAmountDue !== cartTotal ? (
-                  <div>
-                    <span className="block text-smoke-500">
-                      {cartCount} item{cartCount === 1 ? "" : "s"}
-                    </span>
-                    <span className="block text-sm tabular-nums text-ink">
-                      {formatTokenAmount(cartTotal, shop?.pricingDecimals ?? 18)}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : null}
-                {!shopCreditsLoading && shopCreditApplied > 0n ? (
-                  <div>
-                    <span className="block text-smoke-500">Shop credit applied</span>
-                    <span className="block text-sm tabular-nums text-emerald-700">
-                      −
-                      {formatTokenAmount(
-                        shopCreditApplied,
-                        shop?.pricingDecimals ?? 18,
-                      )}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : !shopCreditsLoading && shopCredits > 0n ? (
-                  <div>
-                    <span className="block text-smoke-500">Shop credit available</span>
-                    <span className="block text-sm tabular-nums text-ink">
-                      {formatTokenAmount(
-                        shopCredits,
-                        shop?.pricingDecimals ?? 18,
-                      )}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : null}
-                {!shopCreditsLoading &&
-                shopCredits > 0n &&
-                restrictedCartTotal > 0n ? (
-                    <div>
-                      <span className="block text-smoke-500">
-                        {restrictedCartTotal === cartTotal
-                          ? 'These items require fresh payment'
-                          : 'Some items require fresh payment'}
-                      </span>
-                      <span className="block text-sm tabular-nums text-ink">
-                        {formatTokenAmount(
-                          restrictedCartTotal,
-                          shop?.pricingDecimals ?? 18,
-                        )}{" "}
-                        {shopPricingSymbol}
-                      </span>
-                    </div>
-                ) : null}
-              </div>
+                <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
+                  {cartAmountDue !== cartTotal && cartValueLine(`${cartCount} item${cartCount === 1 ? "" : "s"}`, cartTotal)}
+                  {!shopCreditsLoading && shopCredits > 0n && (
+                    shopCreditApplied > 0n
+                      ? cartValueLine("Shop credit applied", shopCreditApplied, true)
+                      : cartValueLine("Shop credit available", shopCredits)
+                  )}
+                  {!shopCreditsLoading && shopCredits > 0n && restrictedCartTotal > 0n && cartValueLine(
+                    restrictedCartTotal === cartTotal ? "These items require fresh payment" : "Some items require fresh payment",
+                    restrictedCartTotal,
+                  )}
+                </div>
               ) : null}
             </div>
           ) : null}

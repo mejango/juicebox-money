@@ -583,3 +583,35 @@ The production browser fixture measured 128 px at a 390 px viewport and 144 px a
 ### Review
 
 The checkout tests cover one suggested tier with two copies and three distinct suggested tiers. They verify the heading, names, thumbnail sources, missing and failed artwork, and the Add action. The single-tier checkout still sends the amount entered by the payer.
+
+# Individual payment suggestion rows
+
+## Plan refinement
+- **Objective:** Show one cart-like suggested tier per row, with an Add action for that quantity and Add all beneath the list.
+- **System fit:** PayPanel already owns eligibility, the active collection, the typed payment and its accepted-cart key. Selection changes cart state only and review still owns the payment.
+- **Reuse and simplicity:** Reuse the full verified offer, subtract matching accepted quantities, use a single acceptance handler, and keep the existing artwork and cart row spacing.
+- **Evidence and unknowns:** The old offer disappears once any cart item exists. A partial cart may leave an exact-payment shop with a remainder, so completing the set must stay available even if checkout is blocked.
+- **Verification:** Check individual then bulk selection, original amount, remainder, stale offers, strict shops, payment metadata and narrow-screen layout. Review the diff before push and merge after CI.
+- **Resource budget:** One isolated change per client. Reuse existing payment fixtures, focused tests and normal CI.
+
+- [x] Implement row and bulk selection through the existing cart.
+- [x] Match the cart layout, review row and bulk selection, and run the affected regression checks.
+
+### Review
+Six focused payment tests passed, including partial selection, cumulative Add all, the exact-payment guard, per-tier artwork, stale offers, and the amount entering review. The ordinary client release workflow checks the production build, browser and budget before merge.
+
+## Plan refinement
+- **Objective:** Deliver the same rows within the existing aggregate JavaScript limit.
+- **System fit:** Hosted CI measured 1982.1 KiB against 1982.0 KiB. Both suggested and selected items already share the same presentation and cart owner.
+- **Reuse and simplicity:** Render the suggested variant through NftCartLine and simplify applying the live offered quantities.
+- **Evidence and unknowns:** The hosted bundle differs from local output. Hosted CI decides merge readiness.
+- **Verification:** Rerun payment, cart presentation and image tests, the budget, and required CI.
+- **Resource budget:** Keep this change in the row and its caller and retain existing limits.
+
+## Plan refinement
+- **Objective:** Give suggested and selected artwork a larger square frame with a subtle outline while preserving the individual and bulk row actions.
+- **System fit:** Both row types now use NftCartLine. The existing QuantityStepper handles the selected cart controls.
+- **Reuse and simplicity:** Apply thumbnail sizing and the neutral border once and reuse the existing shop stepper where the cart formerly duplicated it.
+- **Evidence and unknowns:** Both previous hosted builds missed the aggregate budget by 0.1 KiB. Keep its existing threshold and verify the final build.
+- **Verification:** Check rendered 56 px and 64 px frames, 1 px border, fallback and control alignment, named buttons, quantities and the actual remaining payment.
+- **Resource budget:** Reuse existing components and browser checks. Keep styling scoped to checkout rows.

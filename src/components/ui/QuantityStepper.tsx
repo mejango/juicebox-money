@@ -3,7 +3,7 @@
 /**
  * The −/count/+ round-button stepper shop cards use for cart quantities.
  * `md` is the Shop tab card size; `sm` is the pay-panel mini-shop's tighter
- * variant. `itemName` feeds the "Add one …"/"Remove one …" aria labels.
+ * variant; `cart` is the checkout cart row's 24px one. `itemName` feeds the "Add one …"/"Remove one …" aria labels.
  */
 export function QuantityStepper({
   quantity,
@@ -20,16 +20,20 @@ export function QuantityStepper({
   onRemove: () => void
   disabledAdd?: boolean
   disabledRemove?: boolean
-  size?: 'md' | 'sm'
+  size?: 'md' | 'sm' | 'cart'
 }) {
   const container =
     size === 'sm'
       ? 'flex items-center justify-center gap-1.5 px-2 pb-2'
-      : 'flex shrink-0 items-center gap-1.5'
+      : size === 'cart'
+        ? 'flex shrink-0 items-center gap-1'
+        : 'flex shrink-0 items-center gap-1.5'
   const button =
     size === 'sm'
       ? 'h-5 w-5 rounded-full border border-smoke-300 text-xs leading-none text-smoke-700 disabled:opacity-40'
-      : 'flex h-7 w-7 items-center justify-center rounded-full border border-smoke-300 text-sm text-smoke-700 disabled:opacity-35'
+      : size === 'cart'
+        ? 'flex h-6 w-6 items-center justify-center rounded-full border border-smoke-300 text-xs text-smoke-700 disabled:opacity-40'
+        : 'flex h-7 w-7 items-center justify-center rounded-full border border-smoke-300 text-sm text-smoke-700 disabled:opacity-35'
   const count =
     size === 'sm'
       ? 'min-w-[1ch] text-xs tabular-nums'
