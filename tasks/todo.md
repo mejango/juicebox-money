@@ -715,3 +715,23 @@ The active-collection, shared-cart and inventory recovery suites passed all 16 t
 ### Review
 
 The project header now owns the copy action on indexed and degraded project pages. Chromium verified right alignment, a 44 px target, visible keyboard focus and the exact copied project prompt at five widths from 320 to 1280 px. The production build, all 24 responsive site and inventory checks, and client budgets passed.
+
+## Confirmed project payment receipt
+
+## Plan refinement
+- **Objective:** Give a confirmed project payment a compact thank-you with the project identity and amount on its chain. Show proven artwork, token and credit delivery with explicit beneficiary when relevant.
+- **System fit:** PayPanel and the native Defifa checkout freeze the reviewed intent and receive execution evidence. Confirmation, pending proposals, and reverts already have distinct states. Keep sending and review responsibilities there.
+- **Reuse and simplicity:** Reuse existing media, formatting, explorer and payment event definitions. Present verified outputs in one responsive receipt with a simple plain-payment state.
+- **Evidence and unknowns:** Before the change the ordinary success view only shows the project name and transaction link. Confirm which receipt events identify real delivery for direct and routed payments, Safe execution, and native shop mints.
+- A matching terminal hook completion carries the destination payment's full token, amount and decimals. Router input may be partially refunded. Check each purchased NFT's mint transfer and last transfer in the confirmed transaction before showing it as received.
+- **Verification:** Exercise confirmed, pending and failed transactions, other beneficiaries, missing evidence, purchased versus quoted outcomes, and zero or nonzero credits. Inspect phone and desktop layouts, including missing artwork, then run release checks.
+- **Resource budget:** Use existing receipt data and historical transactions or fixtures. No live sends. Split decoder, UI and integration for independent review.
+- [x] Verify the evidence, pay flows and responsive design.
+
+### Receipt evidence review
+Five ABI-encoded regression tests passed, covering direct and routed payments, scoped hook mints and credit changes, transferred or burned NFTs, unrelated transfers and ambiguous Safe batches. Five historical Base receipts reproduced their observed outcomes. A routed payment settled 0.000614030443669543 ETH and its buyback delivered 17.879809783858258549 tokens with zero direct issuance. A Defifa payment delivered one tier 4 and two tier 5 NFTs.
+
+### Payment receipt design and delivery review
+
+Confirmed payments use the project name as the headline. A single purchased tier shows a featured image, and a basket shows the collection together. Missing media preserves the item name. The amount control reveals exact onchain precision on demand. Plain payments and gift beneficiaries use the same layout. Chromium verified the actual component at 320, 390 and 1280 px using original Banny artwork. Component tests covered quantity, image failure, the complete gallery, focus, precision and dismissal. The payment, receipt and native mint suites also passed together.
+The production budget check measured 551.2 KiB on the project page and 1985.8 KiB across all scripts. The project ceiling is 552 KiB and the aggregate ceiling is 1987 KiB, with the receipt decoder loaded after confirmation.

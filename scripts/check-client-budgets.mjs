@@ -77,7 +77,8 @@ const routes = [
   // 548 -> 549: the SDK's exact pay route choice (each route run as the payer) measures 548.2 KiB.
   // 549 -> 550: SDK 6.10.3's refusal status and hidden fee review pause measure just over 549.0 KiB.
   // 550 -> 551: moving Shop into Overview and suggesting a cart for a typed payment measures 550.3 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 551, text: 'Browser Fixture Project' },
+  // Confirmed payment receipt entry and saved-call recovery measured 551.2 KiB.
+  { route: '/[urn]', path: '/eth:1', kib: 552, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.
@@ -125,7 +126,8 @@ const budgets = {
   // Complete per-chain launch terms load on review; explicit split destinations and exact input checks: measured 1980.7 KiB.
   // Checkout suggestions, Overview placement and retryable Shop media measured 1981.1 KiB.
   // Retained-cart suggestions and earned shop credits measured 1982.2 KiB in CI.
-  allScripts: 1983 * KIB,
+  // Confirmed project receipts, including on-demand outcome decoding, measured 1985.8 KiB locally.
+  allScripts: 1987 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }

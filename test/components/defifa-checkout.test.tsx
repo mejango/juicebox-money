@@ -17,7 +17,9 @@ const queries = new QueryClient()
 const controls = vi.hoisted(() => ({ prepare: vi.fn(), verify: vi.fn(), approvalProof: vi.fn(), safe: false, media: undefined as Record<number, { image: string }> | undefined }))
 vi.mock('@bananapus/nana-sdk-core/v6', async original => ({ ...(await original<typeof import('@bananapus/nana-sdk-core/v6')>()), prepareDefifaPay: controls.prepare, verifyDefifaNftTransaction: controls.verify }))
 vi.mock('@bananapus/nana-sdk-core/review', async original => ({ ...(await original<typeof import('@bananapus/nana-sdk-core/review')>()), verifyReviewedWriteReceipt: controls.approvalProof }))
-vi.mock('@/hooks/useShop721', async original => ({ ...(await original<typeof import('@/hooks/useShop721')>()), useShop721Media: () => ({ data: controls.media }) }))
+vi.mock('@/hooks/useShop721', async original => ({ ...(await original<typeof import('@/hooks/useShop721')>()), useShop721Media: (_chain: number, _shop: Shop, ids: readonly number[]) => ({
+  data: controls.media && Object.fromEntries(Object.entries(controls.media).filter(([id]) => ids.includes(Number(id)))),
+}) }))
 vi.mock('@/components/project/DefifaRecovery', () => ({ DefifaRecovery: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: {} }))
 vi.mock('@wagmi/core', async original => {
@@ -37,6 +39,7 @@ vi.mock('@/components/ui/ModalShell', () => ({
 }))
 import { DefifaNftTransactionRevertedError, buildDefifaPayMetadata, buildPayTx } from '@bananapus/nana-sdk-core/v6'
 import { wallet, sentHash } from '../support/fake-wallet'
+import { ProjectPaymentReceipt } from '@/components/project/ProjectPaymentReceipt'
 import { DefifaCheckout } from '@/components/project/DefifaCheckout'
 import { readDefifaWriteRecovery } from '@/lib/defifa-write-recovery'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
@@ -119,16 +122,30 @@ describe('native Defifa checkout through the reviewed engine', () => {
     expect(findReviewedSequence(defifaSequenceScope({ chainId: 1, projectId: 42, account: ALICE, action: 'pay' }), ALICE)?.calls.every(call => call.chainId === 1)).toBe(true)
   })
   it('wallet-action:mint-defifa-nfts sends the exact prepared call and verifies its receipt before claiming success', async () => {
+    controls.media = { 1: { image: 'data:image/svg+xml;base64,PHN2Zy8+' } }
+    await act(async () => renderer.update(createElement(DefifaCheckout, { chainId: 1, projectId: 42, projectName: 'Game', shop })))
     await openReview()
+    // Subsequent cosmetic refreshes cannot change the reviewed purchase's display.
+    controls.media = undefined
+    await act(async () => renderer.update(createElement(DefifaCheckout, { chainId: 1, projectId: 42, projectName: 'Renamed', shop })))
     expect(text(renderer.root)).toContain('including NFTs you already hold')
     expect(text(renderer.root)).toContain(ALICE)
     await answer()
     expect(wallet.writes()).toEqual([{ functionName: 'pay', account: ALICE }])
     expect(controls.prepare).toHaveBeenCalledTimes(2)
-    expect(text(renderer.root)).not.toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
     await confirmed(sentHash(1))
     expect(controls.verify).toHaveBeenCalledWith(wallet.client, expect.objectContaining({ account: ALICE, hook: HOOK, transaction: prepared().transaction }), expect.objectContaining({ transactionHash: sentHash(1) }))
-    expect(text(renderer.root)).toContain('NFT mint verified onchain.')
+    const receipt = renderer.root.findByType(ProjectPaymentReceipt)
+    expect(receipt.props).toMatchObject({
+      projectName: 'Game', chainId: 1, paidAmount: '0.0000000000000001 ETH', txHash: sentHash(1),
+      items: [{ tierId: 1, name: 'Banny', image: 'data:image/svg+xml;base64,PHN2Zy8+', quantity: 1 }],
+    })
+    expect(receipt.props.tokens).toBeUndefined()
+    expect(receipt.props.credits).toBeUndefined()
+    await act(async () => receipt.props.onDone())
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
+    expect(text(renderer.root)).toContain('Review mint')
   })
   it('treats a mined revert as a sent transaction to verify, not an unknown submission', async () => {
     controls.verify.mockRejectedValueOnce(new DefifaNftTransactionRevertedError(sentHash(1), 1))
@@ -249,7 +266,7 @@ describe('native Defifa checkout through the reviewed engine', () => {
     await openReview(); await answer()
     await confirmed(sentHash(1))
     expect(text(renderer.root)).toContain('NFT mint failed onchain')
-    expect(text(renderer.root)).not.toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
     await click('Close review')
     expect(text(renderer.root)).toContain(sentHash(1))
     await openReview()
@@ -276,10 +293,10 @@ describe('native Defifa checkout through the reviewed engine', () => {
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
     await confirmed(sentHash(1))
     expect(text(renderer.root)).toContain('Receipt unavailable')
-    expect(text(renderer.root)).not.toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
     await click('Recheck confirmation')
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
-    expect(text(renderer.root)).toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(1)
   })
   it('wallet-action:approve-defifa-mint-payment approves the exact amount and mints in one review, the mint simulated no earlier than the approval block', async () => {
     controls.prepare.mockResolvedValue(prepared(TOKEN))
@@ -301,7 +318,7 @@ describe('native Defifa checkout through the reviewed engine', () => {
     expect(simulated).toMatchObject({ from: ALICE, to: TERMINAL })
     expect(BigInt(block)).toBeGreaterThanOrEqual(77n)
     await confirmed(sentHash(2))
-    expect(text(renderer.root)).toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(1)
   })
   it('reviews a new cart afresh after its mint was refused in the wallet, its approval already through', async () => {
     controls.prepare.mockResolvedValue(prepared(TOKEN))
@@ -359,12 +376,13 @@ describe('native Defifa checkout through the reviewed engine', () => {
     expect(findReviewedSequence(namespace, ALICE)).not.toBeNull()
     await execute(`0x${"e1".repeat(32)}`, 77n)
     // The approval ran: the saved run continues at the mint, reviewed again for its own proposal.
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
     expect(text(renderer.root)).toContain('Payment approval verified. Confirm the NFT mint.')
     await answer()
     expect(wallet.writes()).toEqual([{ functionName: 'approve', account: ALICE }, { functionName: 'pay', account: ALICE }])
     expect(findReviewedSequence(namespace, ALICE)).not.toBeNull()
     await execute(`0x${'e2'.repeat(32)}`, 78n)
-    expect(text(renderer.root)).toContain('NFT mint verified onchain.')
+    expect(renderer.root.findByType(ProjectPaymentReceipt).props.txHash).toBe(`0x${'e2'.repeat(32)}`)
     // The mint is proven: nothing of the run is left to continue.
     expect(findReviewedSequence(namespace, ALICE)).toBeNull()
   })
@@ -375,7 +393,7 @@ describe('native Defifa checkout through the reviewed engine', () => {
     await act(async () => wallet.confirm(sentHash(1), 10n, 'reverted'))
     for (let tries = 0; tries < 20; tries++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
     expect(wallet.writes()).toEqual([{ functionName: 'approve', account: ALICE }])
-    expect(text(renderer.root)).not.toContain('NFT mint verified onchain.')
+    expect(renderer.root.findAllByType(ProjectPaymentReceipt)).toHaveLength(0)
     // The approval left no Defifa recovery record: only a mint keeps one.
     expect(readDefifaWriteRecovery({ chainId: 1, projectId: 42, account: ALICE, action: 'pay' })).toBeNull()
     expect(renderer.root.findAllByType('button').some(node => text(node) === 'Try again')).toBe(true)
@@ -393,6 +411,7 @@ describe('native Defifa checkout through the reviewed engine', () => {
   })
   it('retains selections across preview pages in the complete native intent', async () => {
     const tiers = Array.from({ length: 13 }, (_, index) => ({ ...shop.tiers[0], id: index + 1, name: index === 0 ? 'Banny' : `Team ${index + 1}` }))
+    controls.media = { 1: { image: '/banny.svg' }, 13: { image: '/team-13.svg' } }
     const quote = prepared(NATIVE, 200n)
     quote.transaction = buildPayTx({ chainId: 1, terminal: TERMINAL, projectId: 42n, token: NATIVE, amount: 200n, beneficiary: ALICE, metadata: buildDefifaPayMetadata({ metadataIdTarget: HOOK, tierIdsToMint: [1n, 13n] }) })
     quote.selectedTiers = [1n, 13n].map(tierId => ({ tierId, count: 1n, unitPrice: 100n }))
@@ -402,6 +421,12 @@ describe('native Defifa checkout through the reviewed engine', () => {
     await click('Add Banny'); await click('Next NFTs'); await click('Add Team 13'); await click('Previous NFTs'); await click('Review mint')
     expect(controls.prepare).toHaveBeenLastCalledWith(wallet.client, expect.objectContaining({ tierIdsToMint: [1n, 13n] }))
     expect(text(renderer.root)).toContain('Tier 1: Banny'); expect(text(renderer.root)).toContain('Tier 13: Team 13')
+    await answer()
+    await confirmed(sentHash(1))
+    expect(renderer.root.findByType(ProjectPaymentReceipt).props.items).toEqual([
+      { tierId: 1, name: 'Banny', quantity: 1, image: '/banny.svg' },
+      { tierId: 13, name: 'Team 13', quantity: 1, image: '/team-13.svg' },
+    ])
   })
   it('shows exact mixed-price totals and names across pages in the shared amount and cart owners', async () => {
     const tiers = Array.from({ length: 13 }, (_, index) => ({ ...shop.tiers[0], id: index + 1, name: index === 0 ? 'Banny' : `Team ${index + 1}`, price: index === 12 ? 2750000n : 1250000n }))

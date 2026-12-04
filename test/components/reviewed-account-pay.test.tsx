@@ -11,11 +11,12 @@
  * the RPC and the app review are fakes.
  */
 
-import { USDC_ADDRESSES } from '@bananapus/nana-sdk-core'
+import { JBCoreContracts, jb721TiersHookAbi, jbMultiTerminalAbi, jbV6ContractAddress, USDC_ADDRESSES } from '@bananapus/nana-sdk-core'
+import { SAFE_EXEC_ABI } from '@/lib/safe-service-config'
 import { knownPaymentRouterEntries } from '@/lib/payment-router-entry'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { encodeAbiParameters, encodeFunctionData, erc20Abi, zeroAddress, type Address } from 'viem'
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, erc20Abi, toEventSelector, zeroAddress, type Abi, type Address } from 'viem'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFIFA_RECOVERY_QUERY_PREFIX, defifaWriteNamespace, readDefifaWriteRecovery } from '@/lib/defifa-write-recovery'
@@ -705,6 +706,106 @@ describe('a payment whose receipt watch gives up', () => {
   })
 })
 
+function receiptEvent(abi: Abi, name: string, address: Address, args: Record<string, unknown>) {
+  const event = abi.find(entry => entry.type === 'event' && entry.name === name)
+  if (!event || event.type !== 'event') throw new Error(name)
+  const fields = event.inputs.filter(input => !input.indexed)
+  return { address, topics: encodeEventTopics({ abi: [event], eventName: name, args }),
+    data: encodeAbiParameters(fields, fields.map(field => args[field.name!])) }
+}
+
+describe('the confirmed project payment receipt', () => {
+  const receipt = () => host.querySelector('[aria-label="Payment receipt"]')
+  const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][1]
+
+  it('keeps the reviewed project and reports the actual received amounts from the terminal', async () => {
+    m.token = 'erc20'
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('erc20'), terminal }], terminals: [terminal] })
+    m.queries.payAuthorization = { data: { kind: 'none' } }
+    await reviewPayment('20')
+    await confirmReview()
+    await waitUntil(() => wallet.awaits(sentHash(1)))
+    expect(receipt()).toBeNull()
+    await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Changed during confirmation" isRevnet={false} chains={[[1, 42]]} />))
+    const args = { rulesetId: 2n, rulesetCycleNumber: 1n, projectId: 42n, payer: ALICE,
+      beneficiary: ALICE, amount: 19_000_000n, newlyIssuedTokenCount: 33n * 10n ** 18n, memo: '', metadata: '0x' as const, caller: ALICE }
+    await act(async () => {
+      wallet.confirm(sentHash(1))
+      const mined = await wallet.client.getTransactionReceipt({ hash: sentHash(1) })
+      Object.assign(mined, { logs: [receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, args)] })
+    })
+    await waitUntil(() => !!receipt())
+    expect(receipt()?.textContent).toContain('You supported Project')
+    expect(receipt()?.textContent).toContain('Project received 19 USDC')
+    expect(receipt()?.textContent).toContain('33 TKN')
+    expect(receipt()?.textContent).not.toContain('20 USDC')
+    expect(receipt()?.textContent).not.toContain('700 TKN')
+    expect(receipt()?.querySelector('a')?.href).toContain(sentHash(1))
+    expect(wallet.writes().map(write => write.functionName)).toEqual(['pay'])
+  })
+
+  it.each([false, true])('shows only the confirmed router destination amount when the destination is identified (%s)', async hasDestination => {
+    const [router] = knownPaymentRouterEntries(1)
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal: router, viaRouter: true }], terminals: [router] })
+    await reviewPayment('7')
+    await confirmReview()
+    await waitUntil(() => wallet.awaits(sentHash(1)))
+    await act(async () => {
+      wallet.confirm(sentHash(1))
+      if (!hasDestination) return
+      const payment = { rulesetId: 2n, projectId: 42n, payer: router, beneficiary: ALICE, newlyIssuedTokenCount: 0n }
+      const amount = { token: USDC, value: 312n, decimals: 2, currency: 1 }
+      const mined = await wallet.client.getTransactionReceipt({ hash: sentHash(1) })
+      Object.assign(mined, { logs: [
+        receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, { ...payment, caller: router, rulesetCycleNumber: 1n, amount: amount.value, memo: '', metadata: '0x' }),
+        receiptEvent(jbMultiTerminalAbi, 'HookAfterRecordPay', terminal, { hook: BOB, caller: router, specificationAmount: 0n,
+          context: { ...payment, amount, forwardedAmount: amount, weight: 1n, hookMetadata: '0x', payerMetadata: '0x' } }),
+      ] })
+    })
+    await waitUntil(() => !!receipt())
+    expect(receipt()).not.toBeNull()
+    if (hasDestination) expect(receipt()?.textContent).toContain('Project received 3.12 0x4444…4444')
+    expect(receipt()?.textContent).not.toContain('7 ETH')
+    expect(receipt()?.textContent).not.toContain('Tokens received')
+  })
+
+  it('shows a Safe receipt only after the execution hash is authenticated', async () => {
+    m.safe = true
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal }], terminals: [terminal] })
+    await reviewPayment('3')
+    await confirmReview()
+    await waitUntil(() => !!button('Done', false))
+    await click('Done')
+    expect(receipt()).toBeNull()
+    const { writeHolds } = await import('@/lib/write-holds')
+    const proposal = sentHash(1)
+    const execution = sentHash(200)
+    const held = writeHolds.list({ account: ALICE, chainId: 1 }).find(({ record }) => record.hash === proposal)!
+    const readTransaction = wallet.client.getTransaction.getMockImplementation()!
+    await wallet.client.getTransaction.withImplementation(async args => {
+      const transaction = await readTransaction(args)
+      if (args.hash !== execution) return transaction
+      const call = held.record.call
+      return { ...transaction, input: encodeFunctionData({ abi: SAFE_EXEC_ABI, functionName: 'execTransaction',
+        args: [call.to, BigInt(call.value), call.data, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, '0x'] }) }
+    }, async () => {
+      await act(async () => {
+        wallet.confirm(execution)
+        const mined = await wallet.client.getTransactionReceipt({ hash: execution })
+        const { blockHash, blockNumber, transactionIndex, transactionHash } = mined
+        Object.assign(mined, { to: ALICE, logs: [{ address: ALICE, blockHash, blockNumber, transactionHash, transactionIndex, logIndex: 0, removed: false,
+          topics: [toEventSelector('ExecutionSuccess(bytes32,uint256)'), proposal], data: encodeAbiParameters([{ type: 'uint256' }], [0n]) }] })
+        await held.handle.onExecuted(wallet.client as never, execution)
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitUntil(() => !!receipt())
+    })
+    expect(receipt()?.textContent).toContain('3 ETH')
+    expect(receipt()?.querySelector('a')?.href).toContain(execution)
+    expect(wallet.writes()).toEqual([{ functionName: 'pay', account: ALICE }])
+  })
+})
+
 describe('a held payment closed while it is followed', () => {
   it('shows the payment once it confirms, and never offers it again as a new one: one send', async () => {
     await reviewPayment()
@@ -737,10 +838,12 @@ describe('an approval whose receipt watch gives up', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200_000) })
     vi.useRealTimers()
     expect(wallet.writes()).toEqual([{ functionName: 'approve', account: ALICE }])
+    expect(host.querySelector('[aria-label="Payment receipt"]')).toBeNull()
     // The approval lands after the watch ended; the hold's follower sees it as the page regains focus.
     await act(async () => wallet.confirm(sentHash(1)))
     m.queries.payAuthorization = { data: { kind: 'none' }, refetch: vi.fn(async () => ({ data: { kind: 'none' } })) }
     await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(host.querySelector('[aria-label="Payment receipt"]')).toBeNull()
     // Trying again reads the allowance the approval set, and reviews only the payment.
     await confirmReview()
     await waitUntil(() => wallet.writes().length === 2)
@@ -776,6 +879,8 @@ describe('a payment sequence the page reloads in the middle of', () => {
 
   it('never pays twice: a payment that landed while away finishes on the saved sequence', async () => {
     m.token = 'erc20'
+    const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][1]
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('erc20'), terminal }], terminals: [terminal] })
     await reviewPayment()
     await confirmReview()
     await waitUntil(() => wallet.awaits(sentHash(1)))
@@ -787,15 +892,25 @@ describe('a payment sequence the page reloads in the middle of', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200_000) })
     vi.useRealTimers()
     await reload()
-    await act(async () => wallet.confirm(sentHash(2)))
-    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => {
+      wallet.confirm(sentHash(2))
+      const mined = await wallet.client.getTransactionReceipt({ hash: sentHash(2) })
+      Object.assign(mined, { logs: [receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, { rulesetId: 2n, rulesetCycleNumber: 1n,
+        projectId: 42n, payer: ALICE, beneficiary: ALICE, amount: 1_000_000n, newlyIssuedTokenCount: 0n, memo: '', metadata: '0x', caller: ALICE })] })
+      window.dispatchEvent(new Event('focus'))
+    })
     m.queries.payAuthorization = { data: { kind: 'none' }, refetch: vi.fn(async () => ({ data: { kind: 'none' } })) }
 
-    await enterAmount()
+    await enterAmount('9')
     // The restored sequence offers its review again; the payer confirms it.
     if (!wallet.openReviews && button('Pay', false)?.disabled === false) await click('Pay')
     await confirmReview()
-    await waitUntil(() => false)
+    await waitUntil(() => !!host.querySelector('[aria-label="Payment receipt"]'))
+    const receipt = host.querySelector('[aria-label="Payment receipt"]')
+    expect(receipt?.textContent).toContain('Payment confirmed')
+    expect(receipt?.textContent).toContain('1 USDC paid on')
+    expect(receipt?.textContent).not.toContain('9 USDC')
+    expect(receipt?.querySelector('a')?.href).toContain(sentHash(2))
     expect(wallet.writes().map(write => write.functionName)).toEqual(['approve', 'pay'])
   })
 })
@@ -2070,6 +2185,42 @@ describe('NFT purchases and the active collection', () => {
   beforeEach(() => {
     m.queries.nativeInventory = shopOf(COLLECTION)
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it('shows only minted quantities using the reviewed item artwork after checkout clears the cart', async () => {
+    const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][1]
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal }], terminals: [terminal] })
+    m.queries.payShopRoutes = { data: { [`${NATIVE.toLowerCase()}:false:${terminal.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } } }
+    m.queries.shopMedia = { 1: { name: 'Hat', image: '/hat.png' } }
+    await mount()
+    await chooseHat(2)
+    await click('Pay')
+    await confirmReview()
+    await waitUntil(() => wallet.awaits(sentHash(1)))
+    m.queries.shopMedia = { 1: { name: 'Changed artwork', image: '/other.png' } }
+    await rerender()
+    const amount = { token: NATIVE, value: hat.price * 2n, decimals: 18, currency: 61166 }
+    const payment = { rulesetId: 2n, projectId: 42n, payer: ALICE, beneficiary: ALICE, newlyIssuedTokenCount: 0n }
+    await act(async () => {
+      wallet.confirm(sentHash(1))
+      const mined = await wallet.client.getTransactionReceipt({ hash: sentHash(1) })
+      Object.assign(mined, { logs: [
+        receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, { ...payment, caller: ALICE, rulesetCycleNumber: 1n, amount: amount.value, memo: '', metadata: '0x' }),
+        receiptEvent(jb721TiersHookAbi, 'Transfer', COLLECTION, { tokenId: 1n, from: zeroAddress, to: ALICE }),
+        receiptEvent(jb721TiersHookAbi, 'Mint', COLLECTION, { tokenId: 1n, tierId: 1n, totalAmountPaid: amount.value, beneficiary: ALICE, caller: terminal }),
+        receiptEvent(jb721TiersHookAbi, 'AddPayCredits', COLLECTION, { amount: hat.price, newTotalCredits: hat.price, account: ALICE, caller: terminal }),
+        receiptEvent(jbMultiTerminalAbi, 'HookAfterRecordPay', terminal, { hook: COLLECTION, caller: ALICE, specificationAmount: 0n, context: {
+          ...payment, amount, forwardedAmount: amount, weight: 1n, hookMetadata: '0x', payerMetadata: '0x',
+        } }),
+      ] })
+    })
+    await waitUntil(() => !!host.querySelector('[aria-label="Payment receipt"]'))
+    const receipt = host.querySelector('[aria-label="Payment receipt"]')
+    expect(cart.count).toBe(0)
+    expect(receipt?.querySelector('figcaption')?.textContent).toBe('Hat')
+    expect(receipt?.querySelector('img')?.getAttribute('src')).toBe('/hat.png')
+    expect(receipt?.textContent).toContain('Shop credits earned0.001 ETH')
+    expect(wallet.writes().map(write => write.functionName)).toEqual(['pay'])
   })
 
   it('uses the selected hook’s oracle for shop credit and item checkout, including after a collection change', async () => {

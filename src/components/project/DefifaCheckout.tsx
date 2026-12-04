@@ -12,6 +12,7 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { SAVED_SEQUENCE_LINE } from '@/lib/reviewed-send'
 import { hashOf, liveStep, reviewedCall, useReviewedAction, type ReviewedRun, type TxRequest } from '@/hooks/useReviewedAction'
 import { DEFIFA_HOLDINGS_QUERY_PREFIX, NFT_CHECKOUT_PREVIEW_PAGE_SIZE, SHOP_721_QUERY_PREFIX, useShop721Media, type Shop } from '@/hooks/useShop721'
+import { ProjectPaymentReceipt, type ProjectPaymentReceiptProps } from '@/components/project/ProjectPaymentReceipt'
 import { NftCheckoutCard } from '@/components/project/NftCheckoutCard'
 import { ShopMediaStatus } from '@/components/project/ShopMediaStatus'
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS, CHECKOUT_ACTION_BUTTON_CLASS } from '@/components/project/CheckoutAmountRow'
@@ -38,9 +39,10 @@ type Review = {
   prepared: PreparedDefifaPay
   approval: TxRequest | null
   symbol: string
-  selection: { id: number; name: string }[]
+  projectName: string
+  selection: NonNullable<ProjectPaymentReceiptProps['items']>
 }
-type Step = 'review' | 'approval' | 'mint' | 'verified' | 'failed'
+type Step = 'review' | 'approval' | 'mint' | 'failed' | { verifiedHash: Hex }
 const message = (error: unknown) => error instanceof Error ? friendlyError(error) : 'Unable to prepare this mint.'
 const preparationEvidence = (prepared: PreparedDefifaPay) => JSON.stringify([prepared.selectedTiers, prepared.effectiveDelegates], (_, value) => typeof value === 'bigint' ? value.toString() : value)
 const samePreparation = (a: PreparedDefifaPay, b: PreparedDefifaPay) =>
@@ -50,7 +52,7 @@ const samePreparation = (a: PreparedDefifaPay, b: PreparedDefifaPay) =>
   preparationEvidence(a) === preparationEvidence(b)
 
 /** Native NFT selection, with SDK-owned pricing, delegation and receipt proof. */
-export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainId; projectId: number; shop: Shop }) {
+export function DefifaCheckout({ chainId, projectId, projectName = `Project ${projectId}`, shop }: { chainId: JBChainId; projectId: number; projectName?: string; shop: Shop }) {
   const { address, isConnected, openSignIn } = useWallet()
   const flowSignal = useUnmountSignal()
   const client = usePublicClient({ chainId }) as PublicClient | undefined
@@ -62,6 +64,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
   const visibleTiers = shop.tiers.slice(visiblePage * NFT_CHECKOUT_PREVIEW_PAGE_SIZE, (visiblePage + 1) * NFT_CHECKOUT_PREVIEW_PAGE_SIZE)
   const media = useShop721Media(chainId, shop, visibleTiers.map(tier => tier.id))
   const mediaById = media.data
+  const [selectedImages, setSelectedImages] = useState<Record<number, string | undefined>>({})
   const [delegate, setDelegate] = useState('')
   const [delegateOpen, setDelegateOpen] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
@@ -92,6 +95,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
     setReview(null)
     setPreparing(false)
     setQuantities({})
+    setSelectedImages({})
     setPage(0)
     setError(null)
   }, [identity, client])
@@ -121,7 +125,12 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
       const token = prepared.inventory.pricing.token
       const allowance = token.toLowerCase() === NATIVE_TOKEN.toLowerCase() ? prepared.amount : await client.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [address, prepared.transaction.address] })
       if (flowSignal().aborted || generation.current !== attempt) return
-      setReview({ generation: attempt, chainId, projectId, account: address, client, hook: shop.hook, tierIds, delegate: (delegate || zeroAddress) as Address, prepared, symbol: shop.pricing.symbol, selection: shop.tiers.filter(tier => quantities[tier.id]).map(tier => ({ id: tier.id, name: tier.name ?? `Tier #${tier.id}` })), approval: allowance < prepared.amount ? { ...buildErc20ApproveRequest({ chainId, token, spender: prepared.transaction.address, amount: prepared.amount }), value: 0n, label: 'Approve Defifa mint payment' } : null })
+      const selection = prepared.selectedTiers.map(({ tierId, count }) => {
+        const id = Number(tierId)
+        return { tierId: id, name: shop.tiers.find(tier => tier.id === id)?.name ?? `Tier #${id}`,
+          image: mediaById?.[id]?.image ?? selectedImages[id], quantity: Number(count) }
+      })
+      setReview({ generation: attempt, chainId, projectId, account: address, client, hook: shop.hook, tierIds, delegate: (delegate || zeroAddress) as Address, prepared, symbol: shop.pricing.symbol, projectName, selection, approval: allowance < prepared.amount ? { ...buildErc20ApproveRequest({ chainId, token, spender: prepared.transaction.address, amount: prepared.amount }), value: 0n, label: 'Approve Defifa mint payment' } : null })
       setStep('review')
       setSubmitted(null)
       submissionStarted.current = false
@@ -196,7 +205,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
   }
   const active = tx
   const verify = async () => {
-    if (!review || !submitted || !active.receipt || checking || step === 'verified' || step === 'failed') return
+    if (!review || !submitted || !active.receipt || checking || typeof step === 'object' || step === 'failed') return
     setChecking(true)
     setError(null)
     try {
@@ -226,7 +235,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
         await queries.invalidateQueries({ queryKey: [...SHOP_721_QUERY_PREFIX, review.chainId, review.projectId] })
         await queries.invalidateQueries({ queryKey: ['payNftProtocol', review.chainId, review.projectId] })
         await queries.invalidateQueries({ queryKey: [...DEFIFA_HOLDINGS_QUERY_PREFIX, review.chainId, review.projectId] })
-        setStep('verified')
+        setStep({ verifiedHash: active.receipt.transactionHash })
       }
     } catch (reason) {
       if (reason instanceof DefifaNftTransactionRevertedError && reason.chainId === review.chainId && reason.hash.toLowerCase() === active.receipt.transactionHash.toLowerCase()) {
@@ -259,6 +268,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
     generation.current += 1
     setReview(null)
     setQuantities({})
+    setSelectedImages({})
     setSubmissionUnknown(false)
     setSubmitted(null)
     submissionStarted.current = false
@@ -272,6 +282,10 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
   const amountSymbol = review?.symbol ?? shop.pricing.symbol
   const frozenAmount = review ? `${formatUnits(review.prepared.amount, review.prepared.inventory.pricing.decimals)} ${review.symbol}` : ''
   const busy = tx.busy || checking
+  if (review && typeof step === 'object') {
+    return <ProjectPaymentReceipt projectName={review.projectName} chainId={review.chainId} paidAmount={frozenAmount}
+      items={review.selection} txHash={step.verifiedHash} onDone={closeReview} />
+  }
   return <DefifaRecovery chainId={chainId} projectId={projectId} account={address} hook={shop.hook} actions={['pay']} active={!!review}><div className="space-y-4">
     <ShopMediaStatus failed={media.hasFailures} fetching={media.isFetching} retry={media.refetch} />
     <p className="text-sm text-smoke-600">Protocol phase: {defifaPhaseLabel(shop.phase)}</p>
@@ -286,7 +300,12 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
             return <NftCheckoutCard key={tier.id} tierId={tier.id} name={name} image={mediaById?.[tier.id]?.image} qty={quantity}
               priceLabel={shopPriceLabel(tier, shop.pricing)}
               soldOut={tier.remaining === 0} busy={!allowed || !!review || preparing} canAdd={canAdd}
-              onSelect={() => { if (canAdd) setQuantities(q => ({ ...q, [tier.id]: 1 })) }}
+              onSelect={() => {
+                if (!canAdd) return
+                const image = mediaById?.[tier.id]?.image
+                setSelectedImages(images => ({ ...images, [tier.id]: image }))
+                setQuantities(q => ({ ...q, [tier.id]: 1 }))
+              }}
               onAdd={() => setQuantities(q => ({ ...q, [tier.id]: quantity + 1 }))}
               onRemove={() => setQuantities(q => ({ ...q, [tier.id]: quantity - 1 }))} />
           })}
@@ -307,7 +326,7 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
       {selectedTiers.length ? <div aria-label="Selected NFTs" className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
         {selectedTiers.map(tier => {
           const quantity = quantities[tier.id]
-          return <NftCartLine key={tier.id} tierId={tier.id} name={tier.name ?? `Tier #${tier.id}`} image={mediaById?.[tier.id]?.image} quantity={quantity} price={shopPriceLabel(tier, shop.pricing)}
+          return <NftCartLine key={tier.id} tierId={tier.id} name={tier.name ?? `Tier #${tier.id}`} image={mediaById?.[tier.id]?.image ?? selectedImages[tier.id]} quantity={quantity} price={shopPriceLabel(tier, shop.pricing)}
             onRemove={() => setQuantities(q => ({ ...q, [tier.id]: quantity - 1 }))}
             onAdd={() => setQuantities(q => ({ ...q, [tier.id]: quantity + 1 }))}
             removeDisabled={preparing || !!review} addDisabled={preparing || !!review || count >= MAX_DEFIFA_ACTION_NFTS || quantity >= tier.remaining} />
@@ -327,11 +346,11 @@ export function DefifaCheckout({ chainId, projectId, shop }: { chainId: JBChainI
       { label: 'Chain ID', value: review.chainId },
       { label: 'Project ID', value: review.projectId },
       { label: 'NFT collection', value: review.hook, mono: true },
-      ...review.prepared.selectedTiers.map(tier => ({ label: `Tier ${tier.tierId}: ${review.selection.find(selected => BigInt(selected.id) === tier.tierId)?.name ?? 'NFT'}`, value: `${tier.count} NFTs × ${formatUnits(tier.unitPrice, review.prepared.inventory.pricing.decimals)} ${review.symbol}` })),
+      ...review.prepared.selectedTiers.map(tier => ({ label: `Tier ${tier.tierId}: ${review.selection.find(selected => BigInt(selected.tierId) === tier.tierId)?.name ?? 'NFT'}`, value: `${tier.count} NFTs × ${formatUnits(tier.unitPrice, review.prepared.inventory.pricing.decimals)} ${review.symbol}` })),
       { label: 'Payment', value: frozenAmount, strong: true },
       ...(review.approval ? [{ label: 'Payment approval spender', value: review.prepared.transaction.address, mono: true }] : []),
       ...review.prepared.effectiveDelegates.map(effect => ({ label: `Tier ${effect.tierId} voting delegate`, value: effect.delegate, mono: true })),
-    ] : []} steps={[...(review?.approval ? [{ title: 'Approve Defifa mint payment' }] : []), { title: 'Mint Defifa NFTs' }]} activeIndex={liveStep(tx, review?.approval ? [0, 1] : [0], review?.approval && step !== 'mint' && approvalBlock === undefined ? 0 : review?.approval ? 1 : 0)} start={!submitted && !submissionUnknown && step !== 'failed' ? () => void confirm() : undefined} startKey={approvalBlock} next={step === 'failed' ? { label: 'Close review', onClick: closeReview } : submitted ? { label: 'Recheck confirmation', onClick: () => void verify(), disabled: submissionUnknown || !active.receipt } : (error || tx.error) && !submissionUnknown ? { label: 'Try again', onClick: () => void confirm() } : null} busy={busy} complete={step === 'verified'} status={submissionUnknown ? 'The wallet submission is unconfirmed. Check your wallet before taking further action. This mint has not been verified.' : step === 'verified' ? 'NFT mint verified onchain.' : submitted ? active.notice ?? `${submitted.safe ? 'Safe proposal' : 'Submitted transaction'} ${active.hash ?? submitted.hash}` : approvalBlock !== undefined ? 'Payment approval verified. Confirm the NFT mint.' : undefined} error={error ?? tx.error}>
+    ] : []} steps={[...(review?.approval ? [{ title: 'Approve Defifa mint payment' }] : []), { title: 'Mint Defifa NFTs' }]} activeIndex={liveStep(tx, review?.approval ? [0, 1] : [0], review?.approval && step !== 'mint' && approvalBlock === undefined ? 0 : review?.approval ? 1 : 0)} start={!submitted && !submissionUnknown && step !== 'failed' ? () => void confirm() : undefined} startKey={approvalBlock} next={step === 'failed' ? { label: 'Close review', onClick: closeReview } : submitted ? { label: 'Recheck confirmation', onClick: () => void verify(), disabled: submissionUnknown || !active.receipt } : (error || tx.error) && !submissionUnknown ? { label: 'Try again', onClick: () => void confirm() } : null} busy={busy} status={submissionUnknown ? 'The wallet submission is unconfirmed. Check your wallet before taking further action. This mint has not been verified.' : submitted ? active.notice ?? `${submitted.safe ? 'Safe proposal' : 'Submitted transaction'} ${active.hash ?? submitted.hash}` : approvalBlock !== undefined ? 'Payment approval verified. Confirm the NFT mint.' : undefined} error={error ?? tx.error}>
       <p className="text-sm text-smoke-600">Minting to your account updates voting delegation for all your NFTs in each selected tier, including NFTs you already hold. A blank delegate preserves the native contract default.</p>
       <WriteRecoveryInTabNote />
     </TxProgress>
