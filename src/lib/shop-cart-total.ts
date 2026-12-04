@@ -60,8 +60,10 @@ const least = (a: bigint, b: bigint) => (a < b ? a : b)
  * id, free tiers left out. `remaining` is already the public mintable stock and
  * `credits` are in pricing units. A credit-restricted tier is paid from the
  * fresh payment alone, so credits are spent on the other tiers first. The
- * remainder is the part of `payment` no item needs. Null when nothing fits, or
- * when a shop not known to accept overspending would be left with any value.
+ * result is null when nothing fits or an exact-payment shop would have any leftover.
+ * A `selected` cart is priced first and keeps its stock, value, fresh payment
+ * and share of the item limit; the quantities returned are the extras alone.
+ * Null too when that cart names an unknown tier or cannot itself be bought.
  */
 export function shopCartSuggestion(
   tiers: readonly {
@@ -72,14 +74,15 @@ export function shopCartSuggestion(
     publicRemaining?: number
     cantBuyWithCredits: boolean
   }[],
-  { payment, pricePerUnit, pricingDecimals, credits, preventOverspending }: {
+  { payment, pricePerUnit, pricingDecimals, credits, preventOverspending, selected = {} }: {
     payment: bigint
     pricePerUnit: bigint
     pricingDecimals: number
     credits: bigint
     preventOverspending: boolean | undefined
+    selected?: Readonly<Record<number, number>>
   },
-): { quantities: Record<number, number>; remainder: bigint } | null {
+): Record<number, number> | null {
   if (payment <= 0n || pricePerUnit <= 0n) return null
   // Rounded down, as the hook values a payment.
   const fresh = shopPaymentValue(payment, pricePerUnit, pricingDecimals)
@@ -94,10 +97,22 @@ export function shopCartSuggestion(
   let total = 0n
   let restricted = 0n
   let slots = BigInt(MAX_SUGGESTED_ITEMS)
+  for (const [id, count] of Object.entries(selected)) {
+    if (count === 0) continue
+    const tier = tiers.find(t => t.id === Number(id))
+    if (!tier || !Number.isInteger(count) || count < 0 || count > (tier.publicRemaining ?? tier.remaining)) return null
+    const cost = effectiveTierPrice(tier.price, tier.discountPercent) * BigInt(count)
+    total += cost
+    if (tier.cantBuyWithCredits) restricted += cost
+    slots -= BigInt(count)
+    if (slots <= 0n) return null
+  }
+  if (total > budget || restricted > fresh) return null
+  const open = slots
   for (const { tier, cost } of priced) {
     let count = least((budget - total) / cost, slots)
     if (tier.cantBuyWithCredits) count = least(count, (fresh - restricted) / cost)
-    count = least(count, BigInt(tier.publicRemaining ?? tier.remaining))
+    count = least(count, BigInt(tier.publicRemaining ?? tier.remaining) - BigInt(selected[tier.id] ?? 0))
     if (count <= 0n) continue
     quantities[tier.id] = Number(count)
     total += count * cost
@@ -105,11 +120,9 @@ export function shopCartSuggestion(
     slots -= count
     if (slots === 0n) break
   }
-  if (total === 0n) return null
+  if (slots === open) return null
   if (preventOverspending !== false && budget !== total) return null
-  // Same amount due as the cart: credits cover unrestricted items only.
-  const due = total - shopCartCredit(total, restricted, usableCredits)
-  return { quantities, remainder: payment - shopPaymentAmount(due, pricePerUnit, pricingDecimals) }
+  return quantities
 }
 
 /**
