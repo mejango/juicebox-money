@@ -1368,7 +1368,7 @@ export function PayPanel({
     (surface?.pausePay && mode === "pay");
   const formBlocked = busy || formClosed;
   const suggestionReady = mode === "pay" && !formBlocked && !sequenceOpen && !insufficientBalance &&
-    amount === debouncedAmount && amountRaw > 0n && cartCount === 0 && canAddNft &&
+    amount === debouncedAmount && amountRaw > 0n && (cartCount === 0 || usingSuggestion) && canAddNft &&
     !inventory.isError && !shopCreditsLoading && !shopCreditsFailed && !shopRoutesLoading && !shopRoutesFailed &&
     context && !context.viaRouter && surface?.terminals.some(t => isAddressEqual(t, context.terminal)) &&
     shopMatchesToken;
@@ -1379,6 +1379,20 @@ export function PayPanel({
       credits: shopCredits, preventOverspending: inventoryShop?.configFlags?.preventOverspending,
     });
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop]);
+  // A refreshed offer can extend a selection only while it still covers every chosen item.
+  const offered = suggestion && shop && Object.entries(cart).every(([id, quantity]) => quantity <= (suggestion.quantities[Number(id)] ?? 0))
+    ? shop.tiers.flatMap(tier => {
+        const quantity = (suggestion.quantities[tier.id] ?? 0) - (cart[tier.id] ?? 0);
+        return quantity > 0 ? [{ tier, quantity }] : [];
+      })
+    : [];
+  const acceptOffered = (rows: typeof offered) => {
+    if (!shop) return;
+    const next = { ...cart };
+    for (const { tier, quantity } of rows) next[tier.id] = (next[tier.id] ?? 0) + quantity;
+    setAcceptedSuggestion(suggestionKey(next));
+    for (const { tier } of rows) setQuantity(tier.id, next[tier.id], undefined, shop.hook);
+  };
   const additionalPayment = usingSuggestion && mode === "pay" && nftReady && shopMatchesToken &&
     amount === debouncedAmount && amountRaw > cartTotalInToken
       ? `${formatUnits(amountRaw - cartTotalInToken, decimals)} ${symbol}`
@@ -1387,9 +1401,11 @@ export function PayPanel({
     selectedShopRoute?.pricePerUnit && amount === debouncedAmount &&
     (amountRaw < cartTotalInToken || (inventoryShop?.configFlags?.preventOverspending !== false &&
       shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricingDecimals) + shopCredits !== cartTotal))
-      ? "The payment no longer fits these items. Adjust the amount or edit your cart."
+      ? offered.length ? "Add the remaining suggested items or adjust the amount to pay for your selection."
+        : "The payment no longer fits these items. Adjust the amount or edit your cart."
       : null;
-  const displayedRemainder = suggestion && suggestion.remainder > 0n
+  // Once items are chosen, the remainder is what the chosen cart leaves, not what the whole offer would.
+  const displayedRemainder = !usingSuggestion && suggestion && suggestion.remainder > 0n
     ? `${formatUnits(suggestion.remainder, decimals)} ${symbol}` : additionalPayment;
   const cartBlocked = !!suggestionAmountError || mode === "pay" && shopCheckoutBlocked({
     count: cartCount,
@@ -2085,29 +2101,30 @@ export function PayPanel({
         ) : null}
       </div>
 
-      {suggestion && shop ? (
+      {offered.length > 0 && shop ? (
         <div className="mt-3 space-y-2 text-sm">
-          <p>Paying this could get you</p>
-          <ul className="flex flex-wrap gap-x-3 gap-y-2">
-            {shop.tiers.filter(tier => suggestion.quantities[tier.id]).map(tier => {
+          <p>Paying could get you</p>
+          <ul className="space-y-2">
+            {offered.map(row => {
+              const { tier } = row;
               const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
               const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
               return (
-                <li key={tier.id} className="flex min-w-0 max-w-full items-center gap-2">
+                <li key={tier.id} className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white text-[10px] text-smoke-500">
                     <NftCheckoutImage image={tier.image ?? registered?.image} name={name} imageAlt="" className="h-full w-full object-contain" fallback={`#${tier.id}`} />
                   </span>
-                  <span className="min-w-0 break-words">{suggestion.quantities[tier.id]} × {name}</span>
+                  <span className="min-w-0 flex-1 break-words text-xs font-medium text-ink">{row.quantity} × {name}</span>
+                  <button type="button" aria-label={`Add ${name}`} onClick={() => acceptOffered([row])}
+                    className="shrink-0 rounded-full border border-smoke-300 px-3 py-1 text-xs font-medium text-ink">
+                    Add
+                  </button>
                 </li>
               );
             })}
           </ul>
-          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2"
-            onClick={() => {
-              setAcceptedSuggestion(suggestionKey(suggestion.quantities));
-              for (const [id, quantity] of Object.entries(suggestion.quantities)) setQuantity(Number(id), quantity, undefined, shop.hook);
-            }}>
-            Add
+          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2" onClick={() => acceptOffered(offered)}>
+            Add all
           </button>
         </div>
       ) : null}

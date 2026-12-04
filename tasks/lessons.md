@@ -98,3 +98,5 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - 2026-11-07: Local renders with no keys rate-limit and fake failures. Check new code against real data by forwarding `/api` and juicebox.center RPC to live juicebox.money through Playwright routes, and compare with the live page before believing a data symptom.
 
 - Explain suggested shop items in terms of the payment, show the artwork beside each name and quantity, and keep the action label short.
+
+- Match suggested items to the cart layout when the payer can choose rows. Give each row an Add action, keep Add all available for the rest, and exercise both against the same typed payment.

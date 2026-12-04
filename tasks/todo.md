@@ -583,3 +583,19 @@ The production browser fixture measured 128 px at a 390 px viewport and 144 px a
 ### Review
 
 The checkout tests cover one suggested tier with two copies and three distinct suggested tiers. They verify the heading, names, thumbnail sources, missing and failed artwork, and the Add action. The single-tier checkout still sends the amount entered by the payer.
+
+# Individual payment suggestion rows
+
+## Plan refinement
+- **Objective:** Show one cart-like suggested tier per row, with an Add action for that quantity and Add all beneath the list.
+- **System fit:** PayPanel already owns eligibility, the active collection, the typed payment and its accepted-cart key. Selection changes cart state only and review still owns the payment.
+- **Reuse and simplicity:** Reuse the full verified offer, subtract matching accepted quantities, use a single acceptance handler, and keep the existing artwork and cart row spacing.
+- **Evidence and unknowns:** The old offer disappears once any cart item exists. A partial cart may leave an exact-payment shop with a remainder, so completing the set must stay available even if checkout is blocked.
+- **Verification:** Check individual then bulk selection, original amount, remainder, stale offers, strict shops, payment metadata and narrow-screen layout. Review the diff before push and merge after CI.
+- **Resource budget:** One isolated change per client. Reuse existing payment fixtures, focused tests and normal CI.
+
+- [x] Implement row and bulk selection through the existing cart.
+- [x] Match the cart layout, review row and bulk selection, and run the affected regression checks.
+
+### Review
+Six focused payment tests passed, including partial selection, cumulative Add all, the exact-payment guard, per-tier artwork, stale offers, and the amount entering review. The ordinary client release workflow checks the production build, browser and budget before merge.
