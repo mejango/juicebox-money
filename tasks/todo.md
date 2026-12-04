@@ -607,3 +607,11 @@ Six focused payment tests passed, including partial selection, cumulative Add al
 - **Evidence and unknowns:** The hosted bundle differs from local output. Hosted CI decides merge readiness.
 - **Verification:** Rerun payment, cart presentation and image tests, the budget, and required CI.
 - **Resource budget:** Keep this change in the row and its caller and retain existing limits.
+
+## Plan refinement
+- **Objective:** Give suggested and selected artwork a larger square frame with a subtle outline while preserving the individual and bulk row actions.
+- **System fit:** Both row types now use NftCartLine. The existing QuantityStepper handles the selected cart controls.
+- **Reuse and simplicity:** Apply thumbnail sizing and the neutral border once and reuse the existing shop stepper where the cart formerly duplicated it.
+- **Evidence and unknowns:** Both previous hosted builds missed the aggregate budget by 0.1 KiB. Keep its existing threshold and verify the final build.
+- **Verification:** Check rendered 56 px and 64 px frames, 1 px border, fallback and control alignment, named buttons, quantities and the actual remaining payment.
+- **Resource budget:** Reuse existing components and browser checks. Keep styling scoped to checkout rows.

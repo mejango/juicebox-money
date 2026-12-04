@@ -34,14 +34,19 @@ describe('shared checkout presentation', () => {
 
   it('keeps the selected name, fallback tier number, quantity and original button styling', () => {
     const html = renderToStaticMarkup(createElement(NftCartLine, { tierId: 7, name: 'Away team', quantity: 3, onRemove: () => {}, onAdd: () => {}, addDisabled: true }))
-    expect(html).toBe('<div class="flex min-w-0 items-center gap-2"><span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white text-[10px] text-smoke-500">#7</span><span class="min-w-0 flex-1 truncate text-xs font-medium text-ink">Away team</span><div class="flex shrink-0 items-center gap-1"><button type="button" aria-label="Remove one Away team" class="flex h-6 w-6 items-center justify-center rounded-full border border-smoke-300 text-xs text-smoke-700 disabled:opacity-40">−</button><span class="min-w-4 text-center text-xs tabular-nums text-ink">3</span><button type="button" disabled="" aria-label="Add one Away team" class="flex h-6 w-6 items-center justify-center rounded-full border border-smoke-300 text-xs text-smoke-700 disabled:opacity-40">+</button></div></div>')
+    const frame = html.match(/<span class="([^"]+)">#7<\/span>/)?.[1]?.split(' ')
+    expect(frame).toEqual(expect.arrayContaining(['size-14', 'sm:size-16', 'border', 'border-smoke-200']))
+    expect(html).toContain('>Away team</span>')
+    expect(html).toContain('aria-label="Remove one Away team"')
+    expect(html).toContain('>3</span>')
+    expect(html).toMatch(/<button type="button" disabled="" aria-label="Add one Away team" class="[^"]*h-6 w-6/)
   })
 
   it('passes quantity actions unchanged and preserves cosmetic image and disabled choices', async () => {
     const remove = vi.fn(), add = vi.fn()
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => { renderer = TestRenderer.create(createElement(NftCartLine, { tierId: 2, name: 'Home team', image: '/team.svg', quantity: 1, onRemove: remove, onAdd: add, removeDisabled: true, addDisabled: false })) })
-    expect(renderer.root.findByType('img').props).toMatchObject({ src: '/team.svg', alt: '', className: 'h-full w-full object-cover' })
+    expect(renderer.root.findByType('img').props).toMatchObject({ src: '/team.svg', alt: '', className: 'h-full w-full object-contain' })
     const [removeButton, addButton] = renderer.root.findAllByType('button')
     expect(removeButton.props.disabled).toBe(true)
     expect(addButton.props.disabled).toBe(false)

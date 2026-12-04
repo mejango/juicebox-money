@@ -272,11 +272,9 @@ type ShopInfo = {
     discountPercent: number;
     remaining: number;
     publicRemaining: number;
-    initial: number;
     unlimited: boolean;
     cantBuyWithCredits: boolean;
     name: string | null;
-    description: string | null;
     image: string | null;
   }[];
 };
@@ -295,14 +293,12 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
-      initial: tier.initial,
       unlimited: tier.initial >= TIER_UNLIMITED_SUPPLY,
       // Fail closed if a legacy store does not return flags: charging
       // fresh funds is safer than underfunding a credit-restricted mint.
       cantBuyWithCredits: tier.flags?.cantBuyWithCredits ?? true,
       // Metadata is cosmetic: a tier without it still sells.
       name: media[tier.id]?.name ?? null,
-      description: media[tier.id]?.description ?? null,
       image: media[tier.id]?.image ?? null,
     })),
   };
@@ -908,6 +904,14 @@ export function PayPanel({
         ? "USD"
         : (contexts.find((c) => c.currency === shop?.pricingCurrency)?.symbol ??
           "units");
+  const cartValueLine = (label: string, value: bigint, applied = false) => (
+    <div>
+      <span className="block text-smoke-500">{label}</span>
+      <span className={`block text-sm tabular-nums ${applied ? "text-emerald-700" : "text-ink"}`}>
+        {applied && "−"}{formatTokenAmount(value, shop?.pricingDecimals ?? 18)}{" "}{shopPricingSymbol}
+      </span>
+    </div>
+  );
   // Priced only from the collection the items were chosen in.
   const cartTotal = useMemo(() => {
     if (!shop || !cartHere) return 0n;
@@ -2164,61 +2168,18 @@ export function PayPanel({
               ))}
               {/* Priced only while the items can be bought: a kept cart shows what was chosen, not a total. */}
               {nftReady && shop && (cartAmountDue !== cartTotal || (!shopCreditsLoading && shopCredits > 0n)) ? (
-              <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
-                {cartAmountDue !== cartTotal ? (
-                  <div>
-                    <span className="block text-smoke-500">
-                      {cartCount} item{cartCount === 1 ? "" : "s"}
-                    </span>
-                    <span className="block text-sm tabular-nums text-ink">
-                      {formatTokenAmount(cartTotal, shop?.pricingDecimals ?? 18)}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : null}
-                {!shopCreditsLoading && shopCreditApplied > 0n ? (
-                  <div>
-                    <span className="block text-smoke-500">Shop credit applied</span>
-                    <span className="block text-sm tabular-nums text-emerald-700">
-                      −
-                      {formatTokenAmount(
-                        shopCreditApplied,
-                        shop?.pricingDecimals ?? 18,
-                      )}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : !shopCreditsLoading && shopCredits > 0n ? (
-                  <div>
-                    <span className="block text-smoke-500">Shop credit available</span>
-                    <span className="block text-sm tabular-nums text-ink">
-                      {formatTokenAmount(
-                        shopCredits,
-                        shop?.pricingDecimals ?? 18,
-                      )}{" "}
-                      {shopPricingSymbol}
-                    </span>
-                  </div>
-                ) : null}
-                {!shopCreditsLoading &&
-                shopCredits > 0n &&
-                restrictedCartTotal > 0n ? (
-                    <div>
-                      <span className="block text-smoke-500">
-                        {restrictedCartTotal === cartTotal
-                          ? 'These items require fresh payment'
-                          : 'Some items require fresh payment'}
-                      </span>
-                      <span className="block text-sm tabular-nums text-ink">
-                        {formatTokenAmount(
-                          restrictedCartTotal,
-                          shop?.pricingDecimals ?? 18,
-                        )}{" "}
-                        {shopPricingSymbol}
-                      </span>
-                    </div>
-                ) : null}
-              </div>
+                <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
+                  {cartAmountDue !== cartTotal && cartValueLine(`${cartCount} item${cartCount === 1 ? "" : "s"}`, cartTotal)}
+                  {!shopCreditsLoading && shopCredits > 0n && (
+                    shopCreditApplied > 0n
+                      ? cartValueLine("Shop credit applied", shopCreditApplied, true)
+                      : cartValueLine("Shop credit available", shopCredits)
+                  )}
+                  {!shopCreditsLoading && shopCredits > 0n && restrictedCartTotal > 0n && cartValueLine(
+                    restrictedCartTotal === cartTotal ? "These items require fresh payment" : "Some items require fresh payment",
+                    restrictedCartTotal,
+                  )}
+                </div>
               ) : null}
             </div>
           ) : null}

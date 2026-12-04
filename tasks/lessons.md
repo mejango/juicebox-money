@@ -100,3 +100,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - Explain suggested shop items in terms of the payment, show the artwork beside each name and quantity, and keep the action label short.
 
 - Match suggested items to the cart layout when the payer can choose rows. Give each row an Add action, keep Add all available for the rest, and exercise both against the same typed payment.
+- Give small or transparent shop artwork a visible frame in the cart. Check actual thumbnail size and border at both phone and desktop widths.
