@@ -133,7 +133,7 @@ vi.mock('@tanstack/react-query', async importOriginal => {
 })
 vi.mock('@/hooks/useShop721', async original => ({
   ...(await original<typeof import('@/hooks/useShop721')>()),
-  useShop721Media: () => ({ data: undefined }),
+  useShop721Media: () => ({ data: m.queries.shopMedia }),
   useShop721: () => ({ data: null, isSuccess: true, ...m.queries.nativeInventory as object }),
 }))
 vi.mock('@bananapus/nana-sdk-core', async original => ({
@@ -2072,16 +2072,19 @@ describe('NFT purchases and the active collection', () => {
       ...PREPARED, metadata: args.tiers ? OTHER_METADATA : PREPARED.metadata,
     })) as never
     await mount()
-    await act(async () => cart.registerItem({ tierId: 1, name: 'Hat' }, COLLECTION))
+    await act(async () => cart.registerItem({ tierId: 1, name: 'Hat', image: '/hat.svg' }, COLLECTION))
     await typeAmount('0.0025')
-    await waitUntil(() => !!button('Add suggested items', false))
-    expect(host.textContent).toContain('2 × Hat')
+    await waitUntil(() => !!button('Add', false))
+    const offer = button('Add').parentElement!
+    expect(offer.textContent).toContain('Paying this could get you')
+    expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
+    expect(offer.querySelector('li img')?.getAttribute('src')).toBe('/hat.svg')
     expect(host.textContent).toContain('Additional project payment: 0.0005 ETH')
     expect(cart.count).toBe(0)
     expect(tierCalls().every(args => !args.tiers)).toBe(true)
     expect(wallet.writeContract).not.toHaveBeenCalled()
-    await click('Add suggested items')
-    expect(button('Add suggested items', false)).toBeUndefined()
+    await click('Add')
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.quantities).toEqual({ 1: 2 })
     expect(amountField().value).toBe('0.0025')
     await waitUntil(() => tierCalls().some(args => !!args.tiers) && !button('Pay').disabled)
@@ -2096,11 +2099,42 @@ describe('NFT purchases and the active collection', () => {
     expect(request.args[6]).toBe(OTHER_METADATA)
   })
 
+  it('pairs each suggested tier with its artwork and keeps the names readable if an image fails', async () => {
+    m.queries.nativeInventory = inventoryOf({
+      hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18,
+      tiers: [hat, { ...hat, id: 2, price: hat.price * 2n }, { ...hat, id: 3, price: hat.price * 4n }],
+    })
+    m.queries.shopMedia = {
+      1: { name: 'Chef Hat', image: '/chef-hat.svg' },
+      2: { name: 'Baggies', image: '/baggies.svg' },
+      3: { name: 'Alien' },
+    }
+    await mount()
+    await typeAmount('0.007')
+    await waitUntil(() => !!button('Add', false))
+    const rows = [...button('Add').parentElement!.querySelectorAll('li')]
+    expect(rows).toHaveLength(3)
+    for (const [name, image] of [['Chef Hat', '/chef-hat.svg'], ['Baggies', '/baggies.svg']] as const) {
+      const row = rows.find(item => item.textContent?.includes(name))!
+      expect(row.textContent).toContain(`1 × ${name}`)
+      const thumbnail = row.querySelector('img')!
+      expect(thumbnail.getAttribute('src')).toBe(image)
+      expect(thumbnail.alt).toBe('')
+      await act(async () => thumbnail.dispatchEvent(new Event('error')))
+      expect(row.querySelector('img')).toBeNull()
+      expect(row.textContent).toContain(name)
+    }
+    expect(rows.find(row => row.textContent?.includes('1 × Alien'))?.querySelector('img')).toBeNull()
+    await click('Add')
+    expect(cart.quantities).toEqual({ 1: 1, 2: 1, 3: 1 })
+    expect(amountField().value).toBe('0.007')
+  })
+
   it('keeps an accepted amount and blocks payment when the suggested items become more expensive', async () => {
     await mount()
     await typeAmount('0.002')
-    await waitUntil(() => !!button('Add suggested items', false))
-    await click('Add suggested items')
+    await waitUntil(() => !!button('Add', false))
+    await click('Add')
     m.queries.nativeInventory = shopOf(COLLECTION, undefined, hat.price * 2n)
     await rerender()
     expect(amountField().value).toBe('0.002')
@@ -2112,16 +2146,16 @@ describe('NFT purchases and the active collection', () => {
   it('removes a suggestion immediately after a keystroke or loss of the active collection', async () => {
     await mount()
     await typeAmount('0.002')
-    await waitUntil(() => !!button('Add suggested items', false))
-    expect(button('Add suggested items')).toBeDefined()
+    await waitUntil(() => !!button('Add', false))
+    expect(button('Add')).toBeDefined()
     await typeAmount('0.0001')
-    expect(button('Add suggested items', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     await typeAmount('0.003')
-    await waitUntil(() => !!button('Add suggested items', false))
-    expect(button('Add suggested items')).toBeDefined()
+    await waitUntil(() => !!button('Add', false))
+    expect(button('Add')).toBeDefined()
     m.queries.payActiveNftHook = activeRead(null)
     await rerender()
-    expect(button('Add suggested items', false)).toBeUndefined()
+    expect(button('Add', false)).toBeUndefined()
     expect(cart.count).toBe(0)
   })
 

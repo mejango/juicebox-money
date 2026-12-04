@@ -109,6 +109,7 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
+import { NftCheckoutImage } from "@/components/project/NftCheckoutImage";
 import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
@@ -2085,17 +2086,28 @@ export function PayPanel({
       </div>
 
       {suggestion && shop ? (
-        <div className="mt-3 space-y-1 text-sm">
-          <p>{shop.tiers.filter(tier => suggestion.quantities[tier.id]).map(tier => {
-            const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
-            return `${suggestion.quantities[tier.id]} × ${tier.name ?? registered?.name ?? `Item #${tier.id}`}`;
-          }).join(", ")}</p>
+        <div className="mt-3 space-y-2 text-sm">
+          <p>Paying this could get you</p>
+          <ul className="flex flex-wrap gap-x-3 gap-y-2">
+            {shop.tiers.filter(tier => suggestion.quantities[tier.id]).map(tier => {
+              const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
+              const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
+              return (
+                <li key={tier.id} className="flex min-w-0 max-w-full items-center gap-2">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white text-[10px] text-smoke-500">
+                    <NftCheckoutImage image={tier.image ?? registered?.image} name={name} imageAlt="" className="h-full w-full object-contain" fallback={`#${tier.id}`} />
+                  </span>
+                  <span className="min-w-0 break-words">{suggestion.quantities[tier.id]} × {name}</span>
+                </li>
+              );
+            })}
+          </ul>
           <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2"
             onClick={() => {
               setAcceptedSuggestion(suggestionKey(suggestion.quantities));
               for (const [id, quantity] of Object.entries(suggestion.quantities)) setQuantity(Number(id), quantity, undefined, shop.hook);
             }}>
-            Add suggested items
+            Add
           </button>
         </div>
       ) : null}
