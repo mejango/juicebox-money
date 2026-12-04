@@ -79,7 +79,7 @@ import {
   type PickedPayToken,
 } from "@/lib/pay-choices";
 import { OverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
-import { contractReverted } from "@/lib/errors";
+import { shopPriceReader } from "@/lib/shop-pricing";
 import { exactUnits, excessDecimals, formatTokenAmount, formatTokenMinimum, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
 import { isCanonicalUsdc, tokenSymbol } from "@/lib/token-symbol";
@@ -304,7 +304,6 @@ type ShopPayRoute = {
   supported: boolean;
   /** Payment-token units per one whole shop-pricing unit. */
   pricePerUnit: bigint | null;
-  reason?: string;
   /** The feed could not be READ, as opposed to not existing. Temporary, and worth retrying. */
   unavailable?: boolean;
 };
@@ -732,96 +731,25 @@ export function PayPanel({
       "payShopRoutes",
       chainId,
       projectId,
+      shop?.hook,
       shop?.pricing.currency,
       shop?.pricing.decimals,
-      contexts.map(payTokenKey).join(","),
+      contexts.map(ctx => [payTokenKey(ctx), ctx.currency, ctx.decimals]),
     ],
     enabled: !!publicClient && !!shop && contexts.length > 0,
     staleTime: 60_000,
     retry: 1,
     queryFn: async (): Promise<Record<string, ShopPayRoute>> => {
-      const prices = jbV6ContractAddress[JBCoreContracts.JBPrices][chainId];
-      const entries = await Promise.all(
-        contexts.map(async (payContext) => {
-          const key = payTokenKey(payContext);
-          if (payContext.viaRouter) {
-            return [
-              key,
-              {
-                supported: false,
-                pricePerUnit: null,
-                reason: "Item checkout requires a directly accepted token.",
-              },
-            ] as const;
-          }
-
-          if (payContext.currency === shop!.pricing.currency) {
-            return [
-              key,
-              {
-                supported: true,
-                pricePerUnit: 10n ** BigInt(payContext.decimals),
-              },
-            ] as const;
-          }
-
-          if (!prices) {
-            return [
-              key,
-              {
-                supported: false,
-                pricePerUnit: null,
-                reason: "No price contract is available on this chain.",
-              },
-            ] as const;
-          }
-          // A REVERT is JBPrices_PriceFeedNotFound — the chain answered, and this pair really
-          // has no feed. A transport failure is not, and used to collapse into the same `0n`
-          // and produce the same permanent-sounding verdict about a momentary outage. Both
-          // still fail closed; only the explanation, and whether it's worth retrying, differ.
-          let pricePerUnit: bigint;
-          try {
-            pricePerUnit = await publicClient!.readContract({
-              address: prices,
-              abi: jbPricesAbi,
-              functionName: "pricePerUnitOf",
-              args: [
-                BigInt(projectId),
-                BigInt(payContext.currency),
-                BigInt(shop!.pricing.currency),
-                BigInt(payContext.decimals),
-              ],
-            });
-          } catch (error) {
-            return [
-              key,
-              contractReverted(error)
-                ? {
-                    supported: false,
-                    pricePerUnit: null,
-                    reason: "No price feed converts this payment token.",
-                  }
-                : {
-                    supported: false,
-                    pricePerUnit: null,
-                    unavailable: true,
-                    reason:
-                      "Couldn't check this token's price feed. Try again in a moment.",
-                  },
-            ] as const;
-          }
-          return [
-            key,
-            pricePerUnit > 0n
-              ? { supported: true, pricePerUnit }
-              : {
-                  supported: false,
-                  pricePerUnit: null,
-                  reason: "No price feed converts this payment token.",
-                },
-          ] as const;
-        }),
-      );
+      const priceFor = shopPriceReader(publicClient!, shop!.hook, BigInt(projectId), shop!.pricing.currency);
+      const entries = await Promise.all(contexts.map(async (ctx) => {
+        const key = payTokenKey(ctx);
+        try {
+          const pricePerUnit = ctx.viaRouter ? 0n : await priceFor(ctx);
+          return [key, { supported: pricePerUnit > 0n, pricePerUnit }] as const;
+        } catch {
+          return [key, { supported: false, pricePerUnit: null, unavailable: true }] as const;
+        }
+      }));
       return Object.fromEntries(entries);
     },
   });

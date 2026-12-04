@@ -60,6 +60,7 @@ const m = vi.hoisted(() => ({
   /** Query answers a test sets in place of the defaults, by key. */
   queries: {} as Record<string, unknown>,
   realNativeRecovery: false,
+  realShopRoutes: false,
   nativePrepared: null as unknown,
   /** The SDK's prepareUserPay, run by the real query. */
   prepareUserPay: (async () => PREPARED_DEFAULT) as (...args: unknown[]) => Promise<unknown>,
@@ -125,7 +126,7 @@ vi.mock('@tanstack/react-query', async importOriginal => {
   return { ...actual, useQueryClient: () => displayQueries,
     useQuery: (options: Parameters<typeof actual.useQuery>[0]) => options.queryKey[0] === 'prepareUserPay'
       ? actual.useQuery(options, prepareQueries)
-      : options.queryKey[0] === 'suckerGroup'
+      : options.queryKey[0] === 'suckerGroup' || (m.realShopRoutes && options.queryKey[0] === 'payShopRoutes')
       ? actual.useQuery({ ...options, retry: false }, displayQueries)
       : m.realNativeRecovery && options.queryKey[0] === DEFIFA_RECOVERY_QUERY_PREFIX[0]
       ? actual.useQuery(options, displayQueries)
@@ -242,6 +243,7 @@ beforeEach(() => {
   m.safe = false
   m.queries = {}
   m.realNativeRecovery = false
+  m.realShopRoutes = false
   m.nativePrepared = null
   m.prepareUserPay = vi.fn(async () => PREPARED)
   m.prepareBestUserPay = vi.fn(async () => null)
@@ -2064,6 +2066,55 @@ describe('NFT purchases and the active collection', () => {
   beforeEach(() => {
     m.queries.nativeInventory = shopOf(COLLECTION)
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it('uses the selected hook’s oracle for shop credit and item checkout, including after a collection change', async () => {
+    m.realShopRoutes = true
+    const oracle = '0x3333333333333333333333333333333333333333'
+    const inventoryAt = (hook: Address) => {
+      const inventory = shopOf(hook, { currency: 2, decimals: 2 }, 100n)
+      return { ...inventory, data: { ...inventory.data, pricing: { currency: 2, decimals: 2, symbol: 'USD' }, configFlags: { preventOverspending: false } } }
+    }
+    m.queries.nativeInventory = inventoryAt(COLLECTION)
+    wallet.client.readContract.mockImplementation(async (request) => {
+      const { address } = request as typeof request & { address: Address }
+      if (request.functionName === 'PRICES') return address === COLLECTION ? zeroAddress : oracle
+      // A chain-wide feed exists even while the first shop has no oracle.
+      if (request.functionName === 'pricePerUnitOf') return (address === oracle ? 2n : 1n) * 10n ** 15n
+      throw new Error('Unexpected shop read')
+    })
+    await mount()
+    await typeAmount('0.00999')
+    await vi.waitFor(() => expect(host.textContent).toContain('700 TKN'))
+    expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: COLLECTION, functionName: 'PRICES' }))
+    expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
+    expect(host.textContent).not.toContain('of shop credits')
+    expect(button('Add all', false)).toBeUndefined()
+    expect(button('Pay').disabled).toBe(false)
+    await act(async () => cart.setQuantity(1, 1, undefined, COLLECTION))
+    expect(host.textContent).toContain('No directly accepted payment token has a verified price feed')
+    expect(button('Pay').disabled).toBe(true)
+    await act(async () => cart.clear())
+
+    m.queries.nativeInventory = inventoryAt(REPLACEMENT)
+    await rerender()
+    await typeAmount('0.00999')
+    await vi.waitFor(() => expect(host.textContent).toContain('4.99 USD of shop credits'))
+    expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: oracle, functionName: 'pricePerUnitOf', args: [42n, 61166n, 2n, 18n] }))
+    await click('Add all')
+    await vi.waitFor(() => expect(host.textContent).toContain('0.99 USD of shop credits'))
+    expect(cart.count).toBe(4)
+  })
+
+  it('normalizes matching currency IDs at different decimals without an oracle read', async () => {
+    m.realShopRoutes = true
+    const inventory = shopOf(COLLECTION, { currency: 61166, decimals: 6 }, 1000000n)
+    m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
+    await mount()
+    await typeAmount('1.1234569')
+    await vi.waitFor(() => expect(host.textContent).toContain('1.123456 ETH of shop credits'))
+    expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'PRICES' }))
+    expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
   })
 
   it('shows just the new credit in shop units when an empty cart earns it without any project tokens', async () => {

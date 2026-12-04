@@ -33,7 +33,8 @@ import {
   tierMediaAssetUrl,
   tierMediaImageUrl,
 } from '@/lib/tier-metadata'
-import { MAX_SUGGESTED_ITEMS, publicShopStock } from '@/lib/shop-cart-total'
+import { shopPriceReader } from '@/lib/shop-pricing'
+import { MAX_SUGGESTED_ITEMS, publicShopStock, shopPaymentAmount } from '@/lib/shop-cart-total'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { fetchMetadataJson } from '@/lib/metadata-json'
 
@@ -341,8 +342,10 @@ export async function sellsEveryItem(
   if (!context) return false
   const { address: terminal } = await resolvePaymentTerminal(client, { chainId, projectId, token: context.token })
   if (terminal.toLowerCase() !== jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chainId]?.toLowerCase()) return false
-  const scale = 10n ** BigInt(shop.pricing.decimals)
-  const amount = (subtotal * 10n ** BigInt(context.decimals) + scale - 1n) / scale
+  const priceFor = shopPriceReader(client, shop.hook, projectId, shop.pricing.currency)
+  const pricePerUnit = await priceFor(context)
+  if (pricePerUnit === 0n) return false
+  const amount = shopPaymentAmount(subtotal, pricePerUnit, shop.pricing.decimals)
   const args = { chainId, projectId, terminal, token: context.token, amount, beneficiary: account }
   const prepared = await prepareUserPay(client, { ...args, tiers: { metadataIdTarget: shop.metadataIdTarget, tierIdsToMint: tierIds } })
   const request = buildPayTx({ ...args, metadata: prepared.metadata, minReturnedTokens: prepared.minReturnedTokens })

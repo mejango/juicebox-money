@@ -662,3 +662,14 @@ Confirmed live-tier lookup, discount and shop-denomination formatting, and omitt
 - Removing Alien and retyping 1.2 ETH offered Alien again and displayed 1 ETH of credits with the other two items retained.
 - Component and allocator regressions cover amount and beneficiary changes, provisional estimates, normalized shop pricing, exact credit consumption, restricted tiers and unknown routes. The previous cart estimate cannot authorize a payment.
 - Hosted verification measured 1982.2 KiB across all emitted scripts and 549.5 KiB on the project route. Rounded the aggregate ceiling to 1983 KiB following the release budget convention.
+
+## Plan refinement
+- **Objective:** Quote cross-currency NFT purchases and credit only with the oracle the selected hook actually uses.
+- **System fit:** The hook's immutable PRICES address controls normalization. Equal currency IDs need no oracle. Unavailable shop pricing must preserve ordinary contributions while disabling unsupported NFT checkout.
+- **Reuse and simplicity:** Share the pricing read between the pay card and its chain recovery check, using the installed ABI and the existing integer conversion. Remove unused per-route reason strings.
+- **Evidence and unknowns:** The V6 hook skips mint and credit for differing IDs with a zero oracle. A protocol-wide price may exist independently.
+- **Verification:** Exercise the live query function for equal IDs, missing and custom shop oracles, replacement hooks, earned credit and selected NFT checkout.
+- **Resource budget:** At most one hook-oracle lookup per route batch; keep same-currency reads local and run focused regressions, typecheck and lint.
+
+### Review
+The live route calculation reads the selected hook's immutable oracle only for mismatched IDs. A replacement hook gets a fresh quote. Component tests exercised the production query with no oracle, a custom oracle, an empty payment cart and a selected cart. Matching currency IDs normalized without an oracle call. Typecheck, lint and the 8 focused regressions passed.

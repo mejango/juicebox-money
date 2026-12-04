@@ -1,6 +1,6 @@
 import { JBCoreContracts, NATIVE_TOKEN, jbV6ContractAddress } from '@bananapus/nana-sdk-core'
 import type { ReviewedCall } from '@bananapus/nana-sdk-core/review'
-import type { Address, PublicClient } from 'viem'
+import { zeroAddress, type Address, type PublicClient } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { savedCheckoutCollection } from '@/lib/nft-checkout-authority'
 import { sellsEveryItem } from '@/lib/shop-read'
@@ -53,6 +53,15 @@ describe('a linked checkout suggestion', () => {
     await expect(verify()).resolves.toBe(false)
     read.mockResolvedValueOnce([{ ...tier, remainingSupply: 1 }])
     await expect(verify()).resolves.toBe(false)
+    expect(simulate).not.toHaveBeenCalled()
+  })
+
+  it('refuses an ETH-denominated destination without a native-token oracle even when a plain payment would succeed', async () => {
+    sdk.inventory.mockResolvedValueOnce({ protocol: 'jb721', hook: collection, store: collection, metadataIdTarget: collection, pricing: { decimals: 18, currency: 1 } })
+    sdk.contexts.mockResolvedValueOnce([{ token: NATIVE_TOKEN, decimals: 18, currency: 61166 }])
+    read.mockImplementation(async request => request.functionName === 'PRICES' ? zeroAddress : [tier])
+    await expect(verify()).resolves.toBe(false)
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ address: collection, functionName: 'PRICES' }))
     expect(simulate).not.toHaveBeenCalled()
   })
 
