@@ -437,3 +437,19 @@ Independent review covered signed Permit2 allowances, post-approval payment, Saf
 The payment line uses the indexed caller and funding-project fields. It only names a wallet as payer when the caller and transaction origin match and the payment has no project funding markers. Known routers use the chain-specific deployments. Fees and distributions link their source project. A payment names a distinct beneficiary, using “tokens to” when issuance or a matched buyback remint establishes delivery. Groups retain separate attribution when the roles differ. Memos remain part of their payment rows.
 
 The updated account beneficiary query preserves the same fields as the project and home queries. All 44 persisted operations were checked against mainnet and testnet. Browser fixtures exercise separate payer and recipient links at each supported viewport.
+
+## Split recipient menu copy and order
+
+## Plan refinement
+
+- **Objective:** Put Distribution caller last and display the requested permissionless distribution explanation.
+- **System fit:** Update the shared SplitsEditor used by creation and editing. Keep the existing selected value and eligibility checks.
+- **Reuse and simplicity:** Reorder the two conditional options in place and edit the existing helper sentence.
+- **Evidence and unknowns:** Latest main dfdffab1 contains the exact menu and text from the screenshots.
+- **Verification:** Render the editor with caller enabled, assert the option order and help text, and run the split-editor tests and PR checks.
+- **Resource budget:** Reuse locked dependencies and existing test fixtures for a two-line UI correction.
+- [x] Review and test the new menu order and helper copy before merging.
+
+### Review
+
+Verified option order and exact copy in rendered markup. Existing ruleset metadata preserves accurate copy for restricted payouts. All 81 focused split tests and the TypeScript check passed.

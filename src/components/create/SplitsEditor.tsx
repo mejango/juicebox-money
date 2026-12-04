@@ -195,6 +195,7 @@ export function SplitsEditor({
   allowSticky = false,
   stickyBlocked = null,
   allowCaller = false,
+  ownerMustSendPayouts = false,
 }: {
   splits: DraftSplit[]
   onChange: (splits: DraftSplit[]) => void
@@ -226,6 +227,8 @@ export function SplitsEditor({
   stickyBlocked?: string | null
   /** Offer "Distribution caller": payouts and reserved tokens only. */
   allowCaller?: boolean
+  /** Whether the ruleset restricts who can send payouts. */
+  ownerMustSendPayouts?: boolean
 }) {
   const update = (id: string, patch: Partial<DraftSplit>) => {
     onChange(splits.map(s => (s.id === id ? { ...s, ...patch } : s)))
@@ -317,11 +320,11 @@ export function SplitsEditor({
                   >
                     <option value="address">Address</option>
                     <option value="project">Project</option>
-                    {allowCaller || split.kind === 'caller' ? (
-                      <option value="caller">{CALLER_LABEL}</option>
-                    ) : null}
                     {allowHook || split.kind === 'hook' ? (
                       <option value="hook">Hook</option>
+                    ) : null}
+                    {allowCaller || split.kind === 'caller' ? (
+                      <option value="caller">{CALLER_LABEL}</option>
                     ) : null}
                   </select>
                   {split.kind === 'hook' &&
@@ -400,7 +403,9 @@ export function SplitsEditor({
               {split.kind === 'caller' ? (
                 allowCaller ? (
                   <p className="mt-2 rounded-lg bg-smoke-75 px-3 py-2 text-[11px] leading-relaxed text-smoke-700">
-                    Goes to whoever sends this distribution.
+                    {ownerMustSendPayouts
+                      ? 'Goes to whoever sends this distribution.'
+                      : 'Goes to whoever sends this distribution permissionlessly'}
                   </p>
                 ) : (
                   <p role="alert" className="mt-2 text-[11px] leading-relaxed text-error-600">
