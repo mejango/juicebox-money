@@ -176,8 +176,8 @@ export async function generateMetadata({
     ? `/@${encodeURIComponent(canonicalHandle)}`
     : `/${toUrn(urn.chainId, urn.projectId)}`;
   const pageUrl = new URL(pagePath, siteOrigin).href;
-  // Scrapers cache og:image by URL, so bake the numbers into it: the card refreshes
-  // whenever the balance or payment count moves.
+  // Scrapers cache og:image by URL, so bake the rendered inputs into it: the card
+  // refreshes whenever its design, name, tagline, logo or payment count changes.
   const preview = await getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null);
   const imageUrl = new URL(
     `/api/project-og/${urn.chainId}/${urn.projectId}?v=${previewVersion(preview)}`,
@@ -185,6 +185,7 @@ export async function generateMetadata({
   ).href;
   const description =
     tagline ?? `Support ${name} on Juicebox — transparent, onchain funding.`;
+  const imageAlt = `${name} on Juicebox`;
   return {
     title: name,
     description,
@@ -200,7 +201,7 @@ export async function generateMetadata({
           url: imageUrl,
           width: 1200,
           height: 630,
-          alt: `${name} project preview`,
+          alt: imageAlt,
           type: "image/png",
         },
       ],
@@ -209,7 +210,7 @@ export async function generateMetadata({
       card: "summary_large_image",
       title: `${name} | Juicebox`,
       description,
-      images: [imageUrl],
+      images: [{ url: imageUrl, alt: imageAlt }],
     },
   };
 }

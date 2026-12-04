@@ -20,7 +20,8 @@ const assetOrigin =
   (railwayDomain && /^[a-z0-9.-]+$/iu.test(railwayDomain)
     ? `https://${railwayDomain}`
     : siteOrigin)
-const socialImage = new URL('/assets/juicebox-social.png', assetOrigin).href
+const socialImage = new URL('/assets/juicebox-share.png', assetOrigin).href
+const socialAlt = 'Juicebox. Fund your thing. Accept money from anyone, anywhere, on your terms.'
 const siteTitle = 'Juicebox - fund your thing'
 const siteDescription = JUICEBOX_ONE_LINER
 
@@ -81,9 +82,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: socialImage,
-        width: 1296,
-        height: 738,
-        alt: 'Juicebox — fund your thing',
+        width: 1200,
+        height: 630,
+        alt: socialAlt,
         type: 'image/png',
       },
     ],
@@ -92,7 +93,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: siteTitle,
     description: siteDescription,
-    images: [socialImage],
+    images: [{ url: socialImage, alt: socialAlt }],
   },
 }
 
