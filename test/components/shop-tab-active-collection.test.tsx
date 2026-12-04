@@ -134,8 +134,10 @@ describe('adding shop items and the active collection', () => {
     await act(async () => addButton().click())
     expect(cart.quantities).toEqual({ 5: 1 })
     expect(cart.collection).toBe(COLLECTION)
-    expect(host.textContent).toContain('Checkout, 1 item')
-    expect(host.textContent).toContain('0.01 ETH →')
+    expect(host.textContent).not.toContain('Checkout,')
+    await act(async () => removeButton().click())
+    expect(cart.count).toBe(0)
+    expect(removeButton().disabled).toBe(true)
   })
 
   it.each([
@@ -188,7 +190,7 @@ describe('adding shop items and the active collection', () => {
     expect(addButton().disabled).toBe(true)
     // This collection's tier 5 is not the one in the cart: nothing to remove here, and no price for it.
     expect(removeButton().disabled).toBe(true)
-    expect(host.textContent).toContain('Review cart, 2 items')
+    expect(host.textContent).not.toContain('Review cart,')
     expect(host.textContent).not.toContain('0.02 ETH')
 
     await act(async () => addButton().click())

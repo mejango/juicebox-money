@@ -7,6 +7,7 @@ import { TreasuryCard } from '@/components/TreasuryCard'
 import { ProjectLogoWithFallback } from '@/components/ProjectLogoWithFallback'
 import { ProjectLink } from '@/components/ProjectLink'
 import { AddressLink } from '@/components/ui/AddressLink'
+import { CopyProjectAuditPrompt } from '@/components/project/CopyProjectAuditPrompt'
 import { OverviewTab } from '@/components/project/OverviewTab'
 import { ProjectStats } from '@/components/project/ProjectStats'
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
@@ -170,15 +171,16 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
           </div>
         ) : null}
         {/* Header */}
-        <header className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <header className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
+          <CopyProjectAuditPrompt urn={toUrn(urn.chainId, urn.projectId)} />
           <ProjectLogoWithFallback
             name={name}
             logoUri={logoUri}
             size={112}
             className="rounded-xl"
           />
-          <div className="min-w-0">
-            <h1 className="font-agrandir text-3xl font-medium sm:text-4xl">
+          <div className="min-w-0 sm:flex-1">
+            <h1 className="break-words font-agrandir text-3xl font-medium sm:pr-36 sm:text-4xl">
               {name}
             </h1>
             {tagline ? (

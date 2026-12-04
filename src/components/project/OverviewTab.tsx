@@ -3,7 +3,6 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { Expandable } from "@/components/Expandable";
 import { ProjectLink } from "@/components/ProjectLink";
 import { RICH_CONTENT_CLASS, RichContent } from "@/components/RichContent";
-import { CopyProjectAuditPrompt } from "@/components/project/CopyProjectAuditPrompt";
 import { FundingChart } from "@/components/project/FundingChart";
 import { RevnetPriceCard } from "@/components/project/RevnetPriceCard";
 import { OverviewShopPreviewHost } from "@/components/project/ShopCartProvider";
@@ -144,10 +143,7 @@ export function OverviewTab({
       <OverviewShopPreviewHost />
       {description || links.length > 0 ? (
         <section>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="font-agrandir text-xl font-medium">About</h2>
-            <CopyProjectAuditPrompt urn={toUrn(chainId, projectId)} />
-          </div>
+          <h2 className="mb-3 font-agrandir text-xl font-medium">About</h2>
           {description ? (
             <Expandable className="card p-5">
               <RichContent

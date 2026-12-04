@@ -1277,9 +1277,9 @@ export function PayPanel({
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop, cart]);
   const quantities = suggestion ?? {};
   const offered = suggestion && shop ? shop.tiers.filter(tier => quantities[tier.id]) : [];
-  const acceptOffered = (tiers: typeof offered) => {
+  const acceptOffered = (id: number) => {
     if (!shop) return;
-    for (const { id } of tiers) setQuantity(id, (cart[id] ?? 0) + quantities[id], undefined, shop.hook);
+    setQuantity(id, (cart[id] ?? 0) + quantities[id], undefined, shop.hook);
     setTypedBudgetScope(budgetScope);
   };
   const additionalPayment = usingTypedBudget && cartHere && nftReady && shopMatchesToken &&
@@ -2015,14 +2015,11 @@ export function PayPanel({
               return (
                 <li key={tier.id}>
                   <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
-                    quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered([tier])} />
+                    quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered(tier.id)} />
                 </li>
               );
             })}
           </ul>
-          <button type="button" className="font-medium text-bluebs-700 underline underline-offset-2" onClick={() => acceptOffered(offered)}>
-            Add all
-          </button>
         </div>
       ) : null}
       {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}

@@ -3,14 +3,14 @@
 import { useRef, useState } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
 
-/** Copies a project-specific audit prompt for the reader to paste into their AI. */
+/** Copies the canonical project's audit prompt from its header. */
 export function CopyProjectAuditPrompt({ urn }: { urn: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   return (
     <button
       type="button"
-      className="btn-secondary min-h-[36px] px-3 text-sm"
+      className="-mb-3 inline-flex min-h-11 items-center self-end rounded-lg text-sm text-smoke-700 transition-colors hover:text-ink hover:underline sm:absolute sm:-top-0.5 sm:right-0 sm:mb-0"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(projectAuditPrompt(urn))
