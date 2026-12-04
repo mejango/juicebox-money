@@ -1,5 +1,7 @@
 import {
+  JBCoreContracts,
   JBOmnichainDeployerContracts,
+  NATIVE_TOKEN,
   bytes32ToCidV0,
   jb721TiersHookStoreAbi,
   jbV6ContractAddress,
@@ -9,14 +11,19 @@ import {
 import {
   BASE_CURRENCY_ETH,
   BASE_CURRENCY_USD,
+  buildPayTx,
   decode721RulesetMetadata,
+  effectiveTierPrice,
   getAccountingContexts,
   getAllRulesets,
   getCurrentRuleset,
   getProjectNftInventory,
+  prepareUserPay,
+  resolvePaymentTerminal,
 } from '@bananapus/nana-sdk-core/v6'
 import { zeroAddress, type Address, type PublicClient } from 'viem'
 import type { Shop, ShopTier, TierMedia, ShopMediaResult } from '@/hooks/useShop721'
+import { readActiveNftHook, sameCollection } from '@/lib/nft-checkout-authority'
 import { contractReverted } from '@/lib/errors'
 import { appIpfsUrl } from '@/lib/format'
 import { readAllActiveTiers, readTierPage } from '@/lib/shop-tiers'
@@ -284,6 +291,51 @@ export async function readShop(
     tiers,
     configFlags,
   }
+}
+
+export type SelectedNft = { id: number; quantity: number; uri: string }
+
+/** Suggest a linked chain only for an identifiable copy of this cart and a purchase the payer
+ * could make there. A shared image, tier number or token symbol is insufficient. When direct
+ * same-currency payment cannot be simulated, the ordinary chain selector still lets them browse. */
+export async function sellsEveryItem(
+  client: PublicClient,
+  deployment: { chainId: JBChainId; projectId: number; isRevnet: boolean },
+  collection: Address,
+  items: readonly SelectedNft[],
+  account: Address,
+): Promise<boolean> {
+  if (!items.length || items.some(item => !item.uri || item.uri.toLowerCase() === ZERO_BYTES32)) return false
+  const { chainId } = deployment
+  const projectId = BigInt(deployment.projectId)
+  const [active, shop] = await Promise.all([
+    readActiveNftHook(client, deployment),
+    getProjectNftInventory(client, { ...deployment, projectId, tierLimit: 1 }),
+  ])
+  if (!sameCollection(active, collection) || shop?.protocol !== 'jb721' || !sameCollection(shop.hook, collection)) return false
+  const tiers = await Promise.all(items.map(item => readTierPage(client, shop.store, shop.hook, BigInt(item.id), false, { size: 1n })))
+  let subtotal = 0n
+  const tierIds: bigint[] = []
+  for (const [index, item] of items.entries()) {
+    const tier = tiers[index][0]
+    if (!tier || tier.id !== item.id || tier.encodedIpfsUri.toLowerCase() !== item.uri.toLowerCase() || tier.remainingSupply < item.quantity) return false
+    subtotal += effectiveTierPrice(tier.price, tier.discountPercent) * BigInt(item.quantity)
+    for (let copy = 0; copy < item.quantity; copy++) tierIds.push(BigInt(item.id))
+  }
+  const contexts = await getAccountingContexts(client, { chainId, projectId })
+  const context = contexts.find(ctx => ctx.currency === shop.pricing.currency ||
+    (shop.pricing.currency === BASE_CURRENCY_ETH && ctx.token.toLowerCase() === NATIVE_TOKEN.toLowerCase()))
+  if (!context) return false
+  const { address: terminal } = await resolvePaymentTerminal(client, { chainId, projectId, token: context.token })
+  if (terminal.toLowerCase() !== jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chainId]?.toLowerCase()) return false
+  const scale = 10n ** BigInt(shop.pricing.decimals)
+  const amount = (subtotal * 10n ** BigInt(context.decimals) + scale - 1n) / scale
+  const args = { chainId, projectId, terminal, token: context.token, amount, beneficiary: account }
+  const prepared = await prepareUserPay(client, { ...args, tiers: { metadataIdTarget: shop.metadataIdTarget, tierIdsToMint: tierIds } })
+  const request = buildPayTx({ ...args, metadata: prepared.metadata, minReturnedTokens: prepared.minReturnedTokens })
+  // Reverts also cover reserved supply, paused payments, wallet balance/allowance and token behavior.
+  await client.simulateContract({ ...request, account })
+  return true
 }
 
 /** Valid absent/empty metadata is {}, while transport and parse failures remain retryable. */

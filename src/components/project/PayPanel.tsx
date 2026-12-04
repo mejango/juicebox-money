@@ -42,6 +42,15 @@ import {
   type PayRouteCandidate,
 } from "@bananapus/nana-sdk-core/v6";
 import { useProjectNftProtocol } from "@/hooks/useProjectNftProtocol";
+import { useActiveNftHook } from "@/hooks/useActiveNftHook";
+import {
+  assertActiveNftCollection,
+  NFT_AUTHORITY_QUERY,
+  nftPurchaseStatus,
+  sameCollection,
+  savedCheckoutCollection,
+  type NftPurchaseStatus,
+} from "@/lib/nft-checkout-authority";
 import { recoveringRead } from "@/lib/read-recovery";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -54,9 +63,10 @@ import {
   zeroAddress,
   type Address,
   type Hex,
+  type PublicClient,
 } from "viem";
 import { usePayPublicClient } from "@/hooks/usePayPublicClient";
-import { getAccount } from "@wagmi/core";
+import { getAccount, getPublicClient } from "@wagmi/core";
 import { useProjectTokenSymbol } from "@/hooks/useProjectTokenSymbol";
 import { revertedReceipt, reviewedCall, useReviewedAction, type TxRequest } from "@/hooks/useReviewedAction";
 import { useStepRun, type StepRunAction } from "@/hooks/useStepRun";
@@ -104,7 +114,9 @@ import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField"
 import dynamic from 'next/dynamic'
 import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, knownPaymentRouterEntries, readPaymentRouterEntry } from '@/lib/payment-router-entry'
-import { useLinkedPair } from '@/lib/sucker-group'
+import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
+
+const NO_NFT_ROUTES: number[] = []
 
 // The loading line is the chunk's own boundary; without it a first load falls
 // through to the route skeleton.
@@ -157,6 +169,8 @@ type ReviewedPayment = {
   terminal: Address;
   token: Address;
   cartKey: string;
+  /** The collection the reviewed items mint from, or null for a payment that buys none. */
+  collection: Address | null;
   metadata: Hex | undefined;
   /** What a tolerance the payer loosens after this payment fails is bound to. */
   payment: string;
@@ -356,6 +370,7 @@ export function PayPanel({
   const {
     quantities: cart,
     items: cartItems,
+    collection: cartCollection,
     count: cartCount,
     countsByChain,
     setQuantity,
@@ -617,6 +632,48 @@ export function PayPanel({
   const shopPending = identity.isPending || (!nativeMarket && inventory.isPending && !inventory.isError);
   const shopFailed = !shop && !nativeMarket && !!inventory.isError;
 
+  // The inventory shows a collection whether or not payments reach it. Items are added and bought
+  // only while the chain's active pay hook is that same collection: anything unread refuses, and a
+  // payment that buys nothing is never held up by it.
+  const authority = useActiveNftHook(chainId, projectId, isRevnet, !!inventoryShop);
+  const nftStatus: NftPurchaseStatus = inventoryShop
+    ? nftPurchaseStatus(authority, inventoryShop.hook)
+    : identity.isSuccess && inventory.isSuccess ? "inactive" : "checking";
+  /** The chosen items are this inventory's: a tier ID means nothing in any other collection. */
+  const cartHere = !!shop && cartCount > 0 && sameCollection(cartCollection, shop.hook);
+  const nftReady = cartCount === 0 || (cartHere && nftStatus === "active");
+  const canAddNft = !!shop && nftStatus === "active" && (cartCount === 0 || cartHere);
+  /** Chosen items that cannot be bought here now. They stay chosen until the payer decides. */
+  const cartStranded = mode === "pay" && cartCount > 0 && !nftReady && (nftStatus !== "checking" || shopFailed);
+
+  // The suggested shop can sell the exact selection. Every chain keeps its own cart and price.
+  const { deployments: linkedChains } = useLinkedDeployments([initialChainId, initialProjectId], chains);
+  const selectedNfts = cartStranded && cartHere && inventoryShop
+    ? Object.entries(cart).map(([rawId, quantity]) => {
+        const id = Number(rawId);
+        return { id, quantity, uri: inventoryShop.tiers.find(tier => tier.id === id)?.encodedIpfsUri ?? "" };
+      })
+    : [];
+  const destinations = linkedChains.filter(([cid]) => cid !== chainId);
+  const { data: nftRoutes = NO_NFT_ROUTES, isError: nftRoutesFailed } = useQuery({
+    queryKey: ["payNftRoutes", chainId, projectId, destinations, isRevnet, cartCollection, selectedNfts, address],
+    enabled: cartStranded && nftStatus === "inactive" && !!address && !!cartCollection && selectedNfts.length > 0 && destinations.length > 0,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async (): Promise<number[]> => {
+      if (!cartCollection || !address) return [];
+      const { sellsEveryItem } = await import("@/lib/shop-read");
+      const verified = await Promise.all(destinations.map(async ([cid, pid]) => {
+        const destination = { chainId: cid as JBChainId, projectId: pid, isRevnet };
+        const client = getPublicClient(wagmiConfig, { chainId: destination.chainId }) as PublicClient | undefined;
+        if (!client) return null;
+        const available = await sellsEveryItem(client, destination, cartCollection, selectedNfts, address).catch(() => false);
+        return available ? cid : null;
+      }));
+      return verified.filter((cid): cid is number => cid !== null);
+    },
+  });
+
   // The digits on screen stop meaning what they meant when the cart that set them empties.
   // A cart that remains sets its own total below.
   const previousCartCount = useRef(cartCount);
@@ -633,6 +690,9 @@ export function PayPanel({
   // opens the Shop tab. Clamp stale quantities against live per-chain supply.
   useEffect(() => {
     if (!shop) return;
+    // Chosen items stay as they were chosen: another collection never renames, clamps or prunes
+    // them, whatever tier IDs it shares with theirs.
+    if (cartCount > 0 && (!sameCollection(cartCollection, shop.hook) || nftStatus !== "active")) return;
     const liveIds = new Set(shop.tiers.map((tier) => tier.id));
     for (const tier of shop.tiers) {
       registerItem({
@@ -640,7 +700,7 @@ export function PayPanel({
         // A tier whose media hasn't resolved says nothing: a name already registered stands.
         name: tier.name ?? undefined,
         image: tier.image ?? undefined,
-      });
+      }, shop.hook);
       const quantity = cart[tier.id] ?? 0;
       const cap = tier.unlimited ? 99 : tier.remaining;
       if (quantity > cap) setQuantity(tier.id, cap);
@@ -652,7 +712,7 @@ export function PayPanel({
     for (const id of Object.keys(cart).map(Number)) {
       if (!liveIds.has(id)) setQuantity(id, 0);
     }
-  }, [shop, cart, registerItem, setQuantity]);
+  }, [shop, cart, cartCount, cartCollection, nftStatus, registerItem, setQuantity]);
 
   const { data: shopCredits = 0n, isLoading: shopCreditsLoading, isError: shopCreditsFailed, refetch: refetchShopCredits } = useQuery({
     queryKey: ["payShopCredits", chainId, shop?.hook, address],
@@ -793,7 +853,8 @@ export function PayPanel({
   // Selecting an item from either surface moves the currency selector to the
   // best verified checkout token instead of silently discarding the cart.
   useEffect(() => {
-    if (droppedToken !== null || cartCount === 0 || shopRoutesLoading || shopMatchesToken) return;
+    // Items that cannot be bought here move nothing: the payer's token and amount stay as they are.
+    if (mode !== "pay" || droppedToken !== null || cartCount === 0 || !nftReady || shopRoutesLoading || shopMatchesToken) return;
     const preferred = supportedShopContextIndexes
       .map((index) => ({ index, context: contexts[index] }))
       .sort((a, b) => {
@@ -821,6 +882,8 @@ export function PayPanel({
     setTokenTouched(true);
   }, [
     cartCount,
+    nftReady,
+    mode,
     shopRoutesLoading,
     shopMatchesToken,
     supportedShopContextIndexes,
@@ -840,14 +903,15 @@ export function PayPanel({
         ? "USD"
         : (contexts.find((c) => c.currency === shop?.pricingCurrency)?.symbol ??
           "units");
+  // Priced only from the collection the items were chosen in.
   const cartTotal = useMemo(() => {
-    if (!shop || cartCount === 0) return 0n;
+    if (!shop || !cartHere) return 0n;
     return shopCartTotal(shop.tiers, cart);
-  }, [shop, cart, cartCount]);
+  }, [shop, cart, cartHere]);
   const restrictedCartTotal = useMemo(() => {
-    if (!shop) return 0n;
+    if (!shop || !cartHere) return 0n;
     return shopCartTotal(shop.tiers.filter(tier => tier.cantBuyWithCredits), cart);
-  }, [shop, cart]);
+  }, [shop, cart, cartHere]);
   const shopCreditApplied = useMemo(() => {
     const eligible = cartTotal - restrictedCartTotal;
     if (eligible <= 0n || shopCredits <= 0n) return 0n;
@@ -860,7 +924,7 @@ export function PayPanel({
         .filter(([, quantity]) => quantity > 0)
         .map(([rawId, quantity]) => {
           const tierId = Number(rawId);
-          const tier = shop?.tiers.find((candidate) => candidate.id === tierId);
+          const tier = cartHere ? shop?.tiers.find((candidate) => candidate.id === tierId) : undefined;
           const registered = cartItems[tierId];
           return {
             tierId,
@@ -871,7 +935,7 @@ export function PayPanel({
           };
         })
         .sort((a, b) => a.tierId - b.tierId),
-    [cart, cartItems, shop],
+    [cart, cartItems, shop, cartHere],
   );
 
   // Keep the entered amount at least the verified checkout total. The price
@@ -881,6 +945,7 @@ export function PayPanel({
     const pricePerUnit = selectedShopRoute?.pricePerUnit;
     if (
       !shop ||
+      !nftReady ||
       mode !== "pay" ||
       cartAmountDue === 0n ||
       !context ||
@@ -891,10 +956,11 @@ export function PayPanel({
     }
     const denominator = 10n ** BigInt(shop.pricingDecimals);
     return (cartAmountDue * pricePerUnit + denominator - 1n) / denominator;
-  }, [shop, mode, cartAmountDue, context, selectedShopRoute]);
+  }, [shop, nftReady, mode, cartAmountDue, context, selectedShopRoute]);
 
   useEffect(() => {
-    if (mode !== "pay" || cartCount === 0 || !shopMatchesToken) return;
+    // Only a cart that can be bought sets the amount: one that cannot leaves the digits alone.
+    if (mode !== "pay" || cartCount === 0 || !nftReady || !shopMatchesToken) return;
     const current = (() => {
       try {
         return parseUnits(amount.trim() || "0", decimals);
@@ -907,7 +973,7 @@ export function PayPanel({
     setAmount(next);
     setDebouncedAmount(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartTotalInToken, cartCount, shopMatchesToken, mode]);
+  }, [cartTotalInToken, cartCount, nftReady, shopMatchesToken, mode]);
 
   const tierIds = useMemo(
     () =>
@@ -917,9 +983,11 @@ export function PayPanel({
     [cart],
   );
   const tiers =
-    shop && tierIds.length > 0 && shopMatchesToken
+    shop && tierIds.length > 0 && shopMatchesToken && nftReady
       ? { metadataIdTarget: shop.idTarget, tierIdsToMint: tierIds }
       : undefined;
+  /** The collection a payment carrying `tiers` mints from. */
+  const checkoutCollection = tiers && shop ? shop.hook : null;
 
   // ---- Terminal + preview ----
   // Preview, allowance, approval, and pay target the exact attached entry that
@@ -1292,14 +1360,17 @@ export function PayPanel({
     addBalanceViaRouter ||
     (surface?.pausePay && mode === "pay");
   const formBlocked = busy || formClosed;
-  const cartBlocked = shopCheckoutBlocked({
+  const cartBlocked = mode === "pay" && shopCheckoutBlocked({
     count: cartCount,
     routesLoading: shopRoutesLoading,
     creditsLoading: shopCreditsLoading,
     creditsFailed: shopCreditsFailed,
     matchesToken: shopMatchesToken,
+    collectionActive: nftReady,
   });
-  const cartKey = tierIds.join(",");
+  const cartKey = mode === "pay" ? tierIds.join(",") : "";
+  /** Every item is covered by shop credit: a payment of nothing that still mints them. */
+  const creditOnlyCheckout = mode === "pay" && cartCount > 0 && nftReady && cartAmountDue === 0n;
 
   // The last check before the wallet: the same guards, the payment's preparation
   // settled and unchanged, and the form still saying what was reviewed. Read live,
@@ -1313,7 +1384,8 @@ export function PayPanel({
       reviewed.token === context?.token &&
       reviewed.amountRaw === amountRaw &&
       amount === debouncedAmount &&
-      reviewed.cartKey === cartKey;
+      reviewed.cartKey === cartKey &&
+      (reviewed.collection?.toLowerCase() ?? null) === (mode === "pay" ? checkoutCollection?.toLowerCase() ?? null : null);
     const preparedFresh =
       mode !== "pay" ||
       (!!prepared &&
@@ -1342,8 +1414,6 @@ export function PayPanel({
       patchSequence({ submitWhenFresh: true });
       return;
     }
-    const creditOnlyCheckout =
-      mode === "pay" && cartCount > 0 && cartAmountDue === 0n;
     if (
       !context ||
       !terminalAddress ||
@@ -1377,7 +1447,8 @@ export function PayPanel({
       actions,
       summary: {
         amountRaw, minReturned, account: address, mode, terminal: terminalAddress, token: context.token,
-        cartKey, metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
+        cartKey, collection: mode === "pay" ? checkoutCollection : null,
+        metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
         slippageBps: slippageBps !== undefined ? BigInt(slippageBps) : PAY_DEFAULT_SLIPPAGE_BPS,
         quoteFailed: mode === "pay" && !!prepared?.quoteFailed,
       },
@@ -1442,6 +1513,19 @@ export function PayPanel({
       sequenceCompletedKinds.includes(kind)
         ? undefined
         : sequenceActions.find(action => action.kind === kind);
+    // An NFT purchase is refused unless the chain says, now, that payments still mint from the
+    // reviewed collection: read from the chain before every signature, approval and payment, never
+    // from a cached answer. A payment that buys no NFT reads nothing.
+    const nftAuthority = async (collection: Address | null) => {
+      if (!collection) return;
+      try {
+        await assertActiveNftCollection(publicClient, { chainId, projectId, isRevnet, collection });
+      } catch (refused) {
+        // The form reads the change too, so the cart says why it can no longer be bought.
+        void queryClient.invalidateQueries({ queryKey: [NFT_AUTHORITY_QUERY, chainId, projectId] });
+        throw refused;
+      }
+    };
     try {
       stillReviewed();
       if (mode === "pay") {
@@ -1475,8 +1559,13 @@ export function PayPanel({
             ? kept.signed
             : null;
           if (!signed) {
+            stillReviewed();
+            writeState.current(reviewed);
             patchSequence({ status: "Sign the payment authorization in your wallet. It is free." });
-            signed = await signPayAuthorization(current.authorization, account);
+            signed = await signPayAuthorization(current.authorization, account, async () => {
+              await nftAuthority(reviewed.collection);
+              writeState.current(reviewed);
+            });
             signedAuthorization.current = { reviewed, signed };
           }
           stillReviewed();
@@ -1497,16 +1586,21 @@ export function PayPanel({
         // The approval and the payment are one review: the payment simulates on the approval's receipt block.
         // Core holds a Safe batch under its first call's key: the whole batch is the payment, held by the
         // payment's own key, so paying again another way waits on it.
-        calls: steps.map((action, index) => reviewedCall(action.request, {
+        calls: steps.map((action, index) => ({ ...reviewedCall(action.request, {
           intent: (batchedBySafe ? payment : action).intent,
           legacy: (batchedBySafe ? payment : action).legacy,
           ...(index > 0 ? {} : { simulationBlockNumber: approvalBlock }),
-        })),
+        }), ...(reviewed.collection ? { nftCollection: reviewed.collection } : {}) })),
         context: sequenceContext,
         // An approval and its payment resume as one action after a reload.
         scope: `jbm:pay:${chainId}:${projectId}:${reviewed.terminal}:${reviewed.token}`,
         // A Safe takes the approval and the payment as one proposal, signed once and run together.
         batch: true,
+        // Core awaits this right before each step's wallet request, the payment after an approval
+        // included, then checks the reviewed form and account once more.
+        beforeWallet: () => nftAuthority(reviewed.collection),
+        // Recover the identity from the saved payment, even when reopened from a plain contribution.
+        savedBeforeWallet: calls => nftAuthority(savedCheckoutCollection(calls.at(-1), reviewed.collection, payment.legacy)),
         assertWriteState: () => writeState.current(reviewed),
       };
       // The payment is the run's last step, so a run of fewer calls is the payment alone.
@@ -1568,12 +1662,11 @@ export function PayPanel({
     setAmount("");
     setDebouncedAmount("");
     setMemo("");
-    clearCart();
   };
 
   useEffect(() => {
-    if (paid && cartCount > 0) clearCart();
-  }, [paid, cartCount, clearCart]);
+    if (paid && cartCount > 0 && sameCollection(sequenceSummary?.collection, cartCollection)) clearCart();
+  }, [paid, cartCount, cartCollection, sequenceSummary?.collection, clearCart]);
 
   // An approval whose run ended before it settled can confirm later: it counts as done, and the payment continues.
   useEffect(() => {
@@ -1671,7 +1764,68 @@ export function PayPanel({
 
   const shopInPay = !!shop && shop.tiers.length > 0 && mode === "pay";
   const hasShopPreview = shopInPay && !shopTabOpen;
-  const shopCheckoutNotice = !shopInPay || cartCount === 0 ? null : shopRoutesLoading ? (
+  // A plain payment the project takes now, whatever becomes of the items.
+  const contributionOpen = mode === "pay" && !!surface && !surfaceError && identity.isSuccess &&
+    pairCheck.linked && !notStarted && !surface.pausePay && !terminalBlocked;
+  const clearCartAndPay = () => {
+    // The digits were the items' total: gone before the payment becomes a plain one.
+    setAmount("");
+    setDebouncedAmount("");
+    clearCart();
+  };
+  const nftChain = chainName(chainId);
+  // What the payer is told once items cannot be bought here. A failed read is never a verdict.
+  const nftNotice = mode !== "pay" || (!shopInPay && cartCount === 0) ? null : nftStatus === "unreadable" ? (
+    <p role="alert" className="text-xs leading-relaxed text-red-600">
+      Couldn&apos;t check whether NFT purchases are available on {nftChain}.{" "}
+      <button
+        type="button"
+        disabled={authority.isFetching}
+        onClick={() => void authority.refetch()}
+        className="font-medium underline underline-offset-2 disabled:opacity-60"
+      >
+        Retry
+      </button>
+    </p>
+  ) : nftStatus === "inactive" ? (
+    <p role="status" className="text-xs leading-relaxed text-smoke-700">
+      NFT purchases are unavailable on {nftChain}.{contributionOpen ? " This payment won’t mint an NFT." : ""}
+    </p>
+  ) : nftStatus === "active" && cartCount > 0 && !cartHere ? (
+    <p role="status" className="text-xs leading-relaxed text-smoke-700">
+      The items in your cart are no longer sold on {nftChain}.
+    </p>
+  ) : nftStatus === "checking" && cartCount > 0 && inventoryShop ? (
+    <p role="status" className="text-xs leading-relaxed text-smoke-700">
+      Checking whether NFT purchases are available on {nftChain}…
+    </p>
+  ) : null;
+  const nftRecovery = cartStranded && (nftRoutes.length > 0 || contributionOpen) ? (
+    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      {nftStatus === "inactive" && !nftRoutesFailed && nftRoutes.map((route) => (
+        <button
+          key={route}
+          type="button"
+          disabled={busy}
+          onClick={() => switchChain(String(route))}
+          className="font-medium underline underline-offset-2 disabled:opacity-60"
+        >
+          Choose these items on {chainName(route)}
+        </button>
+      ))}
+      {contributionOpen ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={clearCartAndPay}
+          className="font-medium underline underline-offset-2 disabled:opacity-60"
+        >
+          Clear cart and pay project
+        </button>
+      ) : null}
+    </div>
+  ) : null;
+  const shopCheckoutNotice = !shopInPay || cartCount === 0 || !nftReady ? null : shopRoutesLoading ? (
     <Skeleton
       className="mt-2 h-3 w-40 rounded"
       role="status"
@@ -1710,7 +1864,8 @@ export function PayPanel({
 
           <div className="mt-2 flex gap-2 overflow-x-auto pb-3">
             {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
-              const qty = cart[tier.id] ?? 0;
+              // Items chosen in another collection are not these, whatever IDs they share.
+              const qty = cartHere ? cart[tier.id] ?? 0 : 0;
               const soldOut = !tier.unlimited && tier.remaining === 0;
               const cap = tier.unlimited ? 99 : tier.remaining;
               const price = effectiveTierPrice(
@@ -1725,14 +1880,20 @@ export function PayPanel({
               return (
                 <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
                   priceLabel={`${formatTokenAmount(price, shop.pricingDecimals)} ${shopPricingSymbol}`}
-                  soldOut={soldOut} busy={busy} canAdd={qty < cap}
-                  onSelect={() => setQuantity(tier.id, 1, item)} />
+                  soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
+                  onSelect={() => { if (canAddNft) setQuantity(tier.id, 1, item, shop.hook); }} />
               );
             })}
           </div>
         </div>
       ) : shopCheckoutNotice ? (
         <div className="mb-3">{shopCheckoutNotice}</div>
+      ) : null}
+      {nftNotice || nftRecovery ? (
+        <div className={hasShopPreview ? "mt-1" : "mb-3"}>
+          {nftNotice}
+          {nftRecovery}
+        </div>
       ) : null}
 
       {/* Mode on chain — subtle underlined text dropdowns (website/ parity) */}
@@ -1741,7 +1902,13 @@ export function PayPanel({
       >
         <TextSelect
           value={mode}
-          onChange={(v) => setMode(v as "pay" | "addbalance")}
+          onChange={(v) => {
+            if (v === "addbalance" && cartCount > 0) {
+              setAmount("");
+              setDebouncedAmount("");
+            }
+            setMode(v as "pay" | "addbalance");
+          }}
           disabled={busy}
           ariaLabel="Payment mode"
           options={[
@@ -1817,7 +1984,7 @@ export function PayPanel({
                 value: String(i),
                 label: tokenLabels[i],
                 disabled:
-                  cartCount > 0 && !shopRoutes?.[payTokenKey(ctx)]?.supported,
+                  cartCount > 0 && nftReady && !shopRoutes?.[payTokenKey(ctx)]?.supported,
               }))]}
             />
           ) : (
@@ -1916,16 +2083,18 @@ export function PayPanel({
         </p>
       ) : mode === "pay" && cartCount > 0 && !shop && shopPending ? (
         <Skeleton className="mt-4 h-16 w-full rounded-lg" role="status" aria-label="Loading your items" />
-      ) : mode === "pay" && cartCount > 0 && shop ? (
+      ) : mode === "pay" && cartCount > 0 ? (
         <div className="mt-4">
           {selectedCartRows.length > 0 ? (
             <div className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
               {selectedCartRows.map((row) => (
                 <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity}
                   onRemove={() => setQuantity(row.tierId, row.quantity - 1)}
-                  onAdd={() => setQuantity(row.tierId, Math.min(row.cap, row.quantity + 1))}
-                  removeDisabled={busy} addDisabled={busy || row.quantity >= row.cap} />
+                  onAdd={() => { if (nftReady) setQuantity(row.tierId, Math.min(row.cap, row.quantity + 1), undefined, cartCollection); }}
+                  removeDisabled={busy} addDisabled={busy || !nftReady || row.quantity >= row.cap} />
               ))}
+              {/* Priced only while the items can be bought: a kept cart shows what was chosen, not a total. */}
+              {nftReady && shop ? (
               <div className="space-y-2 border-t border-smoke-200 pt-2 text-xs">
                 {cartAmountDue !== cartTotal ? (
                   <div>
@@ -1991,6 +2160,7 @@ export function PayPanel({
                   </span>
                 </div>
               </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -2071,8 +2241,7 @@ export function PayPanel({
               formBlocked ||
               (isConnected && cartBlocked) ||
               (isConnected &&
-                ((amountRaw <= 0n &&
-                  !(mode === "pay" && cartCount > 0 && cartAmountDue === 0n)) ||
+                ((amountRaw <= 0n && !creditOnlyCheckout) ||
                   (mode === "pay" && !previewReady)))
             }
             className="btn-primary min-h-[44px] shrink-0 px-5 text-sm disabled:opacity-60"

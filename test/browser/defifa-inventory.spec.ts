@@ -113,6 +113,13 @@ for (const width of [390, 1280]) {
       if (presentation === 'native') await expect(surface.getByRole('textbox', { name: 'NFT amount', exact: true })).toHaveValue('2.75')
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await page.screenshot({ path: `test-results/${presentation}-checkout-invalid-svg-${width}.png`, fullPage: true })
+      if (presentation === 'ordinary') {
+        await page.goto('/defifa-inventory-proof?phase=mint&presentation=ordinary&purchases=inactive')
+        const inactiveItem = card.getByRole('button', { name: 'Away team', exact: true })
+        await expect(inactiveItem).toBeVisible()
+        await expect(inactiveItem).toBeDisabled()
+        await expect(surface).toContainText('NFT purchases are unavailable on Ethereum.')
+      }
     })
   }
 }

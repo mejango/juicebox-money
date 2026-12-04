@@ -219,9 +219,11 @@ describe('bounded display reuse', () => {
       ],
     ]
     const authority = ['transactionAuthority', 10, 'account']
-    for (const key of [peer, unrelated, treasury, authority])
+    const checkout = ['payActiveNftHook', 10, 1, false]
+    for (const key of [peer, unrelated, treasury, authority, checkout])
       cache.setQueryData(key, true)
     await invalidateProjectDisplayQueries(cache, 10)
+    expect(cache.getQueryState(checkout)?.isInvalidated).toBe(true)
     expect(cache.getQueryState(peer)?.isInvalidated).toBe(true)
     expect(cache.getQueryState(treasury)?.isInvalidated).toBe(true)
     expect(cache.getQueryState(unrelated)?.isInvalidated).toBe(false)

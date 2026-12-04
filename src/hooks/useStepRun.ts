@@ -7,7 +7,14 @@ import { revertedReceipt } from '@/lib/reviewed-call'
 import { SAVED_SEQUENCE_LINE, sequenceCalls } from '@/lib/reviewed-send'
 
 /** A plan's whole run: one reviewed call per step, in order, saved under `scope` so a stopped run resumes. */
-export type StepRunAction = ReviewedRun & { scope: string }
+export type StepRunAction = ReviewedRun & {
+  scope: string
+  /**
+   * A wallet-boundary read that holds for whatever was saved under `scope`: a saved run drops the
+   * plan's own checks, and keeps only this one, when its flow gives it.
+   */
+  savedBeforeWallet?: (savedCalls: ReviewedRun['calls']) => Promise<void>
+}
 
 /** The plan's step of the run's call `step`: a held sequence resumes as saved, so its calls are the plan's last ones. */
 function shownOf(current: { steps: readonly unknown[]; action: ReviewedRun | null }, step: number) {
@@ -184,7 +191,10 @@ export function useStepRun<Step>({
         })
       if (run.current !== current) return
       // A saved run continues as it was reviewed: never under this plan's summary or checks.
-      current.action = saved ? { account: fresh.account, scope, calls, description: SAVED_SEQUENCE_LINE } : { ...fresh, calls, scope }
+      const { savedBeforeWallet, ...plan } = fresh
+      current.action = saved
+        ? { account: fresh.account, scope, calls, description: SAVED_SEQUENCE_LINE, beforeWallet: savedBeforeWallet && (() => savedBeforeWallet(calls)) }
+        : { ...plan, calls, scope }
       // The saved step in flight is the one its hold settles: the run waits on it as if sent here.
       if (held !== undefined) current.submitted = shownOf(current, held)
       return go(current)

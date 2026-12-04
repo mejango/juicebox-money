@@ -6,7 +6,7 @@ import { ProjectFlavor } from '@/components/project/ProjectFlavor'
 import { PayPanel } from '@/components/project/PayPanel'
 import { ShopTab } from '@/components/project/ShopTab'
 import { ShopCartProvider } from '@/components/project/ShopCartProvider'
-import { tierMediaImageUrl, parseTierMetadataJson, pickTierMetadata } from '@bananapus/nana-sdk-core/v6'
+import { NFT_AUTHORITY_QUERY } from '@/lib/nft-checkout-authority'
 import { shop721QueryKey, type Shop } from '@/hooks/useShop721'
 
 /** Browser-only native inventory fixture; no public-chain transactions. */
@@ -37,11 +37,9 @@ export default function DefifaInventoryProof() {
     if (replay) shop.tiers = shop.tiers.slice(0, 2).map(tier => ({ ...tier, name: `${replay.name} / tier ${tier.id}`, resolvedUri: replay.resolvedUri }))
     if (ordinary) {
       shop.protocol = 'jb721'
-      client.setQueryData(['payShop', 1, 1, false], {
-        tiersComplete: true, hook: shop.hook, idTarget: shop.hook, pricingCurrency: 1, pricingDecimals: 6,
-        tiers: shop.tiers.map(tier => ({ ...tier, unlimited: false, cantBuyWithCredits: false, description: null,
-          image: tierMediaImageUrl(pickTierMetadata(parseTierMetadataJson(tier.resolvedUri!) ?? {})?.image) ?? null })),
-      })
+      shop.idTarget = shop.hook
+      const inactive = new URLSearchParams(window.location.search).get('purchases') === 'inactive'
+      client.setQueryData([NFT_AUTHORITY_QUERY, 1, 1, false], inactive ? null : shop.hook)
     }
     client.setQueryData(shop721QueryKey(1, 1, false), shop)
     client.setQueryData(['payNftProtocol', 1, 1, false], { protocol: shop.protocol })

@@ -224,6 +224,25 @@ describe('useStepRun', () => {
     expect(t.ref.current!.index).toBe(1)
   })
 
+  it('keeps only the wallet-boundary read its flow gives for a saved sequence, and never passes it to a fresh run', async () => {
+    const savedBeforeWallet = vi.fn()
+    const beforeWallet = vi.fn()
+    saved.calls = [call('mint')]
+    const t = await renderRun()
+    t.action.mockImplementation(steps => ({ account: ACCOUNT, scope: 'jbm:pay', calls: steps.map(call), beforeWallet, savedBeforeWallet }))
+    await act(async () => { void t.ref.current!.start(['approve', 'mint']) })
+    await t.runs[0].action.beforeWallet?.(call('mint'), 0)
+    expect(savedBeforeWallet).toHaveBeenCalledWith(saved.calls)
+    expect(t.runs[0].action).not.toHaveProperty('savedBeforeWallet')
+
+    saved.calls = null
+    const fresh = await renderRun()
+    fresh.action.mockImplementation(steps => ({ account: ACCOUNT, scope: 'jbm:pay', calls: steps.map(call), beforeWallet, savedBeforeWallet }))
+    await act(async () => { void fresh.ref.current!.start(['approve', 'mint']) })
+    expect(fresh.runs[0].action.beforeWallet).toBe(beforeWallet)
+    expect(fresh.runs[0].action).not.toHaveProperty('savedBeforeWallet')
+  })
+
   it('finishes a restored run whose last step is still held once that step settles', async () => {
     saved.calls = [call('approve'), call('mint')]
     saved.held = 1

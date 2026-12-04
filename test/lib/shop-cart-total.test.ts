@@ -21,10 +21,14 @@ describe('shop subtotal', () => {
 })
 
 describe('shop checkout gate', () => {
-  const ready = { count: 1, routesLoading: false, creditsLoading: false, creditsFailed: false, matchesToken: true }
+  const ready = { count: 1, routesLoading: false, creditsLoading: false, creditsFailed: false, matchesToken: true, collectionActive: true }
   it('lets a settled cart through and an empty cart never blocks', () => {
     expect(shopCheckoutBlocked(ready)).toBe(false)
     expect(shopCheckoutBlocked({ ...ready, count: 0, creditsFailed: true })).toBe(false)
+  })
+  it('refuses items whose collection is not verified as the active one, and never an empty cart', () => {
+    expect(shopCheckoutBlocked({ ...ready, collectionActive: false })).toBe(true)
+    expect(shopCheckoutBlocked({ ...ready, count: 0, collectionActive: false })).toBe(false)
   })
   it('waits for a credit read that failed, since unread credit is not zero credit', () => {
     expect(shopCheckoutBlocked({ ...ready, creditsFailed: true })).toBe(true)

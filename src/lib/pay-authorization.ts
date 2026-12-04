@@ -23,6 +23,7 @@ export type SignedPayAuthorization = SignedPermit2PayAuthorization
 export async function signPayAuthorization(
   authorization: Permit2SignatureAuthorization,
   account: Address,
+  reverify?: () => Promise<void>,
 ): Promise<SignedPayAuthorization> {
   const chainId = authorization.chainId as JBChainId
   // The typed data names its chain: the wallet signs it from that chain.
@@ -41,7 +42,10 @@ export async function signPayAuthorization(
       title: 'Authorize the payment',
       description:
         'Your signature lets this payment, and only this payment, take the exact amount. It costs no gas and expires in 30 minutes.',
-      reverify: async () => assertWallet(),
+      reverify: async () => {
+        await reverify?.()
+        assertWallet()
+      },
     },
     reviewedSendDeps,
   )
