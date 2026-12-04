@@ -106,3 +106,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 
 - In item details, show stock in Supply by chain. The quantity control needs local sold-out feedback only. Check both finite and unlimited inventory for duplicate labels.
 - Group selected NFTs with the payment receipt using spacing. Keep item thumbnails framed, and omit the outer rules around the selected list in ordinary and native checkout.
+- Keep a secondary project header action in the logo row on small screens. Check that its touch target and the logo start together and that it leaves the title its own full-width row.
