@@ -232,6 +232,15 @@ describe('Sticky split editor', () => {
   const hookOptions = (html: string) =>
     html.match(/aria-label="Hook type"[^>]*>(.*?)<\/select>/)?.[1] ?? ''
 
+  it('lists the distribution caller last and describes permissionless distributions', () => {
+    const props = { allowHook: true, allowCaller: true, splits: [{ ...newDraftSplit(), kind: 'caller' as const }] }
+    const html = render(props)
+    expect(Array.from(kindOptions(html).matchAll(/value="([^"]+)"/g), match => match[1]))
+      .toEqual(['address', 'project', 'hook', 'caller'])
+    expect(html).toContain('>Goes to whoever sends this distribution permissionlessly</p>')
+    expect(render({ ...props, ownerMustSendPayouts: true })).toContain('>Goes to whoever sends this distribution.</p>')
+  })
+
   it('lists Sticky as a hook type, never as a recipient type', () => {
     const html = render({ allowHook: true, allowSticky: true })
     expect(kindOptions(html)).not.toContain('Sticky')

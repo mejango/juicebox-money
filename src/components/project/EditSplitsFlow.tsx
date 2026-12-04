@@ -502,6 +502,7 @@ export function EditSplitsFlow({
   groupId,
   title,
   rulesetId,
+  ownerMustSendPayouts = false,
   isRevnet = false,
   chains = [],
   openOnHash,
@@ -511,6 +512,7 @@ export function EditSplitsFlow({
   groupId: bigint
   title: string
   rulesetId: bigint
+  ownerMustSendPayouts?: boolean
   isRevnet?: boolean
   chains?: readonly (readonly [number, number])[]
   /** Opens the editor, in view, when the URL reaches this hash. */
@@ -643,6 +645,7 @@ export function EditSplitsFlow({
       groupId={groupId}
       title={title}
       rulesetId={rulesetId}
+      ownerMustSendPayouts={ownerMustSendPayouts}
       controller={controller!}
       authority={actionAuthority}
       chains={chains}
@@ -658,6 +661,7 @@ function EditSplitsModal({
   groupId,
   title,
   rulesetId,
+  ownerMustSendPayouts,
   controller,
   authority,
   chains,
@@ -669,6 +673,7 @@ function EditSplitsModal({
   groupId: bigint
   title: string
   rulesetId: bigint
+  ownerMustSendPayouts: boolean
   controller: Address
   authority: Address
   chains: readonly (readonly [number, number])[]
@@ -1046,6 +1051,7 @@ function EditSplitsModal({
             allowLock
             allowSticky
             allowCaller
+            ownerMustSendPayouts={ownerMustSendPayouts}
             stickyBlocked={stickyBlocked}
           />
 

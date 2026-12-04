@@ -1108,6 +1108,7 @@ export function RulesetsTab({
                             projectId={projectId}
                             groupId={payoutSplitGroupId(ctx.token)}
                             title={`${ctx.symbol} payout splits`}
+                            ownerMustSendPayouts={selected.data.metadata.ownerMustSendPayouts}
                             rulesetId={BigInt(rulesetId)}
                           />
                         ) : null}
