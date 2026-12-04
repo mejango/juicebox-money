@@ -24,6 +24,7 @@ import {
   type EventToken,
 } from '@/lib/bendystraw'
 import { activityChains, activityOnChain, sameTxKey, withoutPartialOldest } from '@/lib/activity-rows'
+import { payAttribution, payPayer, type PayPayer } from '@/lib/pay-attribution'
 import { knownTokenSymbol } from '@/lib/token-symbol'
 import { displayChainName, explorerHostname } from '@/lib/chainDisplay'
 import {
@@ -32,7 +33,8 @@ import {
   formatDate,
   timeAgo,
 } from '@/lib/format'
-import { chainName } from '@/lib/urn'
+import { chainName, toUrn } from '@/lib/urn'
+import Link from 'next/link'
 import { isStickyHook } from '@/lib/sticky'
 import { ACTIVITY_PAGE_SIZE, ACTIVITY_POLL_MS } from '@/lib/project-activity'
 import { StickyRecipient } from '@/components/project/StickyRecipient'
@@ -329,8 +331,13 @@ export function groupSameTxEvents<T extends BsActivityEvent>(events: T[]): T[][]
  * per chain for the same relayed action and must not block a merge).
  */
 function eventDisplaySignature(event: BsActivityEvent): string {
-  if (event.payEvent)
-    return `pay:${event.payEvent.amount}:${event.payEvent.beneficiary}:${event.payEvent.memo ?? ''}`
+  if (event.payEvent) {
+    const pay = event.payEvent
+    // The same transaction origin may have paid through different contracts on each chain.
+    return JSON.stringify(['pay', pay.amount, pay.newlyIssuedTokenCount, pay.beneficiary?.toLowerCase(),
+      payPayer(pay, event.from, event.chainId)?.kind, pay.caller?.toLowerCase(),
+      pay.feeFromProject, pay.distributionFromProjectId, pay.memo ?? ''])
+  }
   if (event.cashOutTokensEvent)
     return `cashOut:${event.cashOutTokensEvent.cashOutCount}:${event.cashOutTokensEvent.beneficiary}`
   if (event.projectCreateEvent) return 'create'
@@ -428,6 +435,56 @@ function reservePercentLabel(
 }
 
 /**
+ * A payment row's attribution line, from indexed evidence only: "Paid by
+ * Alice", "Paid by Alice, tokens to Bob", "Paid by project #N" for a fee or
+ * distribution the project funded, "Via Juicebox Router, tokens to Bob",
+ * "Via <intermediary>", or "Tokens to Bob" alone when no payer is proven.
+ * With no minted-token evidence the recipient reads "beneficiary Bob"
+ * instead of claiming a delivery. Renders nothing when no role is known.
+ */
+function PayAttributionLine({
+  payer,
+  tokensTo,
+  beneficiary,
+  chainId,
+}: {
+  payer: PayPayer | null
+  tokensTo: string | null
+  beneficiary?: string
+  chainId: number
+}) {
+  const recipient = tokensTo ?? beneficiary
+  if (!payer && !recipient) return null
+  return (
+    <>
+      {payer?.kind === 'payer' ? (
+        <>
+          Paid by <ActorLink actor={payer.address} />
+        </>
+      ) : payer?.kind === 'project' ? (
+        <>
+          Paid by <Link href={`/${toUrn(chainId, payer.projectId)}`} prefetch={false} className="underline underline-offset-2 hover:text-ink">project #{payer.projectId}</Link>
+        </>
+      ) : payer?.kind === 'router' ? (
+        <>
+          Via <ActorLink contract chainId={chainId} actor={payer.address} label="Juicebox Router" />
+        </>
+      ) : payer ? (
+        <>
+          Via <ActorLink actor={payer.address} />
+        </>
+      ) : null}
+      {recipient ? (
+        <>
+          {tokensTo ? (payer ? ', tokens to ' : 'Tokens to ') : (payer ? ', beneficiary ' : 'Beneficiary ')}
+          <ActorLink actor={recipient} />
+        </>
+      ) : null}
+    </>
+  )
+}
+
+/**
  * activityParts over a same-tx group: the primary event's parts, with every
  * event's action in `actions` (for bulleted rendering) and joined into one
  * sentence in `action` (for compact surfaces like the home rail).
@@ -435,7 +492,14 @@ function reservePercentLabel(
 export function combinedActivityParts(
   group: BsActivityEvent[],
   tokenUnit: string,
-): ReturnType<typeof activityParts> & { actions: ReactNode[] } {
+): ReturnType<typeof activityParts> & {
+  actions: ReactNode[]
+  /**
+   * Pay-led rows only: the attribution line that replaces "from <actor>",
+   * or null when nothing provable can be said. Undefined on other rows.
+   */
+  attribution?: ReactNode | null
+} {
   const sorted = [...group].sort((a, b) => {
     const byRank = groupRank(a) - groupRank(b)
     if (byRank) return byRank
@@ -631,9 +695,23 @@ export function combinedActivityParts(
   const actions = (withFragments.length ? withFragments : ordered).map(
     entry => parts[ordered.indexOf(entry)].action,
   )
+  // Recognize a zero-issuance buyback only when its one remint matches its one pool output.
+  // A mint elsewhere in a batched transaction says nothing about who received this payment's tokens.
+  const matchedRemints =
+    pays.length === 1 && canPairRemints && swaps.length === 1 && mints.length === 1 &&
+    swaps[0].projectTokenAmount === mints[0].mintTokensEvent!.beneficiaryTokenCount
+      ? [{ beneficiary: mints[0].mintTokensEvent!.beneficiary, count: swaps[0].projectTokenAmount }]
+      : []
+  const roles = ordered[0]?.payEvent
+    ? payAttribution(pays.map(entry => ({ pay: entry.payEvent!, from: entry.from })), matchedRemints, ordered[0].chainId)
+    : undefined
+  const attribution = roles && (roles.payer || roles.tokensTo || roles.beneficiary
+    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} />
+    : null)
   return {
     ...primary,
-    actor: fanOut ? pays[0].from : primary.actor,
+    attribution,
+    actor: roles ? (roles.payer && roles.payer.kind !== 'project' ? roles.payer.address : '') : primary.actor,
     action: joinActionNodes(actions),
     actions,
     memo: parts.find(part => part.memo)?.memo ?? null,
@@ -808,7 +886,7 @@ export function activityParts(
   const swapIsSell = swapDirection === 'sell'
   const swapIsPurchase = swapDirection === 'buy' || swapDirection === 'mint'
   const actor =
-    pay?.beneficiary ??
+    (pay ? '' : undefined) ??
     cashOut?.beneficiary ??
     mint?.beneficiary ??
     event.autoIssueEvent?.beneficiary ??
@@ -1110,8 +1188,18 @@ function Row({
   accountingToken?: Omit<ActivityAmountToken, 'raw'> | null
 }) {
   const event = group[0]
-  const { actor, actions, direction, kind, headline, memo, amountUsd, amountRaw, amountAsset } =
-    combinedActivityParts(group, tokenUnit)
+  const {
+    actor,
+    actions,
+    direction,
+    kind,
+    headline,
+    memo,
+    amountUsd,
+    amountRaw,
+    amountAsset,
+    attribution,
+  } = combinedActivityParts(group, tokenUnit)
   const link = txUrl(event.chainId, event.txHash)
   const relativeTime = timeAgo(event.timestamp)
   const actorNode = <ActorLink actor={actor} />
@@ -1164,11 +1252,17 @@ function Row({
             />
           </span>
         </div>
-        {hasTitle ? (
+        {!hasTitle ? null : attribution !== undefined ? (
+          // A payment says only what the event proves; it wraps rather than
+          // truncating so both named wallets stay readable.
+          attribution ? (
+            <p className="mt-1 break-words text-xs text-smoke-500">{attribution}</p>
+          ) : null
+        ) : (
           <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-smoke-500">
             {actorPrefix(direction)} <span className="min-w-0 truncate">{actorNode}</span>
           </p>
-        ) : null}
+        )}
         {memo ? (
           <p className="mt-3 break-words text-sm leading-relaxed text-ink">
             “{memo}”

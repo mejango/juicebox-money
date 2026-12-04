@@ -558,6 +558,19 @@ for (const viewport of viewports) {
         } else if ('create' in route) {
           await exerciseCreateWizard(page, viewport.label)
         } else {
+          const attribution = page.locator('#home-activity-panel li').filter({ hasText: 'Paid by' }).first()
+          const payer = attribution.locator('a[href="/account/0x2222222222222222222222222222222222222222"]')
+          const recipient = attribution.locator('a[href="/account/0x3333333333333333333333333333333333333333"]')
+          await expect(attribution).toContainText(/Paid by .+, tokens to /)
+          await expect(payer).toBeVisible()
+          await expect(recipient).toBeVisible()
+          // The home rail can clip a wrapping attribution even when the document has no overflow.
+          expect(await recipient.evaluate(link => {
+            const row = link.closest('li')!.getBoundingClientRect()
+            const address = link.getBoundingClientRect()
+            return address.left >= row.left && address.right <= row.right && address.bottom <= row.bottom
+          })).toBe(true)
+
           // Latest and Trending can both show the same project at xl widths.
           // This assertion exercises the selected Trending feed specifically.
           const fixtureProject = page.locator('#home-trending-panel').getByRole('link', {

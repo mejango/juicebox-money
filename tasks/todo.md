@@ -417,3 +417,23 @@ The production build and rendered-route budgets passed. The create page loads 41
 The storefront keeps inventory visible and gates purchases on the effective collection for the selected chain. The cart retains its original collection when availability changes. Contribution and balance-addition paths accept an explicitly entered amount. Linked purchase suggestions require the same collection, selected tiers and metadata, an accepted direct payment asset and a simulated purchase at the destination price.
 
 Independent review covered signed Permit2 allowances, post-approval payment, Safe proposals and recovery of both current and legacy saved checkout identities. The final wallet check can refuse a changed collection before signing. A ruleset change after submission remains subject to protocol execution. The release workflow runs the locked production build, coverage, browser checks and bundle budgets on the pull request.
+
+## Payment feed attribution
+
+## Plan refinement
+
+- **Objective:** Show the payer and a distinct token recipient in one comma-separated, readable feed line.
+- **System fit:** Trace Bendystraw Pay fields to the terminal and represent intermediaries, fees, distributions and grouped transactions with the roles the event proves. Apply the shared description to all feed consumers.
+- **Reuse and simplicity:** Use the existing actor links, deployment-derived router identities, and shared activity formatter. Avoid per-row RPC calls and new controls where indexed evidence suffices.
+- **Evidence and unknowns:** The indexer exposes the transaction origin, event caller and beneficiary. Payer is not a field. Internal payments, routed payments, missing fields and zero issuance need honest fallbacks.
+- **Verification:** Check direct, gift, router, missing authority, zero issuance, project-funded and grouped rows. Run focused component tests, verify persisted queries against both live schemas, and exercise repository release gates.
+- **Resource budget:** Delegate the scoped implementation to Claude Fable while tracing evidence independently. Reuse the exact dependency tree from the previous verified main build.
+
+- [x] Implement and independently review payment attribution across the project, home and account feeds.
+- [x] Verify the focused component and query tests and the updated selections on both live indexer schemas.
+
+### Review
+
+The payment line uses the indexed caller and funding-project fields. It only names a wallet as payer when the caller and transaction origin match and the payment has no project funding markers. Known routers use the chain-specific deployments. Fees and distributions link their source project. A payment names a distinct beneficiary, using “tokens to” when issuance or a matched buyback remint establishes delivery. Groups retain separate attribution when the roles differ. Memos remain part of their payment rows.
+
+The updated account beneficiary query preserves the same fields as the project and home queries. All 44 persisted operations were checked against mainnet and testnet. Browser fixtures exercise separate payer and recipient links at each supported viewport.

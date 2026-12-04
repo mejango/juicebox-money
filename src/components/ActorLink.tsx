@@ -12,24 +12,32 @@ export function ActorLink({
   actor,
   chainId,
   contract = false,
+  label,
 }: {
   actor: string
   chainId?: number
   contract?: boolean
+  /** A known name shown instead of the address; the address stays as the tooltip. */
+  label?: string
 }) {
   if (!actor) return null
+  const display = label ? <span title={actor}>{label}</span> : <AddressLabel address={actor} />
   if (!contract) {
     return (
       <Link href={`/account/${actor}`} prefetch={false} className={LINK_CLASS}>
-        <AddressLabel address={actor} />
+        {display}
       </Link>
     )
   }
   const url = chainId !== undefined ? explorerAddressUrl(chainId, actor) : null
   return url ? (
     <a href={url} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-      <AddressLabel address={actor} />
+      {display}
     </a>
+  ) : label ? (
+    <span title={actor} className="text-smoke-700">
+      {label}
+    </span>
   ) : (
     <AddressLabel address={actor} className="text-smoke-700" />
   )

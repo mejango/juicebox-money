@@ -228,6 +228,9 @@ describe('account activity query', () => {
               beneficiary: ALICE.toLowerCase(),
               memo: null,
               newlyIssuedTokenCount: '0',
+              caller: '0xother',
+              feeFromProject: null,
+              distributionFromProjectId: null,
             },
             {
               ...envelope,
@@ -238,6 +241,9 @@ describe('account activity query', () => {
               beneficiary: ALICE.toLowerCase(),
               memo: null,
               newlyIssuedTokenCount: '0',
+              caller: '0xother',
+              feeFromProject: null,
+              distributionFromProjectId: null,
             },
           ],
         },
@@ -256,6 +262,7 @@ describe('account activity query', () => {
     expect(wrapped.project?.tokenSymbol).toBe('USDC')
     expect(wrapped.payEvent?.amount).toBe('2500000')
     expect(wrapped.payEvent?.beneficiary).toBe(ALICE.toLowerCase())
+    expect(wrapped.payEvent?.caller).toBe('0xother')
   })
 
   it('slices the merged window by the requested offset', async () => {

@@ -218,9 +218,9 @@ describe('groupSameTxEvents', () => {
 })
 
 describe('combinedActivityParts', () => {
-  it('attributes the row to the pay beneficiary and joins every action', () => {
+  it('preserves every action without attributing a payment with no indexed caller to its beneficiary', () => {
     const parts = combinedActivityParts([swap, mint, pay], 'ART')
-    expect(parts.actor).toBe('0xpayer')
+    expect(parts.actor).toBe('')
     expect(parts.direction).toBe('in')
     expect(parts.memo).toBe('Funding Human Creativity')
     expect(parts.amountRaw).toBe('20000000')
@@ -312,7 +312,7 @@ describe('combinedActivityParts', () => {
       'ART',
     )
     // The row is the payment: the payer and the total, not the first payee and its share.
-    expect(parts.actor).toBe('0xpayer')
+    expect(parts.actor).toBe('')
     expect(parts.amountRaw).toBe('10000000000000000')
     const sentence = renderToStaticMarkup(<>{parts.action}</>)
     expect(sentence).toContain('0xalice')

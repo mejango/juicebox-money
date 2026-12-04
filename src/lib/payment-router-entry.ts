@@ -1,20 +1,9 @@
 import { jbRouterTerminalRegistryAbi } from '@bananapus/nana-sdk-core'
-import { getAddress, isAddressEqual, type Address, type PublicClient } from 'viem'
+import { isAddressEqual, type Address, type PublicClient } from 'viem'
 import { contractReverted } from '@/lib/errors'
-import { rolloutAddress, rolloutChain } from '@/lib/protocol-rollout'
+import { knownPaymentRouterEntries } from './rollout-addresses'
 
-/** Recorded payment entries, including direct routers retained by older projects. */
-export function knownPaymentRouterEntries(chainId: number): Address[] {
-  const record = rolloutChain(chainId)
-  const addresses = [
-    rolloutAddress('JBRouterTerminalRegistry', chainId),
-    rolloutAddress('JBRouterTerminalGateway', chainId),
-    ...Object.values(record?.history.JBRouterTerminalGateway ?? {}),
-    rolloutAddress('JBRouterTerminal', chainId),
-    ...Object.values(record?.history.JBRouterTerminal ?? {}),
-  ].filter((address): address is string => !!address)
-  return [...new Set(addresses.map(address => address.toLowerCase()))].map(address => getAddress(address))
-}
+export { knownPaymentRouterEntries } from './rollout-addresses'
 
 /** Preserve the listed entry; a direct gateway/router does not imply an attached registry. */
 export function attachedPaymentRouterEntries(chainId: number, terminals: readonly Address[]): Address[] {

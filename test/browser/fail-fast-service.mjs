@@ -121,7 +121,7 @@ const projectFields = `
 `
 const activityEventFields = `
   id chainId projectId timestamp from txHash
-  payEvent { amount amountUsd beneficiary memo newlyIssuedTokenCount token decimals tokenSymbol }
+  payEvent { amount amountUsd beneficiary memo newlyIssuedTokenCount caller feeFromProject distributionFromProjectId token decimals tokenSymbol }
   cashOutTokensEvent { cashOutCount reclaimAmount reclaimAmountUsd beneficiary holder token decimals tokenSymbol }
   bridgeToOutboxEvent { peerChainId projectTokenCount sucker caller }
   projectCreateEvent { from }
@@ -1037,7 +1037,10 @@ const graphqlFixtures = [
             payEvent: {
               amount: '2500000',
               amountUsd: '2500000',
-              beneficiary: '0x2222222222222222222222222222222222222222',
+              caller: '0x2222222222222222222222222222222222222222',
+              beneficiary: '0x3333333333333333333333333333333333333333',
+              feeFromProject: null,
+              distributionFromProjectId: null,
               memo: 'Browser fixture payment',
               newlyIssuedTokenCount: '5000000000000000000',
               token: USDC.toLowerCase(),

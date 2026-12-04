@@ -97,7 +97,7 @@ function Row({
   const actorNode = <ActorLink actor={actor} />
 
   return (
-    <li className="h-28 overflow-hidden px-4 py-3 transition-colors hover:bg-smoke-25">
+    <li className="min-h-28 overflow-hidden px-4 py-3 transition-colors hover:bg-smoke-25">
       <div className="flex items-start gap-3">
         <ProjectLink
           href={href}
@@ -132,8 +132,11 @@ function Row({
           >
             {name}
           </ProjectLink>
+          {parts.attribution && (
+            <p className="mt-1 break-words text-[13px] leading-relaxed text-ink">{parts.attribution}</p>
+          )}
           <p className="mt-1 line-clamp-2 break-words text-[13px] leading-relaxed text-ink">
-            {actorNode} {parts.action}
+            {parts.attribution === undefined && <>{actorNode} </>}{parts.action}
           </p>
         </div>
       </div>
