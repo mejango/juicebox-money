@@ -551,3 +551,19 @@ The suggestion uses integer payment and credit budgets, discounts, live public s
 ### Review
 
 Both Shop views now retry the original media source. The rendered grid test verifies a failed image can be retried without changing the cart or opening details, and that the separate details action still opens the image. All 12 targeted media and collection tests passed.
+
+## Enlarge Overview shop items
+
+## Plan refinement
+
+- **Objective:** Give each item more vertical space above About by increasing the width of its square artwork.
+- **System fit:** The Overview carousel owns the widths of its items. Its cards reuse the same artwork fallback and controls as checkout.
+- **Reuse and simplicity:** Apply responsive widths to the existing scroll row's children.
+- **Evidence and unknowns:** Each card currently measures 96 CSS pixels wide. Use 128 pixels on mobile and 144 pixels from the small breakpoint.
+- **Verification:** Measure the rendered cards in the existing mobile and desktop browser tests and exercise item selection.
+- **Resource budget:** One layout rule and one assertion in the existing browser coverage.
+- [x] Verify responsive sizing, horizontal scrolling and selection.
+
+### Review
+
+The production browser fixture measured 128 px at a 390 px viewport and 144 px at a 1280 px viewport. Both tests selected an item, checked the cart, and verified that the page fits the viewport. The production build and changed-file lint passed.

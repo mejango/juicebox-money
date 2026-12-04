@@ -1890,7 +1890,7 @@ export function PayPanel({
                 All →
               </button>
             </div>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-3">
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
               {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
                 // Items chosen in another collection are not these, whatever IDs they share.
                 const qty = cartHere ? cart[tier.id] ?? 0 : 0;
