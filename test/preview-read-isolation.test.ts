@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BsProject } from '@/lib/bendystraw'
 
-const mocks = vi.hoisted(() => ({ project: vi.fn(), group: vi.fn(), chain: vi.fn() }))
+const mocks = vi.hoisted(() => ({ project: vi.fn(), group: vi.fn(), chain: vi.fn(), participants: vi.fn() }))
 vi.mock('@/lib/bendystraw', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/bendystraw')>()
   mocks.group.mockImplementation(actual.getSuckerGroupProjects)
-  return { ...actual, getProject: mocks.project, getSuckerGroupProjects: mocks.group }
+  return { ...actual, getProject: mocks.project, getSuckerGroupProjects: mocks.group, getShareCardParticipants: mocks.participants }
 })
 vi.mock('@/lib/project-fallback', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/project-fallback')>()),
@@ -41,16 +41,32 @@ describe('the second indexer read, with the project read answered', () => {
 
   it('is retried for the page', async () => {
     mocks.project.mockResolvedValue(row(9201, 1, 'group-a'))
-    expect((await getProjectLinkPreview(1, 9201))?.paymentsCount).toBeNull()
+    expect((await getProjectLinkPreview(1, 9201))?.volumeUsd).toBeNull()
     expect(mocks.group).toHaveBeenLastCalledWith('group-a', 1, PAGE)
     expect(groupCalls()).toBe(3)
   })
 
   it('is asked once for the card', async () => {
     mocks.project.mockResolvedValue(row(9202, 1, 'group-b'))
-    expect((await getCardLinkPreview(1, 9202))?.paymentsCount).toBeNull()
+    expect((await getCardLinkPreview(1, 9202))?.volumeUsd).toBeNull()
     expect(mocks.group).toHaveBeenLastCalledWith('group-b', 1, PREVIEW)
     expect(groupCalls()).toBe(1)
+  })
+})
+
+describe('card statistics availability', () => {
+  it('keeps confirmed lifetime volume when the holder read fails', async () => {
+    mocks.project.mockResolvedValue({ ...row(9241), volumeUsd: '1200' })
+    mocks.participants.mockRejectedValue(new Error('unavailable'))
+    const preview = await getCardLinkPreview(1, 9241)
+    expect(preview).toMatchObject({ volumeUsd: '1200', holders: null })
+  })
+
+  it('skips both stats reads for explorer artwork and project identity', async () => {
+    mocks.project.mockResolvedValue({ ...row(9242, 1, 'group'), volumeUsd: '1200' })
+    expect(await getCardLinkPreview(1, 9242, false)).toMatchObject({ volumeUsd: null, holders: null })
+    expect(mocks.participants).not.toHaveBeenCalled()
+    expect(mocks.group).not.toHaveBeenCalled()
   })
 })
 

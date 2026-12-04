@@ -22,6 +22,13 @@ describe('holder availability', () => {
     expect(html).toMatch(/—[\s\S]*owners/)
   })
 
+  it('keeps legacy or incomplete persisted participant data unknown', () => {
+    for (const data of [{ items: [] }, { totalCount: 0 }, { items: [null], totalCount: 1 }]) {
+      mocks.participants.data = data
+      expect(render()).toMatch(/—[\s\S]*owners/)
+    }
+  })
+
   it('shows zero only after a successful empty participant response', () => {
     mocks.participants.data = { items: [], totalCount: 0 }
     expect(render()).toMatch(/>0<\/span>[\s\S]*owners/)
@@ -29,6 +36,13 @@ describe('holder availability', () => {
 })
 
 describe('raised by chain', () => {
+  it('keeps a missing deployment total unknown in the header and its breakdown', () => {
+    const html = renderToStaticMarkup(<ProjectStats totalRaisedUsd={null} raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet={false} />)
+    expect(html).not.toContain('$0.00')
+    expect(html).toMatch(/—[\s\S]*raised/)
+  })
+
+
   it('shows the accounting-token amount above the USD when the indexer knows the token', () => {
     const html = renderToStaticMarkup(
       <ProjectStats

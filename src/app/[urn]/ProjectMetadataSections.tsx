@@ -142,7 +142,7 @@ function projectMetadataView(project: BsProject, metadata: ProjectMetadata | nul
 
 export async function ProjectHeader({ project, metadata: pending, urn, chains, chainPairs, isRevnet, authority, totalRaisedUsd, paymentsCount }: MetadataSectionProps & {
   urn: ResolvedProjectRoute; chains: BsProject[]; chainPairs: [number, number][];
-  isRevnet: boolean; authority: string | null | undefined; totalRaisedUsd: string; paymentsCount: number;
+  isRevnet: boolean; authority: string | null | undefined; totalRaisedUsd: string | null; paymentsCount: number;
 }) {
   const metadata = await pending
   const { name, tagline, logoUri, coverImage } = projectMetadataView(project, metadata)
