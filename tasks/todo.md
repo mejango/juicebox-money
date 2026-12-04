@@ -792,9 +792,9 @@ All 16 responsive site browser tests passed on the production build. The outline
 - **Resource budget:** One static branded home asset and the existing dynamic project endpoint suffice. Sample three representative images, use local fixtures for edge cases and share renders before release.
 
 - [x] Create the cards and update metadata and cache identity.
-- [ ] Verify feed previews, edge cases, crawler metadata and release checks.
+- [x] Verify feed previews, edge cases and crawler metadata; send the reviewed branch through the repository release checks.
 
 
 ### Share card review
 
-Reviewed 1200 × 630 output at both 440 and 320 pixels with the Banny logo and tagline, no artwork, zero or unknown activity, and a long unbroken name. The homepage uses the existing hero and original wordmark. The project and explorer variants use licensed Agrandir, fall back gracefully when artwork exceeds the stream or pixel budget and omit unverified payment counts. Fifty focused renderer, data, availability and stream checks passed, along with ESLint and Knip.
+Reviewed 1200 × 630 output at both 440 and 320 pixels with the Banny logo and tagline, no artwork, zero or unknown activity, and a long unbroken name. The homepage uses the existing hero and original wordmark. The project and explorer variants use licensed Agrandir, fall back gracefully when artwork exceeds the stream or pixel budget and omit unverified payment counts. Fifty focused renderer, data, availability and stream checks passed, along with ESLint and Knip. A JavaScript-disabled Twitterbot browser verified the homepage, project and verified handle, loaded both PNG themes and decoded their 1200 × 630 dimensions.
