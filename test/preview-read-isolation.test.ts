@@ -41,14 +41,14 @@ describe('the second indexer read, with the project read answered', () => {
 
   it('is retried for the page', async () => {
     mocks.project.mockResolvedValue(row(9201, 1, 'group-a'))
-    expect((await getProjectLinkPreview(1, 9201))?.balance).toBe('Unavailable')
+    expect((await getProjectLinkPreview(1, 9201))?.paymentsCount).toBeNull()
     expect(mocks.group).toHaveBeenLastCalledWith('group-a', 1, PAGE)
     expect(groupCalls()).toBe(3)
   })
 
   it('is asked once for the card', async () => {
     mocks.project.mockResolvedValue(row(9202, 1, 'group-b'))
-    expect((await getCardLinkPreview(1, 9202))?.balance).toBe('Unavailable')
+    expect((await getCardLinkPreview(1, 9202))?.paymentsCount).toBeNull()
     expect(mocks.group).toHaveBeenLastCalledWith('group-b', 1, PREVIEW)
     expect(groupCalls()).toBe(1)
   })

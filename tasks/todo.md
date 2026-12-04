@@ -779,3 +779,22 @@ All 16 responsive site browser tests passed. The project fixture verified keyboa
 
 ### Review
 All 16 responsive site browser tests passed on the production build. The outlined label measures 22 px high inside a 44 px target. Mobile glyphs start 2 px below the logo top. Loaded-logo and initial-tile views, including the larger degraded header, fit at 320 px without overlapping the title or logo.
+
+# Redesign homepage and project social share images
+
+## Plan refinement
+
+- **Objective:** Make homepage and individual project links, including the JuiceScan explorer’s project shares, recognizable and readable in a feed at 1200 × 630, including named and numeric aliases, sparse projects and missing artwork.
+- **System fit:** The homepage metadata owns the brand card, the project resolver owns canonical identity, and the gated project image renderer owns the card. Center can request the fixed JuiceScan artwork treatment via site=juicescan and its matching resolved name and tagline via format=json on that endpoint. Validate actual OG/Twitter HTML and decoded PNGs for both brands before releasing to main.
+- **Reuse and simplicity:** Reuse licensed brand assets, brand colors, the existing preview data loader, image protections and static asset delivery. Keep wallet icons separate and omit uncertain metrics or oversized or empty content.
+- **Evidence and unknowns:** The existing home image is 1296 × 738 and doubles as a wallet icon. The project renderer always prints both indexed metrics and a monogram, and the cache key only tracks numbers. Inspect at 400px feed width, including long titles and missing or unavailable input. Preserve the 8 MiB limit while streaming uncached artwork, and bound decoded raster dimensions before thumbnailing.
+- **Verification:** Capture before/after PNGs, run focused renderer, metadata and timeout/gate regressions, typecheck, and check real crawler metadata, aliases and public image dimensions after release.
+- **Resource budget:** One static branded home asset and the existing dynamic project endpoint suffice. Sample three representative images, use local fixtures for edge cases and share renders before release.
+
+- [x] Create the cards and update metadata and cache identity.
+- [ ] Verify feed previews, edge cases, crawler metadata and release checks.
+
+
+### Share card review
+
+Reviewed 1200 × 630 output at both 440 and 320 pixels with the Banny logo and tagline, no artwork, zero or unknown activity, and a long unbroken name. The homepage uses the existing hero and original wordmark. The project and explorer variants use licensed Agrandir, fall back gracefully when artwork exceeds the stream or pixel budget and omit unverified payment counts. Fifty focused renderer, data, availability and stream checks passed, along with ESLint and Knip.
