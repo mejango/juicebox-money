@@ -453,3 +453,16 @@ The updated account beneficiary query preserves the same fields as the project a
 ### Review
 
 Verified option order and exact copy in rendered markup. Existing ruleset metadata preserves accurate copy for restricted payouts. All 81 focused split tests and the TypeScript check passed.
+
+## Plan refinement
+
+- **Objective:** Unblock the existing production audit while shipping the split menu change.
+- **System fit:** Both Next clients pin DOMPurify 3.4.18. Their release gate rejects that version under GHSA-hrxw-jjj6-2g2j.
+- **Reuse and simplicity:** Update the existing dependency to npm's compatible fixed release 3.5.1. Preserve the audit policy and the sanitizer configuration.
+- **Evidence and unknowns:** npm audit reports affected versions below 3.5.0. Check the installed version and sanitizer behavior against the updated lockfile.
+- **Verification:** Rerun the production audit, sanitizer tests and required hosted checks on the final commit.
+- **Resource budget:** Keep the dependency change in its own commit and use an isolated dependency tree.
+
+### Review
+
+Installed DOMPurify 3.5.1 with the pinned package manager. Reviewed the manifest and lock diff. The existing audit passes and all 88 sanitizer and split tests passed.
