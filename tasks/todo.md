@@ -765,3 +765,17 @@ All 181 focused component tests, the production build, targeted ESLint and bundl
 
 ### Review
 All 16 responsive site browser tests passed. The project fixture verified keyboard focus, exact copied text and geometry at 320, 390, 768, 1100 and 1280 px. Isolated indexed and degraded project views with real image and fallback tile content also passed. The 44 px action and logo both start at the header top; the mobile text range starts 1 px below it. The 12 px text has 4.77:1 contrast on the page background.
+
+## Outline the project audit action label
+
+## Plan refinement
+- **Objective:** Put a compact, subtle rounded outline around the Copy audit prompt label at every width.
+- **System fit:** The existing shared button owns the touch target, keyboard focus, copy handler and temporary confirmation. Its inner label owns the visible outline.
+- **Reuse and simplicity:** Use the existing neutral border color and spacing utilities in one span inside the button.
+- **Evidence and unknowns:** Mobile headers can show a 144 px fallback logo at 320 px. Keep the highlighted label close to the logo's top edge without colliding with it.
+- **Verification:** Extend the existing browser checks for the border, transparent background and compact label height. Verify glyph alignment, target size, focus and copying at all five widths.
+- **Resource budget:** One shared button and its existing project geometry test. No additional reads or component state.
+- [x] Verify the outline and accessible target.
+
+### Review
+All 16 responsive site browser tests passed on the production build. The outlined label measures 22 px high inside a 44 px target. Mobile glyphs start 2 px below the logo top. Loaded-logo and initial-tile views, including the larger degraded header, fit at 320 px without overlapping the title or logo.

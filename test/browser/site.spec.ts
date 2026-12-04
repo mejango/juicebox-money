@@ -346,12 +346,14 @@ async function exerciseProjectSurfaces(
     const titleText = document.createRange()
     titleText.selectNodeContents(title)
     const label = document.createRange()
-    label.selectNodeContents(button)
+    const outlinedLabel = button.querySelector('span')!
+    label.selectNodeContents(outlinedLabel)
     const overlapsTitle = [...titleText.getClientRects()].some(rect =>
       rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom)
     const headerBounds = header.getBoundingClientRect()
     return {
       height: action.height,
+      labelHeight: outlinedLabel.getBoundingClientRect().height,
       width: action.width,
       rightInset: headerBounds.right - action.right,
       topInset: action.top - headerBounds.top,
@@ -369,6 +371,11 @@ async function exerciseProjectSurfaces(
   expect(placement.logoGap).toBeGreaterThan(0)
   expect(placement.overlapsTitle).toBe(false)
   if (viewport.width < 640) expect(Math.abs(placement.labelInset)).toBeLessThanOrEqual(6)
+  expect(placement.labelHeight).toBeLessThan(placement.height)
+  const outlinedLabel = copyAudit.locator('span')
+  await expect(outlinedLabel).toHaveCSS('border', '1px solid rgb(212, 209, 199)')
+  await expect(outlinedLabel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(outlinedLabel).toHaveCSS('border-radius', '6px')
   await expect(copyAudit).toHaveCSS('font-size', '12px')
   await expect(copyAudit).toHaveCSS('font-weight', '400')
   await expectVisibleFocus(page, copyAudit, `${viewport.label} project audit prompt`)
