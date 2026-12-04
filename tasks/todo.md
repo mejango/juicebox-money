@@ -737,3 +737,17 @@ Confirmed payments use the project name as the headline. A single purchased tier
 The production budget check measured 551.2 KiB on the project page and 1985.8 KiB across all scripts. The project ceiling is 552 KiB and the aggregate ceiling is 1987 KiB, with the receipt decoder loaded after confirmation.
 
 - [x] Confirmed checkout clears matching collections, tiers and quantities once per execution. Seven payment flow checks passed, including an edited cart and new selections made while the receipt remained open. TypeScript and targeted ESLint passed.
+
+## Item detail information and management actions
+
+## Plan refinement
+- **Objective:** Label the item details Info and move minting without payment below Flags under Owner actions, or Operator actions on a Revnet. Show ordinary and unlimited stock once in Supply by chain, preserving sold-out feedback at the stepper. Remove the outer dividers above and below selected payment items.
+- **System fit:** TierDetailModal owns presentation. ShopTab supplies the existing item-specific mint callback and available edit modes. MintShopItemModal checks the sender's authority before execution.
+- **Reuse and simplicity:** Keep the existing action buttons, handlers and section styling. Group available management actions at the bottom and omit the section when it is empty.
+- **Evidence and unknowns:** The mint button currently precedes Supply by chain. The item facts have no title. An item must permit owner minting and have remaining supply for ShopTab to supply the action.
+- **Verification:** Exercise both project labels, finite and unlimited stock, a disabled sold-out stepper, a non-mintable item and the mint button's navigation. Inspect the real modal and both pay-card variants at phone and desktop widths. Verify selected items have no outer dividers and retain their spacing.
+- **Resource budget:** Limit changes to the detail component, selected-item wrappers, focused regressions and task records. No new reads or transaction paths.
+- [x] Verify placement, action visibility and responsive layout.
+
+### Review
+All 181 focused component tests, the production build, targeted ESLint and bundle budgets passed. Chromium covered the item details, opening the mint form, and the spacing and outer borders of both selected-item lists at 390 px and 1280 px. The rendered modal shows Info before the item facts and puts the management actions below Flags.

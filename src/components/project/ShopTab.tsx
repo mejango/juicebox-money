@@ -1573,7 +1573,6 @@ function TierDetailModal({
     add,
     remove,
     addDisabled,
-    unlimited,
     soldOut,
     discounted,
     item,
@@ -1726,24 +1725,8 @@ function TierDetailModal({
               >
                 +
               </button>
-              <span className="ml-1 text-xs text-smoke-500">
-                {soldOut
-                  ? 'Sold out'
-                  : unlimited
-                    ? 'Unlimited inventory'
-                    : `${tier.remaining.toLocaleString('en-US')} left on ${chainName(chainId)}`}
-              </span>
+              {soldOut ? <span className="ml-1 text-xs text-smoke-500">Sold out</span> : null}
             </div>
-
-            {onMint ? (
-              <button
-                type="button"
-                onClick={onMint}
-                className="mt-3 text-sm font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700"
-              >
-                Mint to a beneficiary without payment →
-              </button>
-            ) : null}
 
             <div className="mt-6 border-t border-smoke-200 pt-4">
               <p className="field-label">Supply by chain</p>
@@ -1775,7 +1758,8 @@ function TierDetailModal({
               </div>
             </div>
 
-            <dl className="mt-5 space-y-2 border-t border-smoke-200 pt-4 text-xs">
+            <h3 className="field-label mt-5 border-t border-smoke-200 pt-4">Info</h3>
+            <dl className="mt-2 space-y-2 text-xs">
               <DetailFact label="Item ID" value={`#${tier.id}`} />
               <DetailFact
                 label="Transfers"
@@ -1841,19 +1825,31 @@ function TierDetailModal({
               </div>
             ) : null}
 
-            {itemModes.length ? (
-              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
-                {itemModes.map(mode => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onEdit(mode)}
-                    className="text-xs font-medium text-smoke-600 underline decoration-smoke-300 underline-offset-4 hover:text-ink"
-                  >
-                    {ITEM_MODE_LABELS[mode]}
-                  </button>
-                ))}
-              </div>
+            {onMint || itemModes.length > 0 ? (
+              <section className="mt-5 border-t border-smoke-200 pt-4">
+                <h3 className="field-label">{isRevnet ? 'Operator actions' : 'Owner actions'}</h3>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {onMint ? (
+                    <button
+                      type="button"
+                      onClick={onMint}
+                      className="text-sm font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700"
+                    >
+                      Mint to a beneficiary without payment →
+                    </button>
+                  ) : null}
+                  {itemModes.map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => onEdit(mode)}
+                      className="text-xs font-medium text-smoke-600 underline decoration-smoke-300 underline-offset-4 hover:text-ink"
+                    >
+                      {ITEM_MODE_LABELS[mode]}
+                    </button>
+                  ))}
+                </div>
+              </section>
             ) : null}
           </div>
         </div>

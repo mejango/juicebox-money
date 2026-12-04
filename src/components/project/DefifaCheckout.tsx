@@ -323,7 +323,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
         amount={<input type="text" readOnly aria-label="NFT amount" value={amountValue} className={CHECKOUT_AMOUNT_INPUT_CLASS} />}
         currency={<span className="text-sm font-medium text-ink">{amountSymbol}</span>}
         action={isConnected ? <button className={CHECKOUT_ACTION_BUTTON_CLASS} disabled={!count || preparing || !!review} onClick={() => void prepare()}>{preparing ? 'Preparing mint…' : 'Review mint'}</button> : <button className={CHECKOUT_ACTION_BUTTON_CLASS} onClick={openSignIn}>Connect wallet</button>} />
-      {selectedTiers.length ? <div aria-label="Selected NFTs" className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
+      {selectedTiers.length ? <div role="group" aria-label="Selected NFTs" className="mt-2 space-y-2 py-2.5">
         {selectedTiers.map(tier => {
           const quantity = quantities[tier.id]
           return <NftCartLine key={tier.id} tierId={tier.id} name={tier.name ?? `Tier #${tier.id}`} image={mediaById?.[tier.id]?.image ?? selectedImages[tier.id]} quantity={quantity} price={shopPriceLabel(tier, shop.pricing)}

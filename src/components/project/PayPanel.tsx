@@ -2141,7 +2141,7 @@ export function PayPanel({
       ) : mode === "pay" && cartCount > 0 ? (
         <div className="mt-4">
           {selectedCartRows.length > 0 ? (
-            <div className="mt-2 space-y-2 border-y border-smoke-200 py-2.5">
+            <div role="group" aria-label="Selected NFTs" className="mt-2 space-y-2 py-2.5">
               {selectedCartRows.map((row) => (
                 <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity} price={row.price}
                   onRemove={() => setQuantity(row.tierId, row.quantity - 1)}

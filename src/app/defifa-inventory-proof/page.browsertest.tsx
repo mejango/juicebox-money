@@ -38,6 +38,7 @@ export default function DefifaInventoryProof() {
     if (ordinary) {
       shop.protocol = 'jb721'
       shop.idTarget = shop.hook
+      shop.tiers[1].flags = { allowOwnerMint: true, transfersPausable: false, cantBeRemoved: false, cantIncreaseDiscountPercent: false, cantBuyWithCredits: false }
       const inactive = new URLSearchParams(window.location.search).get('purchases') === 'inactive'
       client.setQueryData([NFT_AUTHORITY_QUERY, 1, 1, false], inactive ? null : shop.hook)
     }
