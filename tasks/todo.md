@@ -695,7 +695,10 @@ The pay card offers one Add per suggested tier. The 126-test payment component s
 - **Evidence and unknowns:** The banner only scrolls to the existing pay card. Existing component tests assert the banner appears for a selected or stranded cart.
 - **Verification:** Update those tests to check selected and removed quantities without a duplicate banner, and verify both viewport sizes in the ordinary checkout browser fixture.
 - **Resource budget:** Change the inventory component and its existing regression tests. No additional navigation or reads.
-- [ ] Verify inventory selection remains available in the pay card.
+- [x] Verify inventory selection remains available in the pay card.
+
+### Review
+The active-collection, shared-cart and inventory recovery suites passed all 16 tests. The affected files passed ESLint. All eight inventory browser tests passed, including quantity changes from Inventory to the pay card and back at 390 px and 1280 px.
 
 ## Move the project audit prompt into the header
 
@@ -707,4 +710,8 @@ The pay card offers one Add per suggested tier. The 126-test payment component s
 - **Evidence and unknowns:** The ordinary and degraded project pages each have a header. The responsive project fixture exercises five viewport sizes and a known canonical route.
 - **Verification:** Check header position, target size and copied project URL on the responsive project fixture. Run affected lint and TypeScript checks.
 - **Resource budget:** Use CSS layout, existing client and existing browser tests. Avoid new data reads.
-- [ ] Move and verify the project audit action.
+- [x] Move and verify the project audit action.
+
+### Review
+
+The project header now owns the copy action on indexed and degraded project pages. Chromium verified right alignment, a 44 px target, visible keyboard focus and the exact copied project prompt at five widths from 320 to 1280 px. The production build, all 24 responsive site and inventory checks, and client budgets passed.
