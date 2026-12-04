@@ -105,6 +105,7 @@ for (const width of [390, 1280]) {
       const preview = presentation === 'ordinary' ? page.getByRole('region', { name: 'Overview', exact: true }) : surface
       if (presentation === 'ordinary') await expect(surface.locator('[data-nft-checkout-tier]')).toHaveCount(0)
       const card = preview.locator('[data-nft-checkout-tier="2"]')
+      if (presentation === 'ordinary') await expect(card).toHaveCSS('width', width === 390 ? '128px' : '144px')
       await expect(card).toContainText('Away team')
       await expect(card.locator('img')).toHaveCount(0)
       await card.getByRole('button', { name: 'Away team', exact: true }).click()
