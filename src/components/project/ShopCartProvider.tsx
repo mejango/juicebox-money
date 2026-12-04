@@ -19,6 +19,8 @@ type ShopCartItem = {
   image?: string
 }
 
+type PurchasedSelection = { collection: Address; items: readonly { tierId: number; quantity: number }[] }
+
 type ChainCart = {
   quantities: Record<number, number>
   items: Record<number, ShopCartItem>
@@ -41,7 +43,7 @@ type ShopCartContextValue = Omit<ChainCart, 'collection'> & {
     collection?: Address,
   ) => void
   registerItem: (item: ShopCartItem, collection: Address) => void
-  clear: () => void
+  clear: (purchased?: PurchasedSelection) => void
 }
 
 const EMPTY_CART: ChainCart = { quantities: {}, items: {} }
@@ -152,7 +154,12 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
     [registerItem, update],
   )
 
-  const clear = useCallback(() => update(cart => ({ ...cart, quantities: {} })), [update])
+  const clear = useCallback((purchased?: PurchasedSelection) => update(cart => {
+    if (purchased && (cart.collection !== purchased.collection.toLowerCase() ||
+      Object.keys(cart.quantities).length !== purchased.items.length ||
+      purchased.items.some(item => cart.quantities[item.tierId] !== item.quantity))) return cart
+    return { ...cart, quantities: {} }
+  }), [update])
   const count = useMemo(() => itemCount({ quantities, items }), [quantities, items])
   const countsByChain = useMemo(
     () => Object.fromEntries(Object.entries(carts).map(([id, cart]) => [id, itemCount(cart)])),

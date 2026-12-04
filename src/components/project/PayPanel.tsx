@@ -57,17 +57,20 @@ import { ProjectPayPanelSkeleton } from "@/components/LoadingSkeletons";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   formatUnits,
+  isAddress,
   isAddressEqual,
   maxUint256,
   zeroAddress,
   type Address,
   type Hex,
   type PublicClient,
+  type TransactionReceipt,
 } from "viem";
 import { usePayPublicClient } from "@/hooks/usePayPublicClient";
 import { getAccount, getPublicClient } from "@wagmi/core";
 import { useProjectTokenSymbol } from "@/hooks/useProjectTokenSymbol";
 import { revertedReceipt, reviewedCall, useReviewedAction, type TxRequest } from "@/hooks/useReviewedAction";
+import type { PaymentReceiptContext } from "@/components/project/ReviewedPaymentReceipt";
 import { useStepRun, type StepRunAction } from "@/hooks/useStepRun";
 import { useWallet } from "@/hooks/useWallet";
 import { preloadSignIn } from "@/providers/preload-sign-in";
@@ -115,6 +118,10 @@ import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, knownPaymentRouterEntries, readPaymentRouterEntry, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 
+const ReviewedPaymentReceipt = dynamic(() => import('./ReviewedPaymentReceipt').then(module => module.ReviewedPaymentReceipt), {
+  loading: () => <p role="status" className="text-sm text-smoke-600">Loading payment receipt…</p>,
+})
+
 const NO_NFT_ROUTES: number[] = []
 
 // The loading line is the chunk's own boundary; without it a first load falls
@@ -159,8 +166,32 @@ type PaymentSequenceCall = {
   legacy?: string[];
 };
 
+type PaymentCall = StepRunAction["calls"][number] & { nftCollection?: Address };
+type ReceiptReview = { call: PaymentCall; context: PaymentReceiptContext };
+
+/** Legacy journals only saved calldata. Recover its original amount, mode and beneficiary under this chain/project/terminal/token scope. */
+function receiptContextOf(call: PaymentCall | undefined, snapshot: ReceiptReview | null): PaymentReceiptContext | null {
+  if (!call || (call.functionName !== "pay" && call.functionName !== "addToBalanceOf")) return null;
+  if (!snapshot) return null;
+  const { context: reviewed } = snapshot;
+  if (call.chainId === snapshot.call.chainId && isAddressEqual(call.to, snapshot.call.to) &&
+      call.data === snapshot.call.data && call.value === snapshot.call.value) return reviewed;
+  const [projectId, token, amount, beneficiary] = call.args ?? [];
+  if (call.chainId !== reviewed.chainId || projectId !== BigInt(reviewed.projectId) ||
+      typeof token !== "string" || !isAddress(token) || !isAddressEqual(token, reviewed.token) ||
+      !isAddressEqual(call.to, reviewed.terminal) || typeof amount !== "bigint") return null;
+  const pay = call.functionName === "pay";
+  if (pay && (typeof beneficiary !== "string" || !isAddress(beneficiary))) return null;
+  return {
+    ...reviewed, amountRaw: amount, mode: pay ? "pay" : "addbalance", beneficiary: pay ? beneficiary as Address : reviewed.payer,
+    memo: String(call.args?.[pay ? 5 : 4] ?? ""), collection: call.nftCollection ?? null, hook: call.nftCollection,
+    items: [], pricing: sameCollection(call.nftCollection, reviewed.hook) ? reviewed.pricing : undefined,
+  };
+}
+
 /** What a review froze: the wallet write is refused once the form says otherwise. */
 type ReviewedPayment = {
+  receiptContext: PaymentReceiptContext;
   amountRaw: bigint;
   minReturned: bigint;
   account: Address;
@@ -392,9 +423,37 @@ export function PayPanel({
   const signedAuthorization = useRef<{ reviewed: ReviewedPayment; signed: SignedPayAuthorization } | null>(null);
   /** The payment's run: its approval when one is needed, then the payment. */
   const runCalls = useRef<StepRunAction | null>(null);
-  const run = useStepRun<PaymentSequenceAction>({ tx, send: tx.run, action: () => runCalls.current, onFinish: () => {} });
-  // The payment is always the run's last step: a settled approval alone paid nothing.
-  const paid = tx.phase === "done" && tx.lastStepSent;
+  const reviewedReceipt = useRef<ReceiptReview | null>(null);
+  const [sentContext, setSentContext] = useState<PaymentReceiptContext | null>(null);
+  const [submittedPayment, setSubmittedPayment] = useState<{ hash: Hex; context: PaymentReceiptContext } | null>(null);
+  const run = useStepRun<PaymentSequenceAction>({
+    tx, action: () => runCalls.current, onFinish: () => {},
+    send: action => {
+      const context = receiptContextOf(action.calls.at(-1), reviewedReceipt.current);
+      setSentContext(context);
+      return tx.run({ ...action, onSubmitted: (call, step, hash, how) => {
+        if (context && step === action.calls.length - 1) setSubmittedPayment({ hash, context });
+        return action.onSubmitted?.(call, step, hash, how);
+      } });
+    },
+  });
+  // A recovered or Safe execution must settle the final payment call. A prior approval has its own hash and step.
+  const paymentContext = tx.lastStepSent ? sentContext : submittedPayment?.hash === tx.hash ? submittedPayment.context : null;
+  const finalHash = tx.phase === "done" && paymentContext ? tx.hash : null;
+  const [recoveredReceipt, setRecoveredReceipt] = useState<{ hash: Hex; receipt: TransactionReceipt | null } | null>(null);
+  useEffect(() => {
+    if (!finalHash || tx.receipt || !paymentContext) return;
+    // A completed saved sequence can return only its execution hash.
+    const client = getPublicClient(wagmiConfig, { chainId: paymentContext.chainId });
+    let current = true;
+    void (async () => {
+      const receipt = await client?.getTransactionReceipt({ hash: finalHash }).catch(() => null);
+      if (current) setRecoveredReceipt({ hash: finalHash, receipt: receipt ?? null });
+    })();
+    return () => { current = false; };
+  }, [finalHash, tx.receipt, paymentContext]);
+  const receipt = tx.receipt ?? (recoveredReceipt?.hash === finalHash ? recoveredReceipt.receipt : null);
+  const paid = !!finalHash && receipt?.transactionHash === finalHash && receipt.status === "success";
 
   const [mode, setMode] = useState<"pay" | "addbalance">("pay");
   const [amount, setAmount] = useState("");
@@ -1391,6 +1450,14 @@ export function PayPanel({
       type: "prepared",
       actions,
       summary: {
+        receiptContext: {
+          chainId, projectId, projectName, payer: address, beneficiary: address, terminal: terminalAddress,
+          viaRouter: mode === "pay" && (prepared?.type === "router" || context.viaRouter),
+          mode, amountRaw, decimals, symbol, token: context.token, projectToken: projectToken?.address, projectTokenLabel,
+          hook: mode === "pay" && nftStatus === "active" ? shop?.hook : undefined,
+          pricing: shop?.pricing, memo: memo.trim(), collection: mode === "pay" ? checkoutCollection : null,
+          items: checkoutCollection ? selectedCartRows.map(({ tierId, name, image, quantity }) => ({ tierId, name, image, quantity })) : [],
+        },
         amountRaw, minReturned, account: address, mode, terminal: terminalAddress, token: context.token,
         cartKey, additionalPayment, collection: mode === "pay" ? checkoutCollection : null,
         metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
@@ -1549,6 +1616,8 @@ export function PayPanel({
         savedBeforeWallet: calls => nftAuthority(savedCheckoutCollection(calls.at(-1), reviewed.collection, payment.legacy)),
         assertWriteState: () => writeState.current(reviewed),
       };
+      // Display metadata stays in memory: embedding inline NFT artwork in a saved call could exhaust its journal.
+      reviewedReceipt.current = { call: runCalls.current.calls.at(-1)!, context: reviewed.receiptContext };
       // The payment is the run's last step, so a run of fewer calls is the payment alone.
       const paid = await run.start(sequenceActions);
       // The kinds of the run's calls: a saved run continues with its own.
@@ -1601,6 +1670,10 @@ export function PayPanel({
 
   const reset = () => {
     run.clear();
+    setSentContext(null);
+    setSubmittedPayment(null);
+    reviewedReceipt.current = null;
+    setRecoveredReceipt(null);
     setApprovalBlock(undefined);
     dispatchSequence({ type: "reset" });
     setRetrySlippageBps(null);
@@ -1611,9 +1684,14 @@ export function PayPanel({
     setMemo("");
   };
 
+  const handledCheckouts = useRef(new Set<string>());
   useEffect(() => {
-    if (paid && cartCount > 0 && sameCollection(sequenceSummary?.collection, cartCollection)) clearCart();
-  }, [paid, cartCount, cartCollection, sequenceSummary?.collection, clearCart]);
+    if (!paid || !paymentContext?.collection || !paymentContext.items.length || !finalHash) return;
+    const execution = `${paymentContext.chainId}:${finalHash}`;
+    if (handledCheckouts.current.has(execution)) return;
+    handledCheckouts.current.add(execution);
+    if (chainId === paymentContext.chainId) clearCart({ collection: paymentContext.collection, items: paymentContext.items });
+  }, [paid, paymentContext, finalHash, chainId, clearCart]);
 
   // An approval whose run ended before it settled can confirm later: it counts as done, and the payment continues.
   useEffect(() => {
@@ -1624,6 +1702,18 @@ export function PayPanel({
   }, [paymentRunEnded, tx.settledStep, tx.lastStepSent, refetchAuthorization]);
 
   // ---- Success view ----
+  if (finalHash && paymentContext && !paid) {
+    const url = explorerTxUrl(paymentContext.chainId, finalHash);
+    return <div className="space-y-3 text-sm">
+      <p role="status">{receipt?.status === "reverted" ? "Transaction reverted." :
+        recoveredReceipt?.hash === finalHash ? "The transaction receipt is unavailable." : "Reading the transaction receipt…"}</p>
+      {url && <a className="underline" href={url} target="_blank" rel="noopener noreferrer">View transaction</a>}
+      <button className="btn-secondary ml-3 min-h-11 px-4" onClick={reset}>Done</button>
+    </div>;
+  }
+  if (paid && paymentContext?.mode === "pay") {
+    return <ReviewedPaymentReceipt context={paymentContext} receipt={receipt} onDone={reset} />;
+  }
   if (paid) {
     return (
       <div className="flex flex-col items-center py-4 text-center">
@@ -1642,16 +1732,14 @@ export function PayPanel({
           </svg>
         </span>
         <p className="mt-3 font-agrandir text-lg font-medium">
-          {mode === "pay" ? "Payment confirmed" : "Added to the balance"}
+          Added to the balance
         </p>
         <p className="mt-1 text-sm text-smoke-700">
-          {mode === "pay"
-            ? `You supported ${projectName}.`
-            : `${projectName}'s balance grew. You got no tokens.`}
+          {paymentContext?.projectName ?? projectName}&apos;s balance grew. You got no tokens.
         </p>
-        {tx.hash && explorerTxUrl(chainId, tx.hash) ? (
+        {tx.hash && explorerTxUrl(paymentContext?.chainId ?? chainId, tx.hash) ? (
           <a
-            href={explorerTxUrl(chainId, tx.hash)!}
+            href={explorerTxUrl(paymentContext?.chainId ?? chainId, tx.hash)!}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-2 text-xs text-smoke-500 underline underline-offset-2 hover:text-ink"
@@ -1687,7 +1775,7 @@ export function PayPanel({
     return pairCheck.line ? <p role="alert" className="text-sm text-red-600">{pairCheck.line}</p> : <ProjectPayPanelSkeleton embedded />;
   }
   if (mode === 'pay' && nativeMarket && inventory.data?.protocol === 'defifa') {
-    return <div className="space-y-4"><DefifaCheckout chainId={chainId} projectId={projectId} shop={inventory.data} />{addBalanceAction}</div>;
+    return <div className="space-y-4"><DefifaCheckout chainId={chainId} projectId={projectId} projectName={projectName} shop={inventory.data} />{addBalanceAction}</div>;
   }
   if (mode === 'pay' && nativeMarket) {
     const failed = inventory.isError || (inventory.isSuccess && inventory.data?.protocol !== 'defifa');
