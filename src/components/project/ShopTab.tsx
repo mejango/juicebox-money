@@ -14,7 +14,6 @@ import {
 } from '@bananapus/nana-sdk-core'
 import {
   DISCOUNT_DENOMINATOR,
-  effectiveTierPrice,
   getProjectNftInventory,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
@@ -52,6 +51,7 @@ import {
   ModalDialog,
   ModalShell,
 } from '@/components/ui/ModalShell'
+import { formatShopAmount, shopCartTotal, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
@@ -239,13 +239,7 @@ export function ShopTab({
   const cartTotal = useMemo(() => {
     // Items chosen in another collection are not priced by this one's tiers.
     if (!shop || !sameCollection(cartCollection, shop.hook)) return 0n
-    return shop.tiers.reduce(
-      (total, tier) =>
-        total +
-        effectiveTierPrice(tier.price, tier.discountPercent) *
-          BigInt(cart[tier.id] ?? 0),
-      0n,
-    )
+    return shopCartTotal(shop.tiers, cart)
   }, [shop, cart, cartCollection])
   const detailTier =
     detailTierId == null
@@ -396,8 +390,7 @@ export function ShopTab({
         <p className="callout callout-info text-sm">
           Your shop credit:{' '}
           <span className="font-medium">
-            {formatTokenAmount(credits!, shop.pricing.decimals)}{' '}
-            {shop.pricing.symbol}
+            {formatShopAmount(credits!, shop.pricing)}
           </span>{' '}
           — it&apos;s applied automatically when you buy.
         </p>
@@ -580,7 +573,7 @@ export function ShopTab({
             {canAdd ? 'Checkout' : 'Review cart'}, {cartCount} item{cartCount === 1 ? '' : 's'}
           </span>
           <span className="tabular-nums">
-            {canAdd ? `${formatTokenAmount(cartTotal, shop.pricing.decimals)} ${shop.pricing.symbol} ` : ''}→
+            {canAdd ? `${formatShopAmount(cartTotal, shop.pricing)} ` : ''}→
           </span>
         </button>
       ) : null}
@@ -1413,7 +1406,6 @@ function useTierCartItem(tier: ShopTier, media: TierMedia | undefined, collectio
   const soldOut = !unlimited && tier.remaining <= 0
   const cap = unlimited ? 99 : tier.remaining
   const discounted = tier.discountPercent > 0
-  const effective = effectiveTierPrice(tier.price, tier.discountPercent)
   const item = useMemo(
     () => ({
       tierId: tier.id,
@@ -1438,7 +1430,6 @@ function useTierCartItem(tier: ShopTier, media: TierMedia | undefined, collectio
     unlimited,
     soldOut,
     discounted,
-    effective,
     item,
   }
 }
@@ -1470,7 +1461,6 @@ function TierCard({
     unlimited,
     soldOut,
     discounted,
-    effective,
     item,
   } = useTierCartItem(tier, media, collection, canAdd)
 
@@ -1517,7 +1507,7 @@ function TierCard({
           onClick={onOpen}
           className="block w-full truncate text-left text-sm font-medium text-ink hover:underline"
         >
-          {media?.name ?? `Item #${tier.id}`}
+          {item.name}
         </button>
 
         {media?.description ? (
@@ -1528,7 +1518,7 @@ function TierCard({
 
         <p className="mt-1 text-sm text-ink">
           <span className="font-medium">
-            {formatTokenAmount(effective, pricing.decimals)} {pricing.symbol}
+            {shopPriceLabel(tier, pricing)}
           </span>
           {discounted ? (
             <span className="ml-1.5 text-xs text-smoke-500 line-through">
@@ -1610,7 +1600,6 @@ function TierDetailModal({
     unlimited,
     soldOut,
     discounted,
-    effective,
     item,
   } = useTierCartItem(tier, media, hook, canAdd)
   const pausedEveryStage =
@@ -1725,14 +1714,12 @@ function TierDetailModal({
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="font-agrandir text-xl font-medium text-ink">
-                {formatTokenAmount(effective, pricing.decimals)}{' '}
-                {pricing.symbol}
+                {shopPriceLabel(tier, pricing)}
               </span>
               {discounted ? (
                 <>
                   <span className="text-sm text-smoke-500 line-through">
-                    {formatTokenAmount(tier.price, pricing.decimals)}{' '}
-                    {pricing.symbol}
+                    {formatShopAmount(tier.price, pricing)}
                   </span>
                   <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-medium text-bone">
                     {discountLabel(tier.discountPercent)}

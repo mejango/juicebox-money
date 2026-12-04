@@ -629,3 +629,11 @@ Six focused payment tests passed, including partial selection, cumulative Add al
 
 ### Review
 Confirmed live-tier lookup, discount and shop-denomination formatting, and omitted labels for unmatched tiers. Focused component tests passed for a two-item suggested and accepted selection at the discounted unit price and native checkout in six-decimal USDC.
+
+## Plan refinement
+- **Objective:** Deliver the verified subtitles within existing release limits.
+- **System fit:** Catalog cards, item details and checkout use the same tier inventory, pricing unit and effective discount.
+- **Reuse and simplicity:** Replace duplicate shop price strings and the catalog's identical subtotal reduction with the existing shared owners.
+- **Evidence and unknowns:** Hosted gzip exceeds the budget by under 0.1 KiB. Catalog and checkout formatting should agree for all supported units.
+- **Verification:** Run catalog, cart, checkout and currency tests and inspect the hosted budget without changing the limit.
+- **Resource budget:** Limit consolidation to the existing price and subtotal displays.

@@ -108,7 +108,7 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue, shopPriceLabel } from "@/lib/shop-cart-total";
+import { formatShopAmount, publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue, shopPriceLabel } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
 import dynamic from 'next/dynamic'
@@ -899,7 +899,7 @@ export function PayPanel({
     <div>
       <span className="block text-smoke-500">{label}</span>
       <span className={`block text-sm tabular-nums ${applied ? "text-emerald-700" : "text-ink"}`}>
-        {applied && "−"}{formatTokenAmount(value, shop?.pricing.decimals ?? 18)}{" "}{shop?.pricing.symbol}
+        {applied && "−"}{shop && formatShopAmount(value, shop.pricing)}
       </span>
     </div>
   );
