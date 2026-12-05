@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -82,6 +83,25 @@ describe('project card rendering', () => {
     expect(network).not.toHaveBeenCalled()
     expect(mocks.preview).toHaveBeenLastCalledWith(8453, 4, false)
   })
+
+  it.each([
+    ['Defifa Game Network', 'Money games with friends – may the best strategy win.'],
+    ['WWW WWW WWW WWW', 'W'.repeat(1500)],
+    ['AnExtremelyLongUnbrokenProjectName'.repeat(10), 'WWW '.repeat(300)],
+  ])('keeps the explorer tagline above the footer for %s', async (name, tagline) => {
+    mocks.preview.mockResolvedValueOnce({ ...quiet, name, tagline })
+    const response = await GET(
+      new NextRequest('https://juicebox.money/api/project-og/1/45?site=juicescan'),
+      { params: Promise.resolve({ chainId: '1', projectId: '45' }) },
+    )
+    expect(response.status).toBe(200)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    // A 30px clear strip above the footer rule at y=510, in the text column.
+    const strip = await sharp(bytes).extract({ left: 58, top: 480, width: 670, height: 30 })
+      .removeAlpha().raw().toBuffer()
+    const peach = [246, 201, 192]
+    expect(strip.every((channel, index) => channel === peach[index % 3])).toBe(true)
+  }, 30_000)
 
   it('cancels oversized unadvertised artwork and renders the fallback', async () => {
     const cancel = vi.fn()

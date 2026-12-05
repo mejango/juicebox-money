@@ -4,6 +4,7 @@ import { ImageResponse } from 'next/og'
 import type { NextRequest } from 'next/server'
 import sharp from 'sharp'
 import { JuicescanShareCard } from '@/lib/juicescan-share-card'
+import { fitShareTitle } from '@/lib/share-title-fit'
 import { readBoundedBytes } from '@/lib/bounded-bytes'
 import { formatUsd18, projectLogoUrl } from '@/lib/format'
 import { getCardLinkPreview } from '@/lib/project-link-preview'
@@ -77,7 +78,7 @@ async function logoDataUri(source: string | null): Promise<string | null> {
   }
 }
 
-/** A headline size the 584px column holds in three clamped lines at 700 weight. */
+/** The approved starting headline size; fitShareTitle shrinks it only when the measured name needs more than two lines of the 600px column. */
 function nameFontSize(name: string): number {
   if (name.length > 44) return 44
   if (name.length > 30) return 52
@@ -171,8 +172,15 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
   const logoUrl = await logoDataUri(
     resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo,
   )
+  const imageOptions = { width: 1200, height: 630, fonts, headers: CARD_CACHE_HEADERS }
+  if (explorer) {
+    return new ImageResponse(
+      <JuicescanShareCard name={project.name} tagline={project.tagline} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
+      imageOptions,
+    )
+  }
   // Whole code point, not charAt: half a surrogate pair draws as a broken glyph.
-  const initial = [...project.name][0]?.toUpperCase() || 'J'
+  const initial = project.name.match(/^./su)?.[0].toUpperCase() || 'J'
   // Each metric stands or falls on its own: a failed volume read never hides a
   // verified holder count, and the other way around.
   const volume = volumeFigure(project.volumeUsd)
@@ -180,11 +188,17 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
   const figures = [volume === null ? null : { value: volume, label: 'Payment volume' }, holders]
     .filter(figure => figure !== null)
   const figureSize = figures.reduce((length, figure) => length + figure.value.length, 0) > 12 ? 47 : 64
+  // The typography column is 600px wide: 1200 minus the two 64px page
+  // gutters, the 408px art column and the column's own 64px right padding.
+  const headline = fitShareTitle(project.name, {
+    width: 600,
+    tracking: 0,
+    startSize: nameFontSize(project.name),
+    minSize: 44,
+  })
 
   return new ImageResponse(
-    explorer
-      ? <JuicescanShareCard name={project.name} tagline={project.tagline} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />
-      : <div
+    <div
       style={{
         background: BONE,
         color: INK,
@@ -206,18 +220,19 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
       >
         {/* Satori does not clip overflow: an unclamped name or tagline runs
             straight through the footer below, so both are clamped and the
-            footer refuses to shrink. */}
+            footer refuses to shrink. The fitted name holds two measured lines;
+            the clamp is the backstop. */}
         <div
           style={{
             display: 'block',
-            fontSize: nameFontSize(project.name),
+            fontSize: headline.fontSize,
             fontWeight: 700,
-            lineClamp: 3,
+            lineClamp: 2,
             lineHeight: 1.05,
             wordBreak: 'break-word',
           }}
         >
-          {project.name}
+          {headline.text}
         </div>
         {project.tagline ? (
           <div
@@ -290,11 +305,6 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
         <img alt="" width={280} height={63} src={brandWordmark} />
       </div>
     </div>,
-    {
-      width: 1200,
-      height: 630,
-      fonts,
-      headers: CARD_CACHE_HEADERS,
-    },
+    imageOptions,
   )
 }

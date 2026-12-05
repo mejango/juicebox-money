@@ -840,3 +840,20 @@ The homepage PNG matches an independent render with 35px of space between the he
 - [x] Regenerate the homepage with a 35px visible headline-to-tagline gap, compare its actual PNG and verify the approved project renderer is byte-identical.
 
 Hosted Linux measured 1987.2 KiB of aggregate JavaScript, with main also above the 1987 KiB threshold. Every route, styles and largest-chunk check passed. Keep the aggregate cap at the next whole measured KiB and retain all route caps.
+
+# Fit project share headlines to their actual space
+
+## Plan refinement
+
+- **Objective:** Let project names use the available width while keeping the description, artwork and footer legible at feed size. Preserve Banny and other already fitting names.
+- **System fit:** The shared OG route owns both themes. Enforce a two-line headline area in the renderer. Leave the metric reader, identity API and homepage alone and give changed images fresh crawler cache keys.
+- **Reuse and simplicity:** Measure the existing bundled headline typeface and use one fitting rule for both column widths and letter spacings. Start at each theme's current approved size and reduce only when its measured title fails the two-line budget.
+- **Evidence and unknowns:** JuiceScan renders Defifa Game Network as three oversized lines. Different glyph widths, word breaks, long unbroken words and composed graphemes affect actual space. Inspect real examples and the resulting PNGs.
+- **Verification:** Compare Defifa, Revnet Network, Juicebox Protocol and Banny across themes, exercise pathological long or wide titles with room for tagline and footer, and rerun renderer, crawler and standalone checks. Check upstream cache keys for the explorer.
+- **Resource budget:** Keep title fitting server-side, reuse the existing font and avoid a browser, a new native dependency or any extra indexer reads per card.
+
+- [x] Fit both theme columns and validate real images.
+
+## Review
+
+On eight images rendered from real indexed data for Banny, Defifa Game Network, Juicebox Protocol V6 and Revnet Network, the seven already-fitting cards stayed byte-identical. The JuiceScan Defifa PNG now has two title lines and 59px of clear space between its tagline and the footer. The renderer regression samples a 30px clear strip for the actual Defifa text, a very wide tagline and a long unbroken name. Grapheme-safe fitting bounds work on untrusted metadata, including long combining sequences.
