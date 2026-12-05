@@ -33,7 +33,7 @@ test('link crawlers receive full-size home and project cards without running scr
     // The cream correction reshipped the cards: a lower version would hand
     // crawlers their cached pre-cream image under an unchanged URL.
     const version = url.searchParams.get('v')
-    expect(Number(path === '/' ? version : version?.split('-')[0])).toBeGreaterThanOrEqual(path === '/' ? 2 : 4)
+    expect(Number(path === '/' ? version : version?.split('-')[0])).toBeGreaterThanOrEqual(path === '/' ? 3 : 4)
     const png = await request.get(url.pathname + url.search)
     expect(png.ok()).toBe(true)
     const body = await png.body()

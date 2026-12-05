@@ -20,7 +20,7 @@ const assetOrigin =
   (railwayDomain && /^[a-z0-9.-]+$/iu.test(railwayDomain)
     ? `https://${railwayDomain}`
     : siteOrigin)
-const socialImage = new URL('/assets/juicebox-share.png?v=2', assetOrigin).href
+const socialImage = new URL('/assets/juicebox-share.png?v=3', assetOrigin).href
 const socialAlt = 'Juicebox. Fund your thing. Accept money from anyone, anywhere, on your terms.'
 const siteTitle = 'Juicebox - fund your thing'
 const siteDescription = JUICEBOX_ONE_LINER
