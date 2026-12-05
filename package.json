@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev --webpack --port 3001",
     "build": "next build --webpack",
+    "render:home-share": "node scripts/render-home-share.mjs",
     "start": "node scripts/start-standalone.mjs",
     "lint": "eslint . --max-warnings=0 --no-cache",
     "ts:check": "next typegen && tsc --noEmit",

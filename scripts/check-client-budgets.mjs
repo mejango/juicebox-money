@@ -127,7 +127,8 @@ const budgets = {
   // Checkout suggestions, Overview placement and retryable Shop media measured 1981.1 KiB.
   // Retained-cart suggestions and earned shop credits measured 1982.2 KiB in CI.
   // Confirmed project receipts, including on-demand outcome decoding, measured 1985.8 KiB locally.
-  allScripts: 1987 * KIB,
+  // Shared project metrics and hydration measured 1987.2 KiB in Linux CI, rounded up only.
+  allScripts: 1988 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }
