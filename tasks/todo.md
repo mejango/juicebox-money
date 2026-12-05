@@ -818,3 +818,21 @@ Reviewed 1200 × 630 output at both 440 and 320 pixels with the Banny logo and t
 The 320px and 440px real PNG renders show both verified Banny numbers, readable figures on a high-volume project, an explicit holder lower bound for a truncated multi-chain sample and a sparse layout when both facts are unavailable. The header and Owners tab now share the existing deployment-scoped participant cache entry. The card's indexer read revalidates after 60 seconds and is bounded to 250 rows and 2.5 seconds. A single deployment's indexed positive-row count is exact via the participant primary key. Seventy-three targeted checks passed, including old persisted responses, scoped indexer queries, scanner isolation, a genuine zero, missing totals and distinct cross-chain wallets. The standalone production build, asset budgets and all 17 browser tests passed, including their fixture audit.
 
 The full hosted suite caught the repository's persisted-query hydration guard. The shared participant reader now owns a single hydration-aware hook for both consumers. The persistence guard, availability and metadata suites passed 116 checks locally after the fix, as did TypeScript and ESLint.
+
+# Use an uninterrupted cream background on Juicebox shares
+
+## Plan refinement
+
+- **Objective:** Use the existing cream edge to edge on the Juicebox homepage and project PNGs, with original fruit, project artwork, typography, copy and metrics. Use the single official Juicebox wordmark as a larger, connected project signature below the raised artwork or monogram in the right column, with both right edges aligned and the same 64px outer margin as the text on the left.
+- **System fit:** Remove the homepage generator's semicircle and both project-image backdrop fills. Version the homepage and project image URLs so crawlers see this correction. The explorer remains visually distinct.
+- **Reuse and simplicity:** Reuse the official source art, fonts, existing 1200 × 630 rendering pipeline and homepage recipe. Keep the reproducible home generator in scripts.
+- **Evidence and unknowns:** The homepage gold is a standalone DOM shape behind the transparent fruit art. The project renderer applies a stone pane and cream tile around a 408px image. Both are independent of the artwork itself.
+- **Verification:** Compare cream pixels outside the artwork, decode actual home and Banny PNGs at full and feed sizes, run renderer, crawler, type and build checks, then verify both image URLs in production.
+- **Resource budget:** Keep the layout and data code intact. Re-render only the homepage asset and use the existing project renderer for the candidate.
+
+- [x] Correct both backgrounds, check actual PNGs and review.
+- [x] Align the right edge of the signature to the raised artwork, including narrow artwork or a monogram. Set the volume and holder figures 38px below the tagline or title, then recheck dense and sparse cards at feed size.
+
+## Review
+
+The homepage PNG matches a separate render of the original foreground byte for byte. Reviewed home, Banny, portrait artwork, long-title, unavailable and nonzero cases at feed size. In the 1200 × 630 Banny image the title starts at x=66, the art ends at x=1135, and the official wordmark ends at x=1135. Both 64px outer gutters are cream for every row in all five project renders. The 39 focused unit checks passed. The full standalone crawler regression checks these gutters and the signature position in the actual PNG, as well as the versioned URLs, metadata and distinct explorer theme.

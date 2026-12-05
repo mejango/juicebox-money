@@ -25,21 +25,17 @@ const LOGO_MAX_BYTES = 8 * 1024 * 1024
 const LOGO_MAX_PIXELS = 4096 * 4096
 const LOGO_FETCH_TIMEOUT_MS = 6_000
 
-// Juicebox Design System 2023 (tailwind.config.mjs): bone, ink, smoke-700, smoke-200.
+// Juicebox Design System 2023 (tailwind.config.mjs): bone, ink, smoke-700.
 const BONE = '#FFF7E8'
 const INK = '#1A1A1A'
 const SMOKE = '#575344'
-// A quiet neutral field: it harmonizes with Bone and frames light and dark
-// artwork alike, letting the project's own art supply the card's color.
-const SMOKE_200 = '#E7E3DC'
-
 // Satori supports WOFF; these are the site's licensed webfonts repackaged from WOFF2.
 const fonts = [
   { name: 'Agrandir', data: readFileSync(join(process.cwd(), 'public/fonts/PPAgrandir-Medium.woff')), weight: 400 as const },
   { name: 'Agrandir', data: readFileSync(join(process.cwd(), 'public/fonts/PPAgrandir-WideBold.woff')), weight: 700 as const },
 ]
-const brandIcon = 'data:image/svg+xml;base64,' +
-  readFileSync(join(process.cwd(), 'public/assets/juicebox-safe-icon.svg')).toString('base64')
+const brandWordmark = 'data:image/svg+xml;base64,' +
+  readFileSync(join(process.cwd(), 'src/assets/brand/logo-full.svg')).toString('base64')
 
 /**
  * The logo as a 432px PNG data URI, or null. Satori only draws PNG, JPEG, GIF
@@ -194,6 +190,7 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
         color: INK,
         display: 'flex',
         height: '100%',
+        padding: '0 64px',
         width: '100%',
       }}
     >
@@ -204,7 +201,7 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
           flex: 1,
           flexDirection: 'column',
           minWidth: 0,
-          padding: '64px 56px 56px 64px',
+          padding: '64px 64px 56px 0',
         }}
       >
         {/* Satori does not clip overflow: an unclamped name or tagline runs
@@ -240,83 +237,57 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
           </div>
         ) : null}
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            flexShrink: 0,
-            gap: 28,
-            marginTop: 'auto',
-            paddingTop: 32,
-          }}
-        >
-          {figures.length > 0 ? (
-            <div style={{ display: 'flex', gap: 38 }}>
-              {figures.map(({ value, label }) => (
-                <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', fontSize: figureSize, fontWeight: 700, lineHeight: 1 }}>{value}</div>
-                  <div style={{ display: 'flex', color: SMOKE, fontSize: 33, lineHeight: 1 }}>{label}</div>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          <div style={{ alignItems: 'center', display: 'flex', gap: 16 }}>
-            {/* The same Juicebox mark used by the wallet connector. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="" width={48} height={48} src={brandIcon} />
-            <div style={{ display: 'flex', fontSize: 39, fontWeight: 700 }}>Juicebox</div>
+        {figures.length > 0 ? (
+          <div style={{ display: 'flex', flexShrink: 0, gap: 38, marginTop: 38 }}>
+            {figures.map(({ value, label }) => (
+              <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', fontSize: figureSize, fontWeight: 700, lineHeight: 1 }}>{value}</div>
+                <div style={{ display: 'flex', color: SMOKE, fontSize: 33, lineHeight: 1 }}>{label}</div>
+              </div>
+            ))}
           </div>
-        </div>
+        ) : null}
       </div>
 
-      {/* Artwork pane: a quiet neutral field holding the contained art. */}
       <div
         style={{
-          alignItems: 'center',
-          background: SMOKE_200,
+          alignItems: 'flex-end',
           display: 'flex',
+          flexDirection: 'column',
           flexShrink: 0,
-          height: '100%',
-          justifyContent: 'center',
-          width: 480,
+          gap: 38,
+          paddingTop: 64,
+          width: 408,
         }}
       >
-        <div
-          style={{
-            alignItems: 'center',
-            background: BONE,
-            borderRadius: 32,
-            display: 'flex',
-            height: 432,
-            justifyContent: 'center',
-            overflow: 'hidden',
-            width: 432,
-          }}
-        >
-          {logoUrl ? (
-            // Satori rejects string width/height ("Invalid value 360…") and then
-            // renders nothing, which left a hole where every project logo belongs.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={logoUrl}
-              alt=""
-              width={408}
-              height={408}
-              style={{ objectFit: 'contain' }}
-            />
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                fontSize: 208,
-                fontWeight: 700,
-                lineHeight: 1,
-              }}
-            >
-              {initial}
-            </div>
-          )}
-        </div>
+        {logoUrl ? (
+          // Satori rejects string width/height ("Invalid value 360…") and then
+          // renders nothing, which left a hole where every project logo belongs.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            width={408}
+            height={408}
+            style={{ objectFit: 'contain', objectPosition: 'right center' }}
+          />
+        ) : (
+          <div
+            style={{
+              alignItems: 'center',
+              display: 'flex',
+              height: 408,
+              justifyContent: 'center',
+              fontSize: 208,
+              fontWeight: 700,
+              lineHeight: 1,
+            }}
+          >
+            {initial}
+          </div>
+        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" width={280} height={63} src={brandWordmark} />
       </div>
     </div>,
     {
