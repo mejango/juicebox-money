@@ -26,7 +26,7 @@ try {
     }
     h1 span { color: #bd5406 }
     p {
-      position: absolute; left: 59px; bottom: 90px; margin: 0;
+      position: absolute; left: 59px; bottom: 144px; margin: 0;
       font: 34px/1.24 Body, sans-serif; letter-spacing: -.8px;
     }
   </style>
