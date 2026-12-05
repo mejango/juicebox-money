@@ -87,7 +87,7 @@ export const getProjectLinkPreview = linkPreview(getProjectPageData, getProjectS
 export const getCardLinkPreview = linkPreview(getPreviewPageData, getPreviewSiblings)
 
 /** Bumped whenever the card's drawing changes, so scrapers refetch a cached URL. */
-export const CARD_DESIGN_VERSION = 4
+export const CARD_DESIGN_VERSION = 5
 
 /** Cache key for the share card: changes exactly when the rendered card does. */
 export function previewVersion(preview: ProjectLinkPreview | null): string {
