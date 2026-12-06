@@ -143,7 +143,17 @@ const SAFE_RASTER_DATA_IMAGE =
   /^data:image\/(?:avif|bmp|gif|jpe?g|png|webp);base64,[A-Za-z\d+/]+={0,2}$/i
 const SVG_DATA_IMAGE_PREFIX = 'data:image/svg+xml,'
 const ACTIVE_SVG_CONTENT =
-  /<(?:script|foreignObject|iframe|object|embed|image|use|style)\b|(?:on[a-z]+|href|src)\s*=|url\s*\(|@import|<!doctype|<\?xml-stylesheet/iu
+  /<(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|image|use|style|set|animate|animateTransform|animateMotion|animateColor|handler|listener|a)\b|<[a-z0-9_-]+:|\b(?:on[a-z]+|href|src)\s*=|url\s*\(|@import|<!doctype|<\?xml-stylesheet/iu
+
+/** True when inline SVG markup is bounded, starts with `<svg`, and carries no active elements or attributes. */
+export function isSafeInlineSvgMarkup(svg: string): boolean {
+  return (
+    svg.length > 0 &&
+    svg.length <= 256_000 &&
+    /^\s*<svg(?:\s|\/?>)/iu.test(svg) &&
+    !ACTIVE_SVG_CONTENT.test(svg)
+  )
+}
 
 /**
  * Resolve an untrusted project logo without turning arbitrary URI schemes into
@@ -158,12 +168,7 @@ export function projectLogoUrl(uri: string | null | undefined): string | null {
   if (value.startsWith(SVG_DATA_IMAGE_PREFIX)) {
     try {
       const svg = decodeURIComponent(value.slice(SVG_DATA_IMAGE_PREFIX.length))
-      if (
-        svg.length > 0 &&
-        svg.length <= 256_000 &&
-        /^\s*<svg(?:\s|>)/iu.test(svg) &&
-        !ACTIVE_SVG_CONTENT.test(svg)
-      ) {
+      if (isSafeInlineSvgMarkup(svg)) {
         return value
       }
     } catch {

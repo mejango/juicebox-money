@@ -9,6 +9,7 @@ import {
 } from '@/lib/format'
 import { USDC_ADDRESSES } from '@bananapus/nana-sdk-core'
 import { isCanonicalUsdc } from '@/lib/token-symbol'
+import { tierMediaAssetUrl, tierMediaImageUrl } from '@/lib/tier-metadata'
 
 describe('percent formatting', () => {
   it('keeps ordinary percentages compact', () => {
@@ -54,6 +55,41 @@ describe('project logo URLs', () => {
     ).toBeNull()
     expect(projectLogoUrl('javascript:alert(1)')).toBeNull()
     expect(projectLogoUrl('blob:https://example.com/id')).toBeNull()
+    expect(
+      projectLogoUrl(
+        `data:image/svg+xml,${encodeURIComponent('<svg xmlns:x="http://www.w3.org/1999/xhtml"><x:script>alert(1)</x:script></svg>')}`,
+      ),
+    ).toBeNull()
+    expect(
+      projectLogoUrl(
+        `data:image/svg+xml,${encodeURIComponent('<svg><set attributeName="onbegin" to="alert(1)"/></svg>')}`,
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('tier media URL allowlist', () => {
+  it('permits HTTPS, IPFS, raster data URIs, and safe inline SVG while dropping untrusted schemes', () => {
+    const safeSvg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"><text>OK</text></svg>')}`
+    expect(tierMediaImageUrl(safeSvg)).toBe(safeSvg)
+    expect(tierMediaAssetUrl('https://example.com/file.pdf')).toBe('https://example.com/file.pdf')
+    expect(tierMediaAssetUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    )
+
+    for (const bad of [
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'http://example.com/file.png',
+      '//evil.example/file.png',
+      '/relative/path.png',
+      'wc:1234',
+      `data:image/svg+xml,${encodeURIComponent('<svg xmlns:x="http://www.w3.org/1999/xhtml"><x:script>alert(1)</x:script></svg>')}`,
+      `data:image/svg+xml,${encodeURIComponent('<svg><set attributeName="onbegin" to="alert(1)"/></svg>')}`,
+    ]) {
+      expect(tierMediaAssetUrl(bad), bad).toBeUndefined()
+      expect(tierMediaImageUrl(bad), bad).toBeUndefined()
+    }
   })
 })
 

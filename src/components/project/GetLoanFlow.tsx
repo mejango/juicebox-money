@@ -243,11 +243,25 @@ export function GetLoanFlow({
           'Loans are locked until this revnet’s cash out delay passes — nothing was sent.',
         )
       }
+      const reviewedMinimum = (r.quote * 99n) / 100n
+      if (fresh.borrowableNow < reviewedMinimum) {
+        setReview(current =>
+          current
+            ? { ...current, quote: fresh.borrowableNow, needsPermission: !has }
+            : current,
+        )
+        throw new Error(
+          'The borrowable amount dropped since you reviewed this loan. Review the updated terms and confirm again — nothing was sent.',
+        )
+      }
+      const freshMinimum = (fresh.borrowableNow * 99n) / 100n
+      const minBorrowAmount =
+        freshMinimum > reviewedMinimum ? freshMinimum : reviewedMinimum
       const borrow = reviewedCall(buildBorrowTx({
         chainId,
         revnetId: BigInt(projectId),
         token: r.ctxToken,
-        minBorrowAmount: (fresh.borrowableNow * 99n) / 100n,
+        minBorrowAmount,
         collateralCount: r.collateral,
         beneficiary: r.account,
         prepaidFeePercent: BigInt(r.prepaid),

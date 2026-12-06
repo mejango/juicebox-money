@@ -22,7 +22,10 @@ describe('Safe App hosting', () => {
     const policy = byName['Content-Security-Policy']
 
     expect(policy).toBe(
-      'frame-ancestors https://app.safe.global https://app.5afe.dev https://plugin.money https://www.plugin.money https://crop.top https://croptop.eth.sucks',
+      "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors https://app.safe.global https://app.5afe.dev https://plugin.money https://www.plugin.money https://crop.top https://croptop.eth.sucks",
+    )
+    expect(byName['Strict-Transport-Security']).toBe(
+      'max-age=63072000; includeSubDomains',
     )
     // The exact match above is the real assertion; these say what it is protecting, so a
     // future edit that widens the allowlist fails for a legible reason.
