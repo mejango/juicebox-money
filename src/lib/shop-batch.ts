@@ -224,10 +224,6 @@ export function buildShopItemCalls(snapshots: ShopSnapshot[], account: Address, 
   })
 }
 
-export function buildShopMediaCalls(snapshots: ShopSnapshot[], account: Address, encodedIpfsUri: Hex, mediaName: string, itemName: string): ProjectBatchCall[] {
-  return buildShopItemCalls(snapshots, account, { action: 'shop-replace-media', encodedIpfsUri, mediaName }, itemName)
-}
-
 export async function readOriginalShopMetadata(encodedIpfsUri: Hex): Promise<Record<string, unknown>> {
   const cid = bytes32ToCidV0(encodedIpfsUri)
   const url = cid && ipfsUrl(`ipfs://${cid}`)

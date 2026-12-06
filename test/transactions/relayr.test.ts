@@ -17,10 +17,8 @@ import {
   relayrStateIsSuccess,
 } from '@bananapus/nana-sdk-core/review/relayr'
 import {
-  RelayrExecutionError,
   RelayrPaymentSubmittedError,
   relayrCallsScope,
-  relayrErrorIsUncertain,
   relayrPaymentLabel,
   saveRelayrPendingSession,
   type RelayrCall,
@@ -67,24 +65,6 @@ describe('Relayr deterministic planning', () => {
 
   it('keeps paid-but-unknown outcomes explicitly uncertain', () => {
     const submitted = new RelayrPaymentSubmittedError(PAYMENT_HASH, 1)
-    const timeout = new RelayrExecutionError(
-      'still processing',
-      'RELAYR_TIMEOUT',
-      'bundle-1',
-      [],
-      true,
-    )
-    const failed = new RelayrExecutionError(
-      'failed',
-      'RELAYR_FAILED',
-      'bundle-1',
-      [],
-      false,
-    )
-
-    expect(relayrErrorIsUncertain(submitted)).toBe(true)
-    expect(relayrErrorIsUncertain(timeout)).toBe(true)
-    expect(relayrErrorIsUncertain(failed)).toBe(false)
     expect(submitted.message).toMatch(/Do not pay again/)
   })
 

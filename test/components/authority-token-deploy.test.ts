@@ -1,7 +1,7 @@
 import { decodeFunctionData, zeroHash, type Abi, type Address } from 'viem'
 import { JBCoreContracts, jbV6ContractAddress } from '@bananapus/nana-sdk-core'
 import { describe, expect, it } from 'vitest'
-import { tokenDeployPlan, tokenDeploySalt } from '@/components/project/AuthorityEditsCard'
+import { tokenDeployPlan } from '@/components/project/AuthorityEditsCard'
 import { legacyTokenSalt, omnichainTokenSalt, predictTokenAddress } from '@/lib/manage'
 import { buildDeployTokenAuthorityCall } from '@/lib/transaction-builders'
 
@@ -30,7 +30,7 @@ function deployCalls(
   name: string,
   symbol: string,
 ) {
-  const salt = tokenDeploySalt(rows, name, symbol)
+  const salt = tokenDeployPlan(rows, name, symbol).salt
   return rows
     .filter(row => !row.token)
     .map(row =>
@@ -53,7 +53,7 @@ function saltsOf(calls: ReturnType<typeof deployCalls>) {
   })
 }
 
-describe('tokenDeploySalt', () => {
+describe('tokenDeployPlan salt', () => {
   it('gives every chain of one deploy the same non-zero salt', () => {
     // Project ids differ per chain, so the salt may not be derived from them.
     const rows = [chain(1, 5), chain(8453, 12), chain(10, 7)]

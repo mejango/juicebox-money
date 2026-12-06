@@ -24,7 +24,7 @@ import { AddShopItemsModal } from '@/components/project/AddShopItemsModal'
 import { ShopItemModal, type ShopItemMode } from '@/components/project/ShopItemModal'
 import { StoreEditor, newDraftItem } from '@/components/create/StoreEditor'
 import { TxProgress } from '@/components/ui/TxProgress'
-import { buildShopAddCalls, buildShopMediaCalls } from '@/lib/shop-batch'
+import { buildShopAddCalls, buildShopItemCalls } from '@/lib/shop-batch'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
 import { RelayrDiscardError } from '@/lib/relayr'
 
@@ -209,7 +209,7 @@ describe('shop batch component journeys', () => {
     await act(async () => renderer.unmount())
   })
   it('resumes saved media without the upload file and rejects another connected account', async () => {
-    const calls = buildShopMediaCalls(targets.map(target => snapshot(target, 'shop-replace-media')), ACCOUNT, URI, 'saved.png', 'Saved item')
+    const calls = buildShopItemCalls(targets.map(target => snapshot(target, 'shop-replace-media')), ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: URI, mediaName: 'saved.png' }, 'Saved item')
     mocks.saved = journal('shop-replace-media', calls)
     const renderer = await mediaModal()
     mocks.wallet.address = PEER
@@ -229,7 +229,7 @@ describe('shop batch component journeys', () => {
   it.each(['add', 'media'] as const)('shows the line and Discard in place of the error when a saved %s round can only be discarded', async kind => {
     const calls = kind === 'add'
       ? buildShopAddCalls(targets.map(target => snapshot(target, 'shop-add-items')), ACCOUNT, [{ draft: { ...newDraftItem(), name: 'Original', price: '1' }, encodedIpfsUri: URI }])
-      : buildShopMediaCalls(targets.map(target => snapshot(target, 'shop-replace-media')), ACCOUNT, URI, 'saved.png', 'Saved item')
+      : buildShopItemCalls(targets.map(target => snapshot(target, 'shop-replace-media')), ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: URI, mediaName: 'saved.png' }, 'Saved item')
     mocks.saved = journal(kind === 'add' ? 'shop-add-items' : 'shop-replace-media', calls)
     mocks.run.mockRejectedValueOnce(new RelayrDiscardError('project-batch:saved:0', 'ran'))
     const renderer = kind === 'add' ? await addModal() : await mediaModal()

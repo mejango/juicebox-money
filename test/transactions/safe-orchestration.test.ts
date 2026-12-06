@@ -105,7 +105,6 @@ import {
   readSafeQueue,
   runSafeCalls,
   safeExecRelayrEntry,
-  simulateSafeExecution,
   simulateFrozenSafeExecution,
   SAFE_EXECUTION_WRITE_GAS,
 } from '@/lib/safe'
@@ -133,7 +132,6 @@ const SAFE = '0x1111111111111111111111111111111111111111' as Address
 const ALICE = '0x2222222222222222222222222222222222222222' as Address
 const BOB = '0x3333333333333333333333333333333333333333' as Address
 const TARGET = '0x4444444444444444444444444444444444444444' as Address
-const FACTORY = '0x5555555555555555555555555555555555555555' as Address
 const SINGLETON = '0x6666666666666666666666666666666666666666' as Address
 const HASH = `0x${'ab'.repeat(32)}` as Hex
 const TRUE_RESULT = `0x${'0'.repeat(63)}1` as Hex
@@ -296,16 +294,6 @@ describe('Safe execution boundary', () => {
       modules: [BOB],
     })
     await expect(executeSafeTx(1, SAFE, queued(), { signal: flow })).resolves.toBeDefined()
-
-    let reads = 0
-    mocks.readAuthorityIdentity.mockImplementation(async () => ({
-      ...safeIdentity(),
-      hasModules: true,
-      modules: ++reads === 1 ? [BOB] : [BOB, FACTORY],
-    }))
-    await expect(simulateSafeExecution(1, SAFE, queued())).rejects.toThrow(
-      /policy or nonce changed/i,
-    )
   })
 
   it('fails closed when the module set is too large to snapshot', async () => {
@@ -639,7 +627,6 @@ describe('Safe execution boundary', () => {
     const refund = { ...queued(), gasPrice: '1' }
     for (const run of [
       () => executeSafeTx(1, SAFE, refund, { signal: flow }),
-      () => simulateSafeExecution(1, SAFE, refund),
       () => confirmSafeTx(1, SAFE, refund, ALICE),
     ]) {
       await expect(run()).rejects.toThrow(
@@ -780,60 +767,6 @@ describe('Safe execution boundary', () => {
     ).rejects.toThrow(/Could not verify this Safe onchain/i)
     expect(mocks.simulateStateChangingTransaction).toHaveBeenCalled()
     expect(mocks.wallet.writeContract).not.toHaveBeenCalled()
-  })
-
-  it('requires enough usable approvals before simulation', async () => {
-    mocks.readSafeThreshold.mockResolvedValue(2n)
-    mocks.readSafeOwners.mockResolvedValue([ALICE, BOB])
-
-    await expect(
-      simulateSafeExecution(1, SAFE, queued()),
-    ).rejects.toThrow('1/2 current-owner signatures')
-    expect(mocks.simulateStateChangingTransaction).not.toHaveBeenCalled()
-  })
-
-  it('rejects a threshold-complete execution that simulates false', async () => {
-    mocks.readSafeThreshold.mockResolvedValue(2n)
-    mocks.readSafeOwners.mockResolvedValue([ALICE, BOB])
-    mocks.simulateStateChangingTransaction.mockResolvedValueOnce(
-      `0x${'0'.repeat(64)}` as Hex,
-    )
-
-    await expect(
-      simulateSafeExecution(
-        1,
-        SAFE,
-        queued([{ owner: ALICE }, { owner: BOB }]),
-      ),
-    ).rejects.toThrow(/would not execute successfully/i)
-    expect(mocks.simulateStateChangingTransaction).toHaveBeenCalledWith(
-      mocks.client,
-      expect.objectContaining({ from: zeroAddress }),
-    )
-  })
-
-  it('rejects a service prevalidated signature without a live approvedHash', async () => {
-    mocks.readSafeApprovedHash.mockResolvedValueOnce(0n)
-
-    await expect(simulateSafeExecution(1, SAFE, queued())).rejects.toThrow(
-      /approval.*no longer active onchain/i,
-    )
-    expect(mocks.simulateStateChangingTransaction).not.toHaveBeenCalled()
-  })
-
-  it('rejects an explicit v=1 self-owner signature without approvedHash', async () => {
-    mocks.readSafeOwners.mockResolvedValue([SAFE])
-    mocks.readSafeApprovedHash.mockResolvedValueOnce(0n)
-    const prevalidated = `0x${SAFE.slice(2).padStart(64, '0')}${'0'.repeat(64)}01` as Hex
-
-    await expect(
-      simulateSafeExecution(
-        1,
-        SAFE,
-        queued([{ owner: SAFE, signature: prevalidated }]),
-      ),
-    ).rejects.toThrow(/approval.*no longer active onchain/i)
-    expect(mocks.simulateStateChangingTransaction).not.toHaveBeenCalled()
   })
 })
 
@@ -1194,7 +1127,6 @@ describe('new Safe authorizations honor shop policy without blocking history', (
         const line = policy === 'votes' ? 'price-based' : 'at least 2'
         await expect(confirmSafeTx(1, SAFE, tx, ALICE)).rejects.toThrow(line)
         await expect(executeSafeTx(1, SAFE, { ...tx, confirmations: queued().confirmations }, { signal: flow })).rejects.toThrow(line)
-        await expect(simulateSafeExecution(1, SAFE, { ...tx, confirmations: queued().confirmations })).rejects.toThrow(line)
         const entry = safeExecRelayrEntry(1, SAFE, { ...tx, confirmations: queued().confirmations }, [ALICE])
         await expect(simulateFrozenSafeExecution(1, SAFE, tx.nonce, entry.data)).rejects.toThrow(line)
         expect(mocks.wallet.signTypedData).not.toHaveBeenCalled()

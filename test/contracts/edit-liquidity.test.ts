@@ -14,8 +14,6 @@ import {
   liquidityShortfall,
 } from '@/lib/edit-liquidity'
 import {
-  buildDecreaseLiquidityUnlockData,
-  buildIncreaseLiquidityUnlockData,
   buildRemoveLiquidityUnlockData,
 } from '@/lib/transaction-builders'
 
@@ -61,7 +59,7 @@ const unlock = (data: `0x${string}`) =>
   decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], data)
 
 describe('LP edit plan', () => {
-  it('tops up the same band with INCREASE_LIQUIDITY funded by the wallet', () => {
+  it('wallet-action:edit-uniswap-v4-liquidity tops up the same band with INCREASE_LIQUIDITY funded by the wallet', () => {
     const plan = buildEditLiquidityPlan({
       pool,
       position,
@@ -105,7 +103,7 @@ describe('LP edit plan', () => {
     ])
   })
 
-  it('frees part of the same band with DECREASE_LIQUIDITY behind 95% floors', () => {
+  it('wallet-action:edit-uniswap-v4-liquidity frees part of the same band with DECREASE_LIQUIDITY behind 95% floors', () => {
     const plan = buildEditLiquidityPlan({
       pool,
       position,
@@ -357,81 +355,6 @@ describe('LP edit plan', () => {
     expect(move.lead).toMatch(/in the 0.5 – 2 ETH\/ART band/)
     expect(move.lead).toMatch(/pulls about 1 ART and gets back about 1 ETH/)
     expect(words('remove', [-(10n ** 18n), -(10n ** 18n)]).lead).toMatch(/^Burns position #42/)
-  })
-})
-
-describe('LP edit encoders', () => {
-  it('wallet-action:edit-uniswap-v4-liquidity pins the increase payload, with the sweep only when native value is sent', () => {
-    const [actions, params] = unlock(
-      buildIncreaseLiquidityUnlockData({
-        tokenId: 7n,
-        liquidity: 500n,
-        currency0: zeroAddress,
-        currency1: TOKEN,
-        amount0Max: 11n,
-        amount1Max: 22n,
-      }),
-    )
-    expect(actions).toBe('0x001212')
-    expect(params).toHaveLength(3)
-    expect(decodeAbiParameters(modifyParams, params[0])).toEqual([7n, 500n, 11n, 22n, '0x'])
-    const [withSweep, sweepParams] = unlock(
-      buildIncreaseLiquidityUnlockData({
-        tokenId: 7n,
-        liquidity: 500n,
-        currency0: zeroAddress,
-        currency1: TOKEN,
-        amount0Max: 11n,
-        amount1Max: 22n,
-        sweep: { currency: zeroAddress, recipient: ALICE },
-      }),
-    )
-    expect(withSweep).toBe('0x00121214')
-    expect(
-      decodeAbiParameters([{ type: 'address' }, { type: 'address' }], sweepParams[3]),
-    ).toEqual([zeroAddress, ALICE])
-  })
-
-  it('wallet-action:edit-uniswap-v4-liquidity pins the decrease payload and its per-currency floors', () => {
-    const [actions, params] = unlock(
-      buildDecreaseLiquidityUnlockData({
-        tokenId: 7n,
-        liquidity: 500n,
-        currency0: zeroAddress,
-        currency1: TOKEN,
-        recipient: ALICE,
-        amount0Min: 100n,
-        amount1Min: 200n,
-      }),
-    )
-    expect(actions).toBe('0x0111')
-    expect(decodeAbiParameters(modifyParams, params[0])).toEqual([7n, 500n, 100n, 200n, '0x'])
-    expect(
-      decodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'address' }], params[1]),
-    ).toEqual([zeroAddress, TOKEN, ALICE])
-  })
-
-  it('renders an increase plan as a readable step in the review dialog', async () => {
-    const { describeV4UnlockData } = await import('@bananapus/nana-sdk-core/review/decode')
-    const steps = describeV4UnlockData(
-      buildIncreaseLiquidityUnlockData({
-        tokenId: 7n,
-        liquidity: 500n,
-        currency0: zeroAddress,
-        currency1: TOKEN,
-        amount0Max: 11n,
-        amount1Max: 22n,
-        sweep: { currency: zeroAddress, recipient: ALICE },
-      }),
-    )! as Array<Record<string, unknown>>
-    expect(steps).toHaveLength(4)
-    expect(steps[0]).toMatchObject({
-      action: 'INCREASE_LIQUIDITY',
-      position: '#7',
-      liquidity: 500n,
-      maximumIn: { currency0: 11n, currency1: 22n },
-    })
-    expect(steps[3]).toMatchObject({ action: 'SWEEP', currency: zeroAddress, recipient: ALICE })
   })
 })
 

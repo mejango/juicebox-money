@@ -114,21 +114,6 @@ export function buildStepPoints(
   return pts;
 }
 
-/** "6,250" / "1.25" / "0.00420" — issuance rates. */
-export function formatRate(n: number): string {
-  if (!isFinite(n)) return "—";
-  if (n === 0) return "0";
-  if (n >= 1000) {
-    const decimals = Math.abs(n - Math.round(n)) < 1e-9 ? 0 : 2;
-    return n.toLocaleString("en-US", {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
-  }
-  if (n >= 1) return n.toFixed(2).replace(/\.?0+$/, "");
-  return n.toPrecision(3);
-}
-
 /** Prices (base units per token) trimmed for small numbers. */
 export function formatPrice(n: number): string {
   if (!isFinite(n) || n <= 0) return "0";

@@ -267,12 +267,12 @@ export type RelayrSafeExecutionProof = {
   txUuid: string
 }
 
-export type RelayrExecutionErrorCode =
+type RelayrExecutionErrorCode =
   | 'RELAYR_FAILED'
   | 'RELAYR_TIMEOUT'
   | 'RELAYR_NOT_FOUND'
 
-export class RelayrExecutionError extends Error {
+class RelayrExecutionError extends Error {
   readonly name = 'RelayrExecutionError'
 
   constructor(
@@ -346,15 +346,6 @@ export function relayrSessionExpiresAt(session: Pick<RelayrPendingSession, 'crea
     return Math.max(...(deadlines as number[])) * 1000
   }
   return session.createdAt + RELAYR_LONGEST_DEADLINE_SECONDS * 1000
-}
-
-/** A timeout means Relayr may still execute a paid bundle. Do not submit it again blindly. */
-export function relayrErrorIsUncertain(error: unknown): boolean {
-  return (
-    error instanceof RelayrPaymentSubmittedError ||
-    error instanceof RelayrPaymentSendingError ||
-    (error instanceof RelayrExecutionError && error.code !== 'RELAYR_FAILED')
-  )
 }
 
 class RelayrHttpTimeoutError extends Error {

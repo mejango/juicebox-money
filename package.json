@@ -85,7 +85,6 @@
       "ws": "7.5.14"
     },
     "abitype@1.2.3": "1.2.4",
-    "bn.js@4": "4.12.5",
     "nanoid": "3.3.18",
     "postcss": "$postcss",
     "sharp": "0.35.5",
@@ -99,7 +98,6 @@
   "allowScripts": {
     "@reown/appkit": false,
     "esbuild@0.28.1": true,
-    "esbuild@0.28.2": true,
     "fsevents": false,
     "unrs-resolver@1.12.2": true
   }

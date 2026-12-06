@@ -58,7 +58,6 @@ vi.mock('wagmi/actions', () => ({
 }))
 vi.mock('@/lib/reviewed-send', () => ({
   SAVED_SEQUENCE_LINE: 'saved',
-  planShown: (saved: boolean, shown: object) => (saved ? { description: 'saved' } : shown),
   sequenceCalls: async (scope: string, _account: string, calls: unknown[]) => ({ calls, saved: false, ...(calls.length > 1 ? { scope } : {}) }),
 }))
 /** The engine: each run is recorded and ends as the test says, its phase following. */

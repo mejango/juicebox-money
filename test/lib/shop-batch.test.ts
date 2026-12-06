@@ -14,7 +14,7 @@ vi.mock('@/lib/project-batch', () => ({ loadProjectBatch: mocks.load, projectBat
 
 import { newDraftSplit } from '@/components/create/SplitsEditor'
 import { newDraftItem } from '@/components/create/StoreEditor'
-import { buildShopAddCalls, buildShopItemCalls, buildShopMediaCalls, editShopMetadataDetails, distinctShopTargets, pendingShopBatch, readOriginalShopMetadata, readShopSnapshot, replaceShopMetadataMedia, reverifyShopCall, type ShopWriteTarget } from '@/lib/shop-batch'
+import { buildShopAddCalls, buildShopItemCalls, editShopMetadataDetails, distinctShopTargets, pendingShopBatch, readOriginalShopMetadata, readShopSnapshot, replaceShopMetadataMedia, reverifyShopCall, type ShopWriteTarget } from '@/lib/shop-batch'
 
 const ACCOUNT = '0x1111111111111111111111111111111111111111' as Address
 const HOOK = '0x2222222222222222222222222222222222222222' as Address
@@ -113,7 +113,7 @@ describe('shop batch destination review', () => {
   })
   it('allows sales during media review but rejects a replaced URI or changed item configuration', async () => {
     const snapshot = await readShopSnapshot(targets[0], ACCOUNT, false, 'shop-replace-media', 7)
-    const call = buildShopMediaCalls([snapshot], ACCOUNT, NEW_URI, 'new.png', 'Original name')[0]
+    const call = buildShopItemCalls([snapshot], ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: NEW_URI, mediaName: 'new.png' }, 'Original name')[0]
     state.get(1)!.remaining = 3
     await expect(reverifyShopCall(call, ACCOUNT)).resolves.toBeUndefined()
     state.get(1)!.price++
@@ -130,7 +130,7 @@ describe('shop batch destination review', () => {
   })
   it('rechecks the reviewed media resolver and base URI before signing', async () => {
     const reviewed = await readShopSnapshot(targets[0], ACCOUNT, false, 'shop-replace-media', 7)
-    const call = buildShopMediaCalls([reviewed], ACCOUNT, NEW_URI, 'new.png', 'Item')[0]
+    const call = buildShopItemCalls([reviewed], ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: NEW_URI, mediaName: 'new.png' }, 'Item')[0]
     state.get(1)!.baseURI = 'https://different.example/'
     await expect(reverifyShopCall(call, ACCOUNT)).rejects.toThrow('changed since review')
     state.get(1)!.baseURI = 'ipfs://'; state.get(1)!.resolver = PEER_HOOK
@@ -143,7 +143,7 @@ describe('shop batch destination review', () => {
     const reviewed = await readShopSnapshot(targets[0], ACCOUNT, false, action, 7)
     const call = action === 'shop-add-items'
       ? buildShopAddCalls([reviewed], ACCOUNT, [{ draft: { ...newDraftItem(), name: 'Item', price: '1' }, encodedIpfsUri: URI }])[0]
-      : buildShopMediaCalls([reviewed], ACCOUNT, NEW_URI, 'new.png', 'Item')[0]
+      : buildShopItemCalls([reviewed], ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: NEW_URI, mediaName: 'new.png' }, 'Item')[0]
     expect(reviewed).toMatchObject({ owner: PEER_RECIPIENT, authority: PEER_RECIPIENT, account: ACCOUNT })
     expect(call.authority).toBe(PEER_RECIPIENT)
     expect(mocks.permissions).not.toHaveBeenCalled()
@@ -156,7 +156,7 @@ describe('shop batch destination review', () => {
     state.get(1)!.owner = PEER_RECIPIENT
     mocks.identity.mockResolvedValue({ kind: 'safe', owners: [PEER_HOOK] })
     const reviewed = await readShopSnapshot(targets[0], ACCOUNT, false, 'shop-replace-media', 7)
-    const call = buildShopMediaCalls([reviewed], ACCOUNT, NEW_URI, 'new.png', 'Item')[0]
+    const call = buildShopItemCalls([reviewed], ACCOUNT, { action: 'shop-replace-media', encodedIpfsUri: NEW_URI, mediaName: 'new.png' }, 'Item')[0]
     expect(call.authority).toBe(ACCOUNT)
     expect(mocks.permissions).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ account: PEER_RECIPIENT, operator: ACCOUNT, projectId: 101n }))
     state.get(1)!.denied = true
