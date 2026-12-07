@@ -90,7 +90,7 @@ import {
   buildAddToBalanceRequest,
   buildErc20ApproveRequest,
 } from "@/lib/transaction-builders";
-import { approvalIntent, payIntent, ReviewLineError } from "@bananapus/nana-sdk-core/review";
+import { approvalIntent, payIntent, ReviewLineError, type ReviewContextRow } from "@bananapus/nana-sdk-core/review";
 import { legacyPayKeys } from "@/lib/legacy-intents";
 import {
   signPayAuthorization,
@@ -110,7 +110,7 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
-import { NftCheckoutImage } from "@/components/project/NftCheckoutImage";
+import { ItemArtLines, type ItemArtRow } from "@/components/project/ItemArtLines";
 import { formatShopAmount, publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue, shopPriceLabel } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
@@ -1482,7 +1482,10 @@ export function PayPanel({
 
   // The payment's own summary: shown on its progress, and first in its review.
   const reviewedItems = sequenceSummary?.receiptContext.items ?? [];
-  const sequenceRows: TxConfirmRow[] = [
+  const itemLines = reviewedItems.map(item => `${item.quantity}× ${item.name}`);
+  const itemImages = reviewedItems.map(item => item.image ?? null);
+  const GET_LABEL = "You get at least";
+  const summaryRows = [
     {
       label: "Send",
       value: `${formatUnits(sequenceSummary?.amountRaw ?? amountRaw, decimals)} ${tokenLabels[tokenIndex] ?? symbol}`,
@@ -1491,32 +1494,18 @@ export function PayPanel({
     ...(sequenceSummary?.additionalPayment ? [{ label: "Additional project payment", value: sequenceSummary.additionalPayment }] : []),
     { label: "On", value: chainName(chainId) },
     ...(mode === "pay" && sequenceSummary
-      ? [{ label: "You get at least", value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
-      : []),
-    ...(reviewedItems.length
-      ? [{
-          label: "Items",
-          value: (
-            <ul className="mt-1 space-y-1.5">
-              {reviewedItems.map(item => (
-                <li key={item.tierId} className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-smoke-200 bg-white text-[10px] text-smoke-500">
-                    <NftCheckoutImage image={item.image} name={item.name} imageAlt="" className="h-full w-full object-contain" fallback={`#${item.tierId}`} />
-                  </span>
-                  <span className="min-w-0 wrap-anywhere">{item.quantity}× {item.name}</span>
-                </li>
-              ))}
-            </ul>
-          ),
-        }]
+      ? [{ label: GET_LABEL, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     ...(memo.trim() ? [{ label: "Note", value: memo.trim() }] : []),
   ];
-  const sequenceContext = [
-    ...contextRows(sequenceRows),
-    // The progress shows the items with their artwork; the review's rows are text.
-    ...(reviewedItems.length ? [{ label: "Items", value: reviewedItems.map(item => `${item.quantity}× ${item.name}`).join(", ") }] : []),
+  // Bought items come with the tokens: they sit under what the payer gets, on the progress and in the review.
+  const withItems = (label: string) => itemLines.length > 0 && label === GET_LABEL;
+  const sequenceRows: TxConfirmRow[] = summaryRows.map(row => withItems(row.label)
+    ? { ...row, value: <>{row.value}<ItemArtLines lines={itemLines} images={itemImages} /></> }
+    : row);
+  const sequenceContext: (ReviewContextRow & ItemArtRow)[] = [
+    ...contextRows(summaryRows).map(row => withItems(row.label) ? { ...row, lines: itemLines, lineImages: itemImages } : row),
     ...(mode === "pay" && sequenceSummary?.quoteFailed ? [{ label: "Quote", value: PAY_QUOTE_FAILED_MESSAGE }] : []),
     ...(noticeView.notice ? [{ label: "Project notice", value: noticeView.notice, strong: true }] : []),
   ];
