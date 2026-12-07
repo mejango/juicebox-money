@@ -15,6 +15,7 @@ import { registerReviewHandler, type ReviewModel } from '@bananapus/nana-sdk-cor
 import { createReviewQueue } from '@bananapus/nana-sdk-core/review/machines'
 import { useAccount } from 'wagmi'
 import { ModalDialog } from '@/components/ui/ModalShell'
+import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import { useProjectReviewScope } from '@/providers/ProjectRouteContext'
 import { useProjectRouteBlocked } from '@/providers/ProjectRouteBlockedContext'
 import { registerSafeNonceHandler, type SafeNonceRequest } from '@/lib/safe-nonce-choice'
@@ -129,7 +130,7 @@ export function TransactionReviewProvider({ children }: PropsWithChildren) {
 
   return (
     <>
-      {children}
+      <ReviewOpenContext.Provider value={active?.kind === 'review'}>{children}</ReviewOpenContext.Provider>
       {active ? (
         Dialog ? (
           <Dialog
