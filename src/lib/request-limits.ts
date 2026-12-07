@@ -7,6 +7,7 @@
  * and the routes only call it.
  */
 
+import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
 /**
@@ -32,18 +33,31 @@ export const OG_MAX_IN_FLIGHT = 8;
 /** What a shed render tells the caller to wait. */
 export const SHED_RETRY_AFTER_SECONDS = 5;
 
+function originSecretMatches(headers: Headers): boolean {
+  const expected = process.env.CLOUDFLARE_ORIGIN_SECRET?.trim() ?? "";
+  if (!expected) return false;
+  const provided = headers.get("x-origin-verify")?.trim() ?? "";
+  if (!provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
- * The client's address as Railway's edge reports it, or null.
+ * The client's address as the trusted edge reports it, or null.
  *
- * The socket peer is Railway's own 100.64.0.0/10 hop. `X-Real-IP` is the
- * header Railway documents for the client address and writes at the edge.
- * `X-Forwarded-For` is not read: Railway's own answers disagree on whether a
- * client-sent value survives in it. Null (local runs, the container
- * healthcheck, anything malformed) means "do not limit", so a platform change
- * can never put every visitor in one bucket.
+ * When Cloudflare sits in front of Railway and injects `X-Origin-Verify`
+ * matching `CLOUDFLARE_ORIGIN_SECRET`, read `CF-Connecting-IP` so visitors
+ * behind one Cloudflare PoP never share one bucket. Otherwise read `X-Real-IP`
+ * from Railway's edge. `X-Forwarded-For` is never read. Null (local runs, the
+ * container healthcheck, anything malformed) means "do not limit".
  */
 export function clientKey(headers: Headers): string | null {
-  const ip = headers.get("x-real-ip")?.trim() ?? "";
+  const raw =
+    (originSecretMatches(headers) ? headers.get("cf-connecting-ip") : null) ??
+    headers.get("x-real-ip") ??
+    "";
+  const ip = raw.trim();
   return isIP(ip) ? ip.toLowerCase() : null;
 }
 
@@ -124,14 +138,28 @@ export function turnedAway(status: 429 | 503, retryAfter: number): Response {
   });
 }
 
+const ORIGIN_EXEMPT_PATH = /^(?:\/api\/healthz$|\/\.well-known\/acme-challenge\/)/;
+
 /**
- * The proxy's first step: the 429 for a client past its allowance, or null to
- * carry on. This is the only place that decides which paths are counted, so a
- * proxy must not narrow itself with a matcher. Everything is counted except
- * hashed build output under `/_next/static/`: pages, API routes, RSC requests,
- * public files and `/_next/image` all spend a request, whatever their shape.
+ * The proxy's first step: optional origin verification when behind Cloudflare,
+ * then the 429 for a client past its allowance, or null to carry on. This is
+ * the only place that decides which paths are counted, so a proxy must not
+ * narrow itself with a matcher. Everything is counted except hashed build
+ * output under `/_next/static/`: pages, API routes, RSC requests, public files
+ * and `/_next/image` all spend a request, whatever their shape.
  */
 export function clientLimit(pathname: string, headers: Headers): Response | null {
+  if (
+    process.env.REQUIRE_CLOUDFLARE_ORIGIN === "true" &&
+    process.env.CLOUDFLARE_ORIGIN_SECRET?.trim() &&
+    !ORIGIN_EXEMPT_PATH.test(pathname) &&
+    !originSecretMatches(headers)
+  ) {
+    return new Response("Forbidden\n", {
+      status: 403,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (pathname.startsWith("/_next/static/")) return null;
   const client = clientKey(headers);
   const wait = client ? retryAfterSeconds(client) : 0;
