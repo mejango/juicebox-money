@@ -6,7 +6,8 @@ import sharp from 'sharp'
 import { JuicescanShareCard } from '@/lib/juicescan-share-card'
 import { fitShareTitle } from '@/lib/share-title-fit'
 import { readBoundedBytes } from '@/lib/bounded-bytes'
-import { formatUsd18, projectLogoUrl } from '@/lib/format'
+import { formatUsd18, isSafeInlineSvgMarkup, projectLogoUrl } from '@/lib/format'
+import { cachedOgCard, ogCardCacheKey } from '@/lib/og-card-cache'
 import { getCardLinkPreview } from '@/lib/project-link-preview'
 import {
   createGate,
@@ -23,6 +24,7 @@ export const runtime = 'nodejs'
 
 const CARD_CACHE_HEADERS = { 'cache-control': 'public, max-age=300, s-maxage=300' }
 const LOGO_MAX_BYTES = 8 * 1024 * 1024
+const LOGO_MAX_SVG_BYTES = 256_000
 const LOGO_MAX_PIXELS = 4096 * 4096
 const LOGO_FETCH_TIMEOUT_MS = 6_000
 
@@ -51,15 +53,18 @@ async function logoDataUri(source: string | null): Promise<string | null> {
     let bytes: Buffer
     if (source.startsWith('data:')) {
       const comma = source.indexOf(',')
+      if (comma === -1) return null
       const header = source.slice(0, comma)
       const payload = source.slice(comma + 1)
       bytes = header.endsWith(';base64')
         ? Buffer.from(payload, 'base64')
         : Buffer.from(decodeURIComponent(payload), 'utf8')
+      if (bytes.length === 0 || bytes.length > LOGO_MAX_BYTES) return null
     } else {
       const response = await fetch(source, {
         signal: AbortSignal.timeout(LOGO_FETCH_TIMEOUT_MS),
         cache: 'no-store',
+        redirect: 'manual',
       })
       if (!response.ok) {
         void response.body?.cancel().catch(() => {})
@@ -68,7 +73,16 @@ async function logoDataUri(source: string | null): Promise<string | null> {
       const body = await readBoundedBytes(response, LOGO_MAX_BYTES, 'Project logo')
       bytes = Buffer.from(body.buffer)
     }
-    const png = await sharp(bytes, { animated: false, limitInputPixels: LOGO_MAX_PIXELS })
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) return null // gzip: a compressed SVG
+    const svg = /<svg/iu.test(new TextDecoder('latin1').decode(bytes.subarray(0, 1024)))
+    if (svg) {
+      if (bytes.length > LOGO_MAX_SVG_BYTES) return null
+      if (!isSafeInlineSvgMarkup(new TextDecoder().decode(bytes))) return null
+    }
+    const image = sharp(bytes, { animated: false, limitInputPixels: LOGO_MAX_PIXELS })
+    // The sniff above is wider than libvips's own, and this holds if that ever changes.
+    if (!svg && (await image.metadata()).format === 'svg') return null
+    const png = await image
       .resize(432, 432, { fit: 'inside', withoutEnlargement: true })
       .png()
       .toBuffer()
@@ -128,17 +142,7 @@ const gate = createGate(OG_MAX_IN_FLIGHT)
 type Context = { params: Promise<{ chainId: string; projectId: string }> }
 
 export async function GET(request: NextRequest, context: Context) {
-  const response = await gate(async () => {
-    const card = await render(request, context)
-    // ImageResponse draws while its body streams, so the body is read here to
-    // keep the render inside the gate.
-    return new Response(await card.arrayBuffer(), { status: card.status, headers: card.headers })
-  }, request.signal)
-  return response ?? turnedAway(503, SHED_RETRY_AFTER_SECONDS)
-}
-
-async function render(request: NextRequest, { params }: Context): Promise<Response> {
-  const raw = await params
+  const raw = await context.params
   const chainId = Number(raw.chainId)
   const projectId = Number(raw.projectId)
   if (
@@ -150,6 +154,16 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
     return new Response(null, { status: 400 })
   }
 
+  const response = await gate(async () => {
+    const card = await render(request, chainId, projectId)
+    // ImageResponse draws while its body streams, so the body is read here to
+    // keep the render inside the gate.
+    return new Response(await card.arrayBuffer(), { status: card.status, headers: card.headers })
+  }, request.signal)
+  return response ?? turnedAway(503, SHED_RETRY_AFTER_SECONDS)
+}
+
+async function render(request: NextRequest, chainId: number, projectId: number): Promise<Response> {
   // Decided before the read: the explorer card draws no metrics, so its
   // preview skips the stats reads entirely.
   const explorer = request.nextUrl.searchParams.get('site') === 'juicescan'
@@ -174,9 +188,16 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
   )
   const imageOptions = { width: 1200, height: 630, fonts, headers: CARD_CACHE_HEADERS }
   if (explorer) {
-    return new ImageResponse(
-      <JuicescanShareCard name={project.name} tagline={project.tagline} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
-      imageOptions,
+    const renderKey = ogCardCacheKey(
+      chainId,
+      projectId,
+      JSON.stringify(['juicescan', project.name, project.tagline ?? '', logoUrl ?? '']),
+    )
+    return cachedOgCard(renderKey, async () =>
+      new ImageResponse(
+        <JuicescanShareCard name={project.name} tagline={project.tagline} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
+        imageOptions,
+      ),
     )
   }
   // Whole code point, not charAt: half a surrogate pair draws as a broken glyph.
@@ -197,114 +218,121 @@ async function render(request: NextRequest, { params }: Context): Promise<Respon
     minSize: 44,
   })
 
-  return new ImageResponse(
-    <div
-      style={{
-        background: BONE,
-        color: INK,
-        display: 'flex',
-        height: '100%',
-        padding: '0 64px',
-        width: '100%',
-      }}
-    >
-      {/* Typography column on Bone. */}
+  const renderKey = ogCardCacheKey(
+    chainId,
+    projectId,
+    JSON.stringify(['juicebox', project.name, project.tagline ?? '', logoUrl ?? '', volume ?? '', holders ?? '']),
+  )
+  return cachedOgCard(renderKey, async () =>
+    new ImageResponse(
       <div
         style={{
+          background: BONE,
+          color: INK,
           display: 'flex',
-          flex: 1,
-          flexDirection: 'column',
-          minWidth: 0,
-          padding: '64px 64px 56px 0',
+          height: '100%',
+          padding: '0 64px',
+          width: '100%',
         }}
       >
-        {/* Satori does not clip overflow: an unclamped name or tagline runs
-            straight through the footer below, so both are clamped and the
-            footer refuses to shrink. The fitted name holds two measured lines;
-            the clamp is the backstop. */}
+        {/* Typography column on Bone. */}
         <div
           style={{
-            display: 'block',
-            fontSize: headline.fontSize,
-            fontWeight: 700,
-            lineClamp: 2,
-            lineHeight: 1.05,
-            wordBreak: 'break-word',
+            display: 'flex',
+            flex: 1,
+            flexDirection: 'column',
+            minWidth: 0,
+            padding: '64px 64px 56px 0',
           }}
         >
-          {headline.text}
-        </div>
-        {project.tagline ? (
+          {/* Satori does not clip overflow: an unclamped name or tagline runs
+              straight through the footer below, so both are clamped and the
+              footer refuses to shrink. The fitted name holds two measured lines;
+              the clamp is the backstop. */}
           <div
             style={{
-              color: SMOKE,
               display: 'block',
-              fontSize: 34,
-              // Two lines, not three: the metrics below are taller than the
-              // payment line they replace, and the 630px frame has no slack.
+              fontSize: headline.fontSize,
+              fontWeight: 700,
               lineClamp: 2,
-              lineHeight: 1.35,
-              marginTop: 24,
+              lineHeight: 1.05,
               wordBreak: 'break-word',
             }}
           >
-            {project.tagline}
+            {headline.text}
           </div>
-        ) : null}
+          {project.tagline ? (
+            <div
+              style={{
+                color: SMOKE,
+                display: 'block',
+                fontSize: 34,
+                // Two lines, not three: the metrics below are taller than the
+                // payment line they replace, and the 630px frame has no slack.
+                lineClamp: 2,
+                lineHeight: 1.35,
+                marginTop: 24,
+                wordBreak: 'break-word',
+              }}
+            >
+              {project.tagline}
+            </div>
+          ) : null}
 
-        {figures.length > 0 ? (
-          <div style={{ display: 'flex', flexShrink: 0, gap: 38, marginTop: 38 }}>
-            {figures.map(({ value, label }) => (
-              <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', fontSize: figureSize, fontWeight: 700, lineHeight: 1 }}>{value}</div>
-                <div style={{ display: 'flex', color: SMOKE, fontSize: 33, lineHeight: 1 }}>{label}</div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </div>
+          {figures.length > 0 ? (
+            <div style={{ display: 'flex', flexShrink: 0, gap: 38, marginTop: 38 }}>
+              {figures.map(({ value, label }) => (
+                <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', fontSize: figureSize, fontWeight: 700, lineHeight: 1 }}>{value}</div>
+                  <div style={{ display: 'flex', color: SMOKE, fontSize: 33, lineHeight: 1 }}>{label}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
 
-      <div
-        style={{
-          alignItems: 'flex-end',
-          display: 'flex',
-          flexDirection: 'column',
-          flexShrink: 0,
-          gap: 38,
-          paddingTop: 64,
-          width: 408,
-        }}
-      >
-        {logoUrl ? (
-          // Satori rejects string width/height ("Invalid value 360…") and then
-          // renders nothing, which left a hole where every project logo belongs.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={logoUrl}
-            alt=""
-            width={408}
-            height={408}
-            style={{ objectFit: 'contain', objectPosition: 'right center' }}
-          />
-        ) : (
-          <div
-            style={{
-              alignItems: 'center',
-              display: 'flex',
-              height: 408,
-              justifyContent: 'center',
-              fontSize: 208,
-              fontWeight: 700,
-              lineHeight: 1,
-            }}
-          >
-            {initial}
-          </div>
-        )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt="" width={280} height={63} src={brandWordmark} />
-      </div>
-    </div>,
-    imageOptions,
+        <div
+          style={{
+            alignItems: 'flex-end',
+            display: 'flex',
+            flexDirection: 'column',
+            flexShrink: 0,
+            gap: 38,
+            paddingTop: 64,
+            width: 408,
+          }}
+        >
+          {logoUrl ? (
+            // Satori rejects string width/height ("Invalid value 360…") and then
+            // renders nothing, which left a hole where every project logo belongs.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt=""
+              width={408}
+              height={408}
+              style={{ objectFit: 'contain', objectPosition: 'right center' }}
+            />
+          ) : (
+            <div
+              style={{
+                alignItems: 'center',
+                display: 'flex',
+                height: 408,
+                justifyContent: 'center',
+                fontSize: 208,
+                fontWeight: 700,
+                lineHeight: 1,
+              }}
+            >
+              {initial}
+            </div>
+          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img alt="" width={280} height={63} src={brandWordmark} />
+        </div>
+      </div>,
+      imageOptions,
+    ),
   )
 }

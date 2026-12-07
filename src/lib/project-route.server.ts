@@ -8,6 +8,7 @@ import { projectAuthorityMatchesMainnet, readLiveProjectAuthorityContext, revnet
 import { verifyProjectHandleAuthorityWithFallback } from '@/lib/project-handles'
 import { decodeProjectRouteSegment, projectHandleFromRoute } from '@/lib/project-handle-route'
 import { getProjectPageData as getPageDataCached } from '@/lib/project-server-data'
+import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { parseUrn } from '@/lib/urn'
 import { QueryClient } from '@tanstack/query-core'
 import { PROJECT_ROUTE_STALE_MS, type ProjectRouteSnapshot } from '@/lib/project-route'
@@ -131,6 +132,7 @@ export async function resolveProjectRoute(segment: string, force = false) {
     const pending = aliasQueries.getQueryCache().find({ queryKey, exact: true })
     if (pending?.state.fetchStatus === 'fetching') await pending.promise?.catch(() => undefined)
   }
+  trimServerQueryCache(aliasQueries)
   try {
     return await aliasQueries.fetchQuery({
       queryKey,

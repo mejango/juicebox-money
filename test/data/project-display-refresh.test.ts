@@ -12,6 +12,20 @@ describe('public display refresh action', () => {
     await refreshProjectDisplay(8453, 7, 'known-group')
     expect(invalidate).toHaveBeenCalledExactlyOnceWith(8453, 7, 'known-group')
   })
+  it('suppresses repeat refreshes for the same project within the 10s cooldown', async () => {
+    vi.useFakeTimers()
+    try {
+      invalidate.mockClear()
+      await refreshProjectDisplay(1, 99, 'cooldown-group')
+      await refreshProjectDisplay(1, 99, 'cooldown-group')
+      expect(invalidate).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(10_000)
+      await refreshProjectDisplay(1, 99, 'cooldown-group')
+      expect(invalidate).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it.each(['', 'x'.repeat(257), 123])('rejects an invalid group %s', async group => {
     await expect(refreshProjectDisplay(8453, 7, group as string)).rejects.toThrow('Invalid project group')
     expect(invalidate).not.toHaveBeenCalled()

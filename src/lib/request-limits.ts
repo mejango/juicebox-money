@@ -139,6 +139,7 @@ export function turnedAway(status: 429 | 503, retryAfter: number): Response {
 }
 
 const ORIGIN_EXEMPT_PATH = /^(?:\/api\/healthz$|\/\.well-known\/acme-challenge\/)/;
+const INTERNAL_IMAGE_ASSET_PATH = /^\/(?:_next\/static\/|assets\/)/;
 
 /**
  * The proxy's first step: optional origin verification when behind Cloudflare,
@@ -149,10 +150,19 @@ const ORIGIN_EXEMPT_PATH = /^(?:\/api\/healthz$|\/\.well-known\/acme-challenge\/
  * and `/_next/image` all spend a request, whatever their shape.
  */
 export function clientLimit(pathname: string, headers: Headers): Response | null {
+  // Next.js's built-in `/_next/image` optimizer fetches local static assets
+  // through `fetchInternalImage` using a `MockedRequest` with empty headers
+  // (no `X-Origin-Verify` and no edge `X-Real-IP`). External requests through
+  // Railway's edge always carry `X-Real-IP`, so direct origin bypasses stay 403.
+  const isInternalImageAsset =
+    INTERNAL_IMAGE_ASSET_PATH.test(pathname) &&
+    !headers.has("x-real-ip") &&
+    !headers.has("cf-connecting-ip");
   if (
     process.env.REQUIRE_CLOUDFLARE_ORIGIN === "true" &&
     process.env.CLOUDFLARE_ORIGIN_SECRET?.trim() &&
     !ORIGIN_EXEMPT_PATH.test(pathname) &&
+    !isInternalImageAsset &&
     !originSecretMatches(headers)
   ) {
     return new Response("Forbidden\n", {

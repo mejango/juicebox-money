@@ -78,7 +78,12 @@ describe("clientKey", () => {
       vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
       vi.stubEnv("REQUIRE_CLOUDFLARE_ORIGIN", "true");
       expect(clientLimit("/eth:1", from("198.51.100.9"))?.status).toBe(403);
+      expect(clientLimit("/eth:1", new Headers())?.status).toBe(403);
       expect(clientLimit("/_next/static/chunk.js", from("198.51.100.9"))?.status).toBe(403);
+      expect(clientLimit("/assets/img/hero.png", from("198.51.100.9"))?.status).toBe(403);
+      // Next.js image optimizer's internal MockedRequest has empty headers (no X-Real-IP).
+      expect(clientLimit("/_next/static/media/juicebox-hero.abc.png", new Headers())).toBeNull();
+      expect(clientLimit("/assets/img/hero.png", new Headers())).toBeNull();
       expect(clientLimit("/api/healthz", from("198.51.100.9"))).toBeNull();
       expect(clientLimit("/.well-known/acme-challenge/abc", from("198.51.100.9"))).toBeNull();
       expect(

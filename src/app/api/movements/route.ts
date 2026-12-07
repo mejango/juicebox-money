@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { publicReadHeaders } from '@/lib/api-cache'
 import { parseChainProject } from '@/lib/api-params'
 import { getBridgeMovements } from '@/lib/suckers-queries'
 
@@ -14,17 +15,23 @@ export async function GET(request: Request) {
     if (suckerGroupId) {
       // chainId (when sent) is only an endpoint-routing hint — testnet
       // sucker groups live on the testnet indexer.
-      return NextResponse.json({
-        items: await getBridgeMovements({
-          suckerGroupId,
-          chainId: Number.isInteger(chainId) && chainId > 0 ? chainId : undefined,
-        }),
-      })
+      return NextResponse.json(
+        {
+          items: await getBridgeMovements({
+            suckerGroupId,
+            chainId: Number.isInteger(chainId) && chainId > 0 ? chainId : undefined,
+          }),
+        },
+        { headers: publicReadHeaders },
+      )
     }
     if (ok) {
-      return NextResponse.json({
-        items: await getBridgeMovements({ chainId, projectId }),
-      })
+      return NextResponse.json(
+        {
+          items: await getBridgeMovements({ chainId, projectId }),
+        },
+        { headers: publicReadHeaders },
+      )
     }
     return NextResponse.json(
       { error: 'suckerGroupId or chainId + projectId required' },

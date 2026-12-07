@@ -38,6 +38,24 @@ export function chainName(chainId: number): string {
 
 const LEGACY_SITE = 'https://old.juicebox.money'
 const LEGACY_CHECK_TIMEOUT_MS = 3_000
+const LEGACY_CACHE_MAX_ENTRIES = 1_000
+const LEGACY_HIT_TTL_MS = 5 * 60_000
+const LEGACY_MISS_TTL_MS = 60_000
+
+const legacyPageCache = new Map<string, { exists: boolean; expiresAt: number }>()
+const legacyPageInFlight = new Map<string, Promise<boolean>>()
+
+function setLegacyCache(href: string, exists: boolean): void {
+  legacyPageCache.delete(href)
+  if (legacyPageCache.size >= LEGACY_CACHE_MAX_ENTRIES) {
+    const oldest = legacyPageCache.keys().next()
+    if (!oldest.done) legacyPageCache.delete(oldest.value)
+  }
+  legacyPageCache.set(href, {
+    exists,
+    expiresAt: Date.now() + (exists ? LEGACY_HIT_TTL_MS : LEGACY_MISS_TTL_MS),
+  })
+}
 
 /**
  * Rebuild a request path on the legacy site with each segment decoded once and
@@ -64,17 +82,46 @@ export function legacyHref(pathname: string, search = ''): string {
  * worth leaving for: its 404 is bare and has no way back, and an outage there
  * has nothing to offer either. The check reads the matched route as well as the
  * status because a miss under `/@` answers 200 from its 404 page.
+ *
+ * Bounded LRU + single-flight coalescing keeps crawler storms on unknown paths
+ * from fanning out unbounded HEAD requests to the legacy origin. Transient
+ * network failures are not cached so an outage recovers immediately.
  */
 export async function legacyPageExists(href: string): Promise<boolean> {
-  try {
-    const response = await fetch(href, {
-      method: 'HEAD',
-      signal: AbortSignal.timeout(LEGACY_CHECK_TIMEOUT_MS),
-    })
-    return response.ok && !response.headers.get('x-matched-path')?.endsWith('/404')
-  } catch {
-    return false
+  const now = Date.now()
+  const cached = legacyPageCache.get(href)
+  if (cached) {
+    if (cached.expiresAt > now) {
+      legacyPageCache.delete(href)
+      legacyPageCache.set(href, cached)
+      return cached.exists
+    }
+    legacyPageCache.delete(href)
   }
+
+  const pending = legacyPageInFlight.get(href)
+  if (pending) return pending
+
+  const check = (async (): Promise<boolean> => {
+    try {
+      const response = await fetch(href, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(LEGACY_CHECK_TIMEOUT_MS),
+      })
+      const exists =
+        response.ok && !response.headers.get('x-matched-path')?.endsWith('/404')
+      // Cache confirmed answers (2xx/404) but leave 5xx outages retryable.
+      if (response.status < 500) setLegacyCache(href, exists)
+      return exists
+    } catch {
+      return false
+    }
+  })().finally(() => {
+    if (legacyPageInFlight.get(href) === check) legacyPageInFlight.delete(href)
+  })
+
+  legacyPageInFlight.set(href, check)
+  return check
 }
 
 /**
