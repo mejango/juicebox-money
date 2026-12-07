@@ -47,10 +47,13 @@ const routes = [
   // /[urn] 535 -> 536: the shared header's phone logo takes its wordmark away letter by letter; measured 535.2.
   // /[urn] 536 -> 537: the Safe nonce prompt joins the shared review queue; measured 536.1.
   { route: '/', path: '/', kib: 349, text: 'Fund your' },
-  { route: '/learn', path: '/learn', kib: 225, text: 'Learn Juicebox' },
-  { route: '/build', path: '/build', kib: 227, text: 'Build on Juicebox' },
-  { route: '/build/first-payment', path: '/build/first-payment', kib: 225, text: 'Your first Juicebox payment' },
-  { route: '/audit', path: '/audit', kib: 230, text: 'Verify Juicebox' },
+  // SDK 6.11.0 decodes each reviewed call's arguments for the raw payload. webpack groups the SDK's review
+  // module, and so that decoding, into a chunk every page shares: the light pages measured 228.4 (/learn,
+  // /build/first-payment), 230.0 (/build), 232.6 (/audit) and 227.7 (/_not-found) KiB in Linux CI.
+  { route: '/learn', path: '/learn', kib: 229, text: 'Learn Juicebox' },
+  { route: '/build', path: '/build', kib: 231, text: 'Build on Juicebox' },
+  { route: '/build/first-payment', path: '/build/first-payment', kib: 229, text: 'Your first Juicebox payment' },
+  { route: '/audit', path: '/audit', kib: 233, text: 'Verify Juicebox' },
   // 395 -> 397 and /[urn] 504 -> 517: writes to another chain's deployment confirm the pair onchain with the SDK's
   // resolveSuckers, which brings every version's address table (jbContractAddress). A v6-only reader in the SDK takes it back.
   // 397 -> 399 and /[urn] 517 -> 519: Next 16.4.2.
@@ -86,7 +89,7 @@ const routes = [
   { route: '/account/[address]', path: `/account/${account}`, kib: 428, text: 'Holdings' },
   // A path a page rejects calls notFound(); pages stream, so it answers 200 with
   // the 404 page inside and loads that page's chunks too.
-  { route: '/_not-found', path: '/account/not-an-account', kib: 225, text: 'This juicebox is empty', notFound: true },
+  { route: '/_not-found', path: '/account/not-an-account', kib: 228, text: 'This juicebox is empty', notFound: true },
 ]
 
 const budgets = {
