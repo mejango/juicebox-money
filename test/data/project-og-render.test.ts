@@ -163,4 +163,37 @@ describe('project card rendering', () => {
     // "1 Holder" and "1+ Holders" are different facts and draw differently.
     expect(one.equals(atLeastOne)).toBe(false)
   }, 30_000)
+
+  it('rejects gzipped SVG, oversized SVG, unsafe SVG markup, and redirects in logoDataUri', async () => {
+    const base = { ...quiet, name: 'Hardened' }
+    const fallback = await png({ ...base, logoUri: null })
+
+    // Redirect (302) must not be followed (redirect: 'manual') and falls back cleanly.
+    const redirectFetch = vi.fn().mockResolvedValue(
+      new Response(null, { status: 302, headers: { location: 'https://evil.example/logo.png' } }),
+    )
+    vi.stubGlobal('fetch', redirectFetch)
+    expect(await png({ ...base, logoUri: 'ipfs://redirect-logo' })).toEqual(fallback)
+    expect(redirectFetch).toHaveBeenCalledWith(
+      'https://juicebox.center/ipfs/redirect-logo',
+      expect.objectContaining({ redirect: 'manual' }),
+    )
+
+    // Gzip magic bytes (compressed SVG) are rejected before sharp.
+    const gzipFetch = vi.fn().mockResolvedValue(new Response(new Uint8Array([0x1f, 0x8b, 0x08, 0x00])))
+    vi.stubGlobal('fetch', gzipFetch)
+    expect(await png({ ...base, logoUri: 'ipfs://gzip-logo' })).toEqual(fallback)
+
+    // Oversized SVG (>256 KB) is rejected.
+    const hugeSvg = `<svg xmlns="http://www.w3.org/2000/svg">${' '.repeat(260_000)}</svg>`
+    const hugeFetch = vi.fn().mockResolvedValue(new Response(hugeSvg))
+    vi.stubGlobal('fetch', hugeFetch)
+    expect(await png({ ...base, logoUri: 'ipfs://huge-svg' })).toEqual(fallback)
+
+    // Active SVG markup (<script>) is rejected.
+    const xssSvg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    const xssFetch = vi.fn().mockResolvedValue(new Response(xssSvg))
+    vi.stubGlobal('fetch', xssFetch)
+    expect(await png({ ...base, logoUri: 'ipfs://xss-svg' })).toEqual(fallback)
+  }, 30_000)
 })

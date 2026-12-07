@@ -219,6 +219,7 @@ describe('homepage per-token data', () => {
   })
 
   it("shows pending refresh feedback and permits retry after a failed refresh", async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 15_000)
     groupsFail = true
     const data = await getHomepageReserves()
     const host = document.createElement('div')

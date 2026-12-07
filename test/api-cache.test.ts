@@ -16,6 +16,9 @@ const CACHED_ROUTES = [
   'src/app/api/auto-issuances/route.ts',
   'src/app/api/activity/route.ts',
   'src/app/api/project-terms/route.ts',
+  'src/app/api/loans/route.ts',
+  'src/app/api/movements/route.ts',
+  'src/app/api/search/route.ts',
 ]
 
 /** Account-scoped or poll-driven: must never be shared between visitors. */

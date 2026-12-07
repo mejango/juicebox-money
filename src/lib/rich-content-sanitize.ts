@@ -122,6 +122,7 @@ export function sanitizeRichContent(value: string): string {
     }
     image.setAttribute('src', resolved)
     image.setAttribute('loading', 'lazy')
+    image.setAttribute('referrerpolicy', 'no-referrer')
   }
 
   // Legacy editors saved paragraph breaks as `<p><br></p>` spacers; they

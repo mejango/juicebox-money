@@ -17,8 +17,10 @@ describe('GET /api/top-projects', () => {
     expect((await page('?limit=99')).projects).toHaveLength(32)
   })
 
-  it('passes the offset through', async () => {
+  it('passes the offset through and caps it at 200', async () => {
     await page('?limit=3&offset=2')
     expect(mocks.getTopBalanceProjects).toHaveBeenLastCalledWith(4, 2)
+    await page('?limit=3&offset=5000')
+    expect(mocks.getTopBalanceProjects).toHaveBeenLastCalledWith(4, 200)
   })
 })

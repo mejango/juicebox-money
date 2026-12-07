@@ -88,6 +88,9 @@ describe('sanitizeRichContent', () => {
     expect(images.every(image => image.getAttribute('loading') === 'lazy')).toBe(
       true,
     )
+    expect(
+      images.every(image => image.getAttribute('referrerpolicy') === 'no-referrer'),
+    ).toBe(true)
   })
 
   it('caps attacker-controlled input before parsing', () => {

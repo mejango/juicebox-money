@@ -196,6 +196,36 @@ describe('the relay spends the shared indexer budget once', () => {
     expect(fetcher).toHaveBeenCalledTimes(3)
   })
 
+  it('caches public display reads for 5 seconds so sequential visitors share one upstream call', async () => {
+    const [suckerGroupOp] = Object.entries(registry).find(([, doc]) =>
+      doc.includes('suckerGroup(id: $id)'),
+    )!
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ data: { suckerGroup: { projects: { items: [] } } } }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    )
+    vi.stubGlobal('fetch', fetcher)
+
+    const call = () =>
+      POST(
+        new Request('https://juicebox.money/api/bendystraw/mainnet/query', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ operation: suckerGroupOp, variables: { id: 'group-cache-test' } }),
+        }),
+        { params: Promise.resolve({ net: 'mainnet' }) },
+      )
+
+    const first = await call()
+    const second = await call()
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(await second.json()).toEqual({ data: { suckerGroup: { projects: { items: [] } } } })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a shared read going for the browser still waiting when another leaves', async () => {
     let finish!: (response: Response) => void
     let upstream: AbortSignal | undefined

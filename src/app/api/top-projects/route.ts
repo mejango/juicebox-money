@@ -4,6 +4,7 @@ import { getTopBalanceProjects } from '@/lib/top-projects'
 
 const DEFAULT_LIMIT = 8
 const MAX_LIMIT = 32
+const MAX_OFFSET = 200
 
 function pageParam(value: string | null, fallback: number, min: number, max: number) {
   if (!value) return fallback
@@ -15,7 +16,7 @@ function pageParam(value: string | null, fallback: number, min: number, max: num
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const limit = pageParam(searchParams.get('limit'), DEFAULT_LIMIT, 1, MAX_LIMIT)
-  const offset = pageParam(searchParams.get('offset'), 0, 0, Number.MAX_SAFE_INTEGER)
+  const offset = pageParam(searchParams.get('offset'), 0, 0, MAX_OFFSET)
   try {
     const page = await getTopBalanceProjects(limit + 1, offset)
     return NextResponse.json(
