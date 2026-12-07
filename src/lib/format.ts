@@ -146,7 +146,7 @@ const ACTIVE_SVG_CONTENT =
   /<(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|image|use|style|set|animate|animateTransform|animateMotion|animateColor|handler|listener|a)\b|<[a-z0-9_-]+:|\b(?:on[a-z]+|href|src)\s*=|url\s*\(|@import|<!doctype|<\?xml-stylesheet/iu
 
 /** True when inline SVG markup is bounded, starts with `<svg`, and carries no active elements or attributes. */
-export function isSafeInlineSvgMarkup(svg: string): boolean {
+function isSafeInlineSvgMarkup(svg: string): boolean {
   return (
     svg.length > 0 &&
     svg.length <= 256_000 &&
