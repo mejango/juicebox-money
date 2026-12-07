@@ -72,8 +72,3 @@ export async function sequenceCalls<Call>(
   }
   return { calls: unfinished.calls as Call[], saved: true, scope, ...(unfinished.sending ? { held: unfinished.sending.step } : {}) }
 }
-
-/** A run's summary and plan checks: a saved run shows only its own line, never the fresh plan's. */
-export function planShown<Shown extends object>(saved: boolean, shown: Shown): Shown | { description: string } {
-  return saved ? { description: SAVED_SEQUENCE_LINE } : shown
-}

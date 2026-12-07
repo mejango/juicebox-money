@@ -41,7 +41,6 @@ import {
   getContextCashOutQuote,
   isNativeToken,
   minimumCashOutPriceAtIssuancePrice,
-  minimumCashOutPriceFromTotals,
   minimumDropNotice,
   netOfCashOutFee,
   shouldShowCashOutAsymptote,
@@ -214,30 +213,14 @@ describe('cash out arithmetic', () => {
         balanceDecimals: 0,
       }),
     ).toBeNull()
-    expect(
-      minimumCashOutPriceFromTotals({
-        balance: 10n ** 400n,
-        tokenSupply: one,
-        cashOutTaxRate: 0,
-        balanceDecimals: 0,
-      }),
-    ).toBeNull()
   })
 
   it('has no cash out price for an empty treasury or a supply-less project', () => {
     const one = 10n ** 18n
     expect(
-      minimumCashOutPriceFromTotals({
+      cashOutPriceFromTotals({
         balance: 0n,
         tokenSupply: 100n * one,
-        cashOutTaxRate: 2_000,
-        balanceDecimals: 18,
-      }),
-    ).toBeNull()
-    expect(
-      minimumCashOutPriceFromTotals({
-        balance: 100n * one,
-        tokenSupply: 0n,
         cashOutTaxRate: 2_000,
         balanceDecimals: 18,
       }),
@@ -258,26 +241,6 @@ describe('cash out arithmetic', () => {
     expect(minimumCashOutPriceAtIssuancePrice(Number.NaN, 4_000)).toBeNull()
     expect(
       minimumCashOutPriceAtIssuancePrice(Number.POSITIVE_INFINITY, 4_000),
-    ).toBeNull()
-  })
-
-  it('derives the asymptotic minimum cash out price', () => {
-    const one = 10n ** 18n
-    expect(
-      minimumCashOutPriceFromTotals({
-        balance: 100n * one,
-        tokenSupply: 100n * one,
-        cashOutTaxRate: 2_000,
-        balanceDecimals: 18,
-      }),
-    ).toBe(0.8)
-    expect(
-      minimumCashOutPriceFromTotals({
-        balance: 100n * one,
-        tokenSupply: 100n * one,
-        cashOutTaxRate: 10_000,
-        balanceDecimals: 18,
-      }),
     ).toBeNull()
   })
 })

@@ -27,7 +27,6 @@ import {
 import {
   decodeAbiParameters,
   decodeFunctionData,
-  encodeAbiParameters,
   encodeFunctionData,
   pad,
   toHex,
@@ -37,6 +36,7 @@ import {
   type Hex,
 } from 'viem'
 import { describe, expect, it } from 'vitest'
+import { distributionCall, type ReservedDistribution } from '@/lib/project-distributions'
 import { POWERS, type PowerFlag, type ResolvedValues } from '@/lib/projectPowers'
 import {
   buildBuybackHookAuthorityCall,
@@ -48,9 +48,7 @@ import {
   buildRevnetOperatorAuthorityCall,
   buildRouterTerminalAuthorityCall,
   buildSetBuybackPoolAuthorityCall,
-  buildMoveLiquidityUnlockData,
   buildRemoveLiquidityUnlockData,
-  buildSendReservedTokensRequest,
   buildSetBuybackTwapAuthorityCall,
   retainedFloor,
   buildTokenMetadataAuthorityCall,
@@ -80,21 +78,27 @@ function encode(request: EncodableRequest): Hex {
 
 describe('remaining local transaction builders', () => {
   it('wallet-action:distribute-reserved-tokens pins reserved-token distribution to the verified controller and project', () => {
-    const request = buildSendReservedTokensRequest({
+    const call = distributionCall({
+      kind: 'reserved',
       chainId: CHAIN_ID,
+      projectId: 41,
+      owner: AUTHORITY,
       controller: CONTROLLER,
-      projectId: 41n,
+      current: {} as ReservedDistribution['current'],
+      splits: [],
+      authority: AUTHORITY,
+      symbol: 'JBT',
+      pending: 100n,
     })
-    const data = encode(request)
 
-    expect(request).toMatchObject({
+    expect(call).toMatchObject({
       chainId: CHAIN_ID,
-      address: CONTROLLER,
+      target: CONTROLLER,
       functionName: 'sendReservedTokensToSplitsOf',
       args: [41n],
     })
-    expect(data.slice(0, 10)).toBe('0x090db2f1')
-    expect(decodeFunctionData({ abi: request.abi, data })).toEqual({
+    expect(call.data.slice(0, 10)).toBe('0x090db2f1')
+    expect(decodeFunctionData({ abi: call.abi!, data: call.data })).toEqual({
       functionName: 'sendReservedTokensToSplitsOf',
       args: [41n],
     })
@@ -502,105 +506,6 @@ describe('remaining local transaction builders', () => {
         params[1],
       ),
     ).toEqual([TOKEN, TERMINAL, ALICE])
-  })
-
-  it('composes a band move as burn + mint + closes funded by the burn credit', () => {
-    // The mint parameters are lifted verbatim from a standard add-liquidity
-    // unlock; the sweep/closes of that unlock are dropped in favor of the
-    // composed closes so the burn credit settles the mint.
-    const mintParams = encodeAbiParameters([{ type: 'uint256' }], [7n])
-    const mintUnlockData = encodeAbiParameters(
-      [{ type: 'bytes' }, { type: 'bytes[]' }],
-      ['0x02121214', [mintParams, '0x', '0x', '0x']],
-    )
-    const unlockData = buildMoveLiquidityUnlockData({
-      tokenId: 2864727n,
-      currency0: TOKEN,
-      currency1: TERMINAL,
-      amount0Min: 100n,
-      amount1Min: 200n,
-      mintUnlockData,
-    })
-    const [actions, params] = decodeAbiParameters(
-      [{ type: 'bytes' }, { type: 'bytes[]' }],
-      unlockData,
-    )
-    // BURN_POSITION, MINT_POSITION, CLOSE_CURRENCY x2.
-    expect(actions).toBe('0x03021212')
-    expect(params).toHaveLength(4)
-    const [tokenId, amount0Min, amount1Min] = decodeAbiParameters(
-      [
-        { type: 'uint256' },
-        { type: 'uint128' },
-        { type: 'uint128' },
-        { type: 'bytes' },
-      ],
-      params[0],
-    )
-    expect(tokenId).toBe(2864727n)
-    expect(amount0Min).toBe(100n)
-    expect(amount1Min).toBe(200n)
-    expect(params[1]).toBe(mintParams)
-    expect(decodeAbiParameters([{ type: 'address' }], params[2])).toEqual([TOKEN])
-    expect(decodeAbiParameters([{ type: 'address' }], params[3])).toEqual([TERMINAL])
-  })
-
-  it('renders a move plan as readable steps in the review dialog', async () => {
-    const { describeV4UnlockData } = await import('@bananapus/nana-sdk-core/review/decode')
-    const mintParams = encodeAbiParameters(
-      [
-        {
-          type: 'tuple',
-          components: [
-            { type: 'address' },
-            { type: 'address' },
-            { type: 'uint24' },
-            { type: 'int24' },
-            { type: 'address' },
-          ],
-        },
-        { type: 'int24' },
-        { type: 'int24' },
-        { type: 'uint256' },
-        { type: 'uint128' },
-        { type: 'uint128' },
-        { type: 'address' },
-        { type: 'bytes' },
-      ],
-      [['0x0000000000000000000000000000000000000000', TOKEN, 10000, 200, HOOK], -69200, -64400, 777n, 11n, 22n, ALICE, '0x'],
-    )
-    const mintUnlockData = encodeAbiParameters(
-      [{ type: 'bytes' }, { type: 'bytes[]' }],
-      ['0x021212', [mintParams, '0x', '0x']],
-    )
-    const unlockData = buildMoveLiquidityUnlockData({
-      tokenId: 42n,
-      currency0: '0x0000000000000000000000000000000000000000',
-      currency1: TOKEN,
-      amount0Min: 100n,
-      amount1Min: 200n,
-      mintUnlockData,
-    })
-    const steps = describeV4UnlockData(unlockData)! as Array<Record<string, unknown>>
-    expect(steps).toHaveLength(4)
-    expect(steps[0]).toMatchObject({
-      action: 'BURN_POSITION',
-      position: '#42',
-      minimumOut: { currency0: 100n, currency1: 200n },
-    })
-    expect(steps[1]).toMatchObject({
-      action: 'MINT_POSITION',
-      owner: ALICE,
-      ticks: { lower: -69200, upper: -64400 },
-      liquidity: 777n,
-      maximumIn: { currency0: 11n, currency1: 22n },
-    })
-    expect(steps[2]).toMatchObject({
-      action: 'CLOSE_CURRENCY',
-      currency: '0x0000000000000000000000000000000000000000',
-    })
-    // Unknown actions must fall back to the raw view, never a partial story.
-    expect(describeV4UnlockData('0xdead')).toBeNull()
   })
 
   it('never floors a non-zero LP amount to zero', () => {

@@ -1228,14 +1228,6 @@ export function tokenDeployPlan(
   return { salt: salt ?? shared, anchor, sameAddress: Boolean(salt) }
 }
 
-export function tokenDeploySalt(
-  rows: readonly TokenSaltRow[],
-  name: string,
-  symbol: string,
-): Hex {
-  return tokenDeployPlan(rows, name, symbol).salt
-}
-
 export function TokenEditor({
   rows,
   fallbackName,

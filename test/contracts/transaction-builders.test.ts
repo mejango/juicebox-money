@@ -27,6 +27,7 @@ import {
 } from "viem";
 import { mainnet } from "viem/chains";
 import { describe, expect, it } from "vitest";
+import { distributionCall, type PayoutDistribution } from "@/lib/project-distributions";
 import {
   buildAddToBalanceRequest,
   buildAdjustTiersRequest,
@@ -37,8 +38,6 @@ import {
   buildPermissionsAuthorityCall,
   buildQueueRulesetsAuthorityCall,
   omnichainCarriedRulesetId,
-  buildQueueRulesetsRequest,
-  buildSendPayoutsRequest,
   buildSplitGroupsAuthorityCall,
   buildUseAllowanceRequest,
 } from "@/lib/transaction-builders";
@@ -396,20 +395,29 @@ describe("local transaction builders", () => {
   });
 
   it("wallet-action:distribute-payouts pins payout execution to the reviewed amount, currency, and slippage floor", () => {
-    const request = buildSendPayoutsRequest({
+    const call = distributionCall({
+      kind: "payouts",
       chainId: CHAIN_ID,
+      projectId: 21,
+      owner: AUTHORITY,
+      controller: CONTROLLER,
+      current: {} as PayoutDistribution["current"],
+      splits: [],
+      authority: AUTHORITY,
+      symbol: "USDC",
       terminal: TERMINAL,
-      projectId: 21n,
-      token: TOKEN,
+      context: { token: TOKEN, decimals: 6, currency: 2, symbol: "USDC", limits: [], balance: 55_000n },
       amount: 55_000n,
-      currency: 2n,
-      minTokensPaidOut: 54_000n,
+      currency: 2,
+      quote: 55_000n,
+      min: 54_000n,
+      hookFeeless: {},
     });
-    const data = encode(request);
 
-    expect(request.args).toEqual([21n, TOKEN, 55_000n, 2n, 54_000n]);
-    expect(data.slice(0, 10)).toBe("0xcfaf5839");
-    expect(decodeFunctionData({ abi: request.abi, data })).toEqual({
+    expect(call.target).toBe(TERMINAL);
+    expect(call.args).toEqual([21n, TOKEN, 55_000n, 2n, 54_000n]);
+    expect(call.data.slice(0, 10)).toBe("0xcfaf5839");
+    expect(decodeFunctionData({ abi: call.abi!, data: call.data })).toEqual({
       functionName: "sendPayoutsOf",
       args: [21n, TOKEN, 55_000n, 2n, 54_000n],
     });
@@ -447,33 +455,7 @@ describe("local transaction builders", () => {
     });
   });
 
-  it("wallet-action:queue-rulesets keeps the SDK queue payload exact while overriding only the verified controller", () => {
-    const configuration = buildRulesetConfiguration({
-      mustStartAtOrAfter: 1_800_000_000,
-      duration: 604_800,
-      weight: 1_000n * 10n ** 18n,
-      weightCutPercent: 25_000_000,
-      approvalHook: HOOK,
-    });
-    const request = buildQueueRulesetsRequest({
-      chainId: CHAIN_ID,
-      controller: CONTROLLER,
-      projectId: 23n,
-      rulesetConfigurations: [configuration],
-      memo: "next cycle",
-    });
-    const data = encode(request);
-
-    expect(request.address).toBe(CONTROLLER);
-    expect(request.args).toEqual([23n, [configuration], "next cycle"]);
-    expect(data.slice(0, 10)).toBe("0x3141db70");
-    expect(decodeFunctionData({ abi: request.abi, data })).toEqual({
-      functionName: "queueRulesetsOf",
-      args: [23n, [configuration], "next cycle"],
-    });
-  });
-
-  it("wraps the exact SDK queue calldata for authority routing", () => {
+  it("wallet-action:queue-rulesets wraps the exact SDK queue calldata for authority routing", () => {
     const configuration = buildRulesetConfiguration({
       mustStartAtOrAfter: 1_800_000_000,
       duration: 604_800,

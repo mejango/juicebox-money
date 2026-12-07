@@ -19,9 +19,8 @@ const APP_ROUTES = new Set([
   'build',
   'create',
   'learn',
-  'modal-proof',
   ...(process.env.NEXT_PUBLIC_DETERMINISTIC_BROWSER === 'true'
-    ? ['ipfs-proof', 'project-diagnostics-proof', 'defifa-inventory-proof', 'tall-confirm-proof']
+    ? ['modal-proof', 'ipfs-proof', 'project-diagnostics-proof', 'defifa-inventory-proof', 'tall-confirm-proof']
     : []),
 ])
 

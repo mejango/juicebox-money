@@ -78,7 +78,6 @@ vi.mock('@/lib/safe', async importOriginal => ({
     const row = mocks.rows.find(candidate => candidate.chainId === chainId)
     return { nonce: row?.currentNonce ?? 0, pending: row?.transactions ?? [] }
   },
-  simulateSafeExecution: mocks.simulate,
   simulateFrozenSafeExecution: mocks.simulateFrozen,
   executeSafeTx: mocks.execute,
 }))

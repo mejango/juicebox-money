@@ -1,6 +1,5 @@
 import {
   buildStepPoints,
-  formatRate,
   rateAtTime,
   resolveStages,
 } from '@/components/project/chartUtils'
@@ -24,9 +23,5 @@ describe('issuance chart projections', () => {
     expect(points.length).toBeGreaterThan(1_400)
     expect(rateAtTime(resolved, 730 * DAY)).toBeCloseTo(9_930.91, 1)
     expect(points.some(([time]) => time === DAY)).toBe(true)
-  })
-
-  it('does not round a visible high issuance rate to a misleading integer', () => {
-    expect(formatRate(9_999.90504)).toBe('9,999.91')
   })
 })

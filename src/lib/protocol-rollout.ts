@@ -1,7 +1,5 @@
-import { jbDirectoryAbi, jbRouterTerminalRegistryAbi } from '@bananapus/nana-sdk-core'
-import { isAddressEqual, zeroAddress, type Address, type PublicClient } from 'viem'
+import { isAddressEqual, type Address } from 'viem'
 import { rolloutAddress, rolloutChain } from './rollout-addresses'
-import { routerGatewayAbi } from './router-gateway-abi'
 
 export { rolloutAddress, rolloutChain } from './rollout-addresses'
 
@@ -24,26 +22,4 @@ export function rolloutContractName(chainId: number, address: Address): string |
     if (deployed && isAddressEqual(deployed as Address, address)) return `${name} (current)`
   }
   return null
-}
-
-export type RouterPath = { registry: Address; terminal: Address; gateway: Address | null; router: Address | null }
-
-/** Resolve the project's actual selection; rollout defaults do not migrate projects. */
-export async function readRouterPath(client: PublicClient, chainId: number, projectId: bigint): Promise<RouterPath | null> {
-  const registry = rolloutAddress('JBRouterTerminalRegistry', chainId)
-  const directory = rolloutAddress('JBDirectory', chainId)
-  if (!registry || !directory) return null
-  const attached = await client.readContract({ address: directory, abi: jbDirectoryAbi, functionName: 'isTerminalOf', args: [projectId, registry] })
-  if (!attached) return null
-  const terminal = await client.readContract({ address: registry, abi: jbRouterTerminalRegistryAbi, functionName: 'terminalOf', args: [projectId] })
-  if (isAddressEqual(terminal, zeroAddress)) return null
-  // A retired gateway still fronts its own router until the project moves off it.
-  const gateway = rolloutContractName(chainId, terminal)?.startsWith('JBRouterTerminalGateway (') ? terminal : null
-  // A failed gateway read is unknown; never show its address as the underlying router.
-  const knownRouter = [rolloutAddress('JBRouterTerminal', chainId), ...Object.values(rolloutChain(chainId)?.history.JBRouterTerminal ?? {})]
-    .some(address => address && isAddressEqual(address as Address, terminal))
-  const router = gateway
-    ? await client.readContract({ address: gateway, abi: routerGatewayAbi, functionName: 'ROUTER' }).catch(() => null)
-    : knownRouter ? terminal : null
-  return { registry, terminal, gateway, router }
 }

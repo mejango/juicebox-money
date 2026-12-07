@@ -228,39 +228,6 @@ export function cashOutPriceFromTotals({
 }
 
 /**
- * The current cash-out curve's backing asymptote:
- * (1 - tax) × balance ÷ supply.
- *
- * The one-token quote is slightly above this value because it includes that
- * token's quadratic share term. As supply grows, the quote approaches this
- * value. This is distinct from the payment asymptote shown on the chart.
- */
-export function minimumCashOutPriceFromTotals({
-  balance,
-  tokenSupply,
-  cashOutTaxRate,
-  balanceDecimals,
-}: {
-  balance: bigint
-  tokenSupply: bigint
-  /** Basis points, out of 10,000. */
-  cashOutTaxRate: number
-  balanceDecimals: number
-}): number | null {
-  if (balance <= 0n || tokenSupply <= 0n) return null
-
-  const oneToken = 10n ** 18n
-  const tax = BigInt(Math.max(0, Math.min(10_000, cashOutTaxRate)))
-  const rawPrice =
-    (balance * oneToken * (10_000n - tax)) /
-    (tokenSupply * 10_000n)
-  if (rawPrice <= 0n) return null
-
-  const value = Number(formatUnits(rawPrice, balanceDecimals))
-  return Number.isFinite(value) && value > 0 ? value : null
-}
-
-/**
  * Long-run cash-out price after payments at the current issuance price. GROSS of the
  * protocol fee — net it at the display layer with {@link netCashOutDisplayValue}.
  */

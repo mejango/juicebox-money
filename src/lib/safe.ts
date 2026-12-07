@@ -57,7 +57,6 @@ import {
   safeTransactionMatchesCall,
   submitSafeConfirmation,
   usableSafeConfirmations,
-  type SafeConfirmation,
   type SafeQueuedTransaction,
   type SafeServiceOptions,
 } from '@/lib/safe-service-config'
@@ -252,14 +251,6 @@ function assertCurrentSafeSigner(
   }
 }
 
-export type SafeExecutionSnapshot = {
-  tx: SafeQueuedTransaction
-  safeTxHash: Hex
-  policyFingerprint: string
-  /** The Safe's current owners, whose confirmations sign the execution. */
-  owners: Address[]
-}
-
 /** Re-prove the original quoted signatures, even if the service added more confirmations. */
 export async function simulateFrozenSafeExecution(
   chainId: JBChainId,
@@ -290,17 +281,6 @@ export async function simulateFrozenSafeExecution(
 /** Throws SAFE_REFUND_REFUSAL for a transaction that pays its executor a gas refund. */
 function refuseRefund(tx: SafeQueuedTransaction): void {
   if (safeTransactionHasRefund(tx)) throw new Error(SAFE_REFUND_REFUSAL)
-}
-
-/**
- * An onchain approval: no signature, or Safe's v = 1 form naming the owner.
- * It counts only while `approvedHashes` holds it.
- */
-function isApprovedHashConfirmation(confirmation: SafeConfirmation): boolean {
-  return (
-    !confirmation.signature ||
-    confirmation.signature.slice(130, 132).toLowerCase() === '01'
-  )
 }
 
 function assertSafeTxNonce(
@@ -781,93 +761,6 @@ export async function executeSafeTx(
     expectedAccount,
     signal,
   })
-}
-
-/**
- * Verify a threshold-complete Safe transaction using the exact exec calldata
- * before asking the user to fund a Relayr bundle.
- */
-export async function simulateSafeExecution(
-  chainId: JBChainId,
-  safe: Address,
-  tx: SafeQueuedTransaction,
-  reverifyAuthority?: () => Promise<void>,
-): Promise<SafeExecutionSnapshot> {
-  refuseRefund(tx)
-  assertShopCallPolicy(tx.data as Hex, tx.to, Number(tx.operation ?? 0))
-  await reverifyAuthority?.()
-  const state = await readLiveSafeState(chainId, safe)
-  const safeTxHash = canonicalSafeTxHash(chainId, safe, tx)
-  assertSafeTxNonce(state, tx, 'execute')
-  const owners = state.identity.owners
-  const confirmations = usableSafeConfirmations(tx, owners)
-  if (confirmations.length < state.identity.threshold) {
-    throw new Error(
-      `Safe transaction #${tx.nonce} has ${confirmations.length}/${state.identity.threshold} current-owner signatures.`,
-    )
-  }
-  const verifiedTx = { ...tx, confirmations }
-  // The Safe service represents approveHash confirmations without a signature
-  // and safeExecutionSignatures encodes those as v=1 prevalidated signatures. A
-  // simulation sent from that owner would pass through msg.sender even after
-  // the onchain approval was revoked, while Relayr's executor would revert.
-  // Prove every v=1 approval directly (including a service which supplied the
-  // 65-byte value explicitly), then simulate from address(0), which Safe
-  // forbids as an owner, so the approvedHashes path is always exercised.
-  for (const confirmation of confirmations) {
-    if (!isApprovedHashConfirmation(confirmation)) continue
-    const approval = await readBoundedSafeApprovedHash(
-      publicClient(chainId),
-      safe,
-      confirmation.owner,
-      safeTxHash,
-    )
-    if (approval === null || approval === 0n) {
-      throw new Error(
-        `Safe approval from ${confirmation.owner} is no longer active onchain.`,
-      )
-    }
-  }
-  const simulation = await simulateStateChangingTransaction(
-    publicClient(chainId),
-    {
-      // address(0) is forbidden as a Safe owner, so it can never satisfy a
-      // v=1 signature through the msg.sender shortcut used by owner callers.
-      from: zeroAddress,
-      to: safe,
-      data: encodeFunctionData({
-        abi: SAFE_EXEC_ABI,
-        functionName: 'execTransaction',
-        args: safeExecutionArgs(verifiedTx, owners),
-      }),
-      gas: SAFE_EXECUTION_WRITE_GAS,
-    },
-  )
-  let result = false
-  try {
-    result = decodeFunctionResult({
-      abi: SAFE_EXEC_ABI,
-      functionName: 'execTransaction',
-      data: simulation,
-    })
-  } catch {
-    // Handled by the fail-closed check below.
-  }
-  if (result !== true) {
-    throw new Error(
-      `Safe transaction #${tx.nonce} would not execute successfully.`,
-    )
-  }
-  await reverifyAuthority?.()
-  const after = await readLiveSafeState(chainId, safe)
-  assertSafeTxNonce(after, verifiedTx, 'execute')
-  assertSafeStateUnchanged(state, after)
-  return {
-    tx: verifiedTx,
-    safeTxHash,
-    policyFingerprint: safePolicyFingerprint(after.identity),
-    owners: after.identity.owners,
-  }
 }
 
 /** The exact `execTransaction` a Relayr bundle sends, signed by `owners`' usable confirmations. */
