@@ -11,7 +11,7 @@ import {
 } from "@/lib/request-limits";
 import * as proxyModule from "@/proxy";
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const from = (ip: string | null, extra: Record<string, string> = {}) =>
   new Headers({ ...(ip === null ? {} : { "x-real-ip": ip }), ...extra });
@@ -46,6 +46,51 @@ describe("clientKey", () => {
     ]) {
       expect(clientKey(from(value))).toBeNull();
     }
+  });
+
+  describe("Cloudflare origin verification", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("uses CF-Connecting-IP only when X-Origin-Verify matches CLOUDFLARE_ORIGIN_SECRET", () => {
+      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
+      expect(
+        clientKey(
+          from("172.70.1.5", {
+            "cf-connecting-ip": "203.0.113.42",
+            "x-origin-verify": "top-secret-origin-token",
+          }),
+        ),
+      ).toBe("203.0.113.42");
+      // Without a valid origin secret, a client-spoofed CF-Connecting-IP is ignored.
+      expect(
+        clientKey(
+          from("198.51.100.9", {
+            "cf-connecting-ip": "203.0.113.42",
+            "x-origin-verify": "wrong-secret",
+          }),
+        ),
+      ).toBe("198.51.100.9");
+    });
+
+    it("enforces 403 when REQUIRE_CLOUDFLARE_ORIGIN=true except for healthz and ACME", () => {
+      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
+      vi.stubEnv("REQUIRE_CLOUDFLARE_ORIGIN", "true");
+      expect(clientLimit("/eth:1", from("198.51.100.9"))?.status).toBe(403);
+      expect(clientLimit("/_next/static/chunk.js", from("198.51.100.9"))?.status).toBe(403);
+      expect(clientLimit("/api/healthz", from("198.51.100.9"))).toBeNull();
+      expect(clientLimit("/.well-known/acme-challenge/abc", from("198.51.100.9"))).toBeNull();
+      expect(
+        clientLimit(
+          "/eth:1",
+          from("172.70.1.5", {
+            "cf-connecting-ip": "203.0.113.99",
+            "x-origin-verify": "top-secret-origin-token",
+          }),
+        ),
+      ).toBeNull();
+    });
   });
 });
 
