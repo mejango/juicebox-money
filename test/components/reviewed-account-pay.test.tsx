@@ -988,7 +988,13 @@ describe('a checkout whose items change at the same total', () => {
     await waitUntil(() => tierCalls().some(ids => ids[0] === 2n) && button('Pay', false)?.disabled === false)
     expect(tierCalls()[0]).toEqual([1n])
     expect(tierCalls().at(-1)).toEqual([2n])
-    const request = await confirmAndSend()
+    await click('Pay')
+    await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
+    // The review names what the payment buys.
+    expect(host.querySelector('[data-tx-confirm]')!.textContent).toContain('1× Item #2')
+    await confirmReview()
+    await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
+    const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[] }]
     expect(request.args[2]).toBe(10n ** 15n)
     expect(request.args[6]).toBe(OTHER_METADATA)
   })
