@@ -1491,6 +1491,9 @@ export function PayPanel({
     ...(mode === "pay" && sequenceSummary
       ? [{ label: "You get at least", value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
+    ...(sequenceSummary?.receiptContext.items.length
+      ? [{ label: "Items", value: sequenceSummary.receiptContext.items.map(item => `${item.quantity}× ${item.name}`).join(", ") }]
+      : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     ...(memo.trim() ? [{ label: "Note", value: memo.trim() }] : []),
   ];
