@@ -1483,7 +1483,7 @@ export function PayPanel({
 
   // The payment's own summary: shown on its progress, and first in its review.
   const reviewedItems = sequenceSummary?.receiptContext.items ?? [];
-  const itemLines = reviewedItems.map(item => `${item.quantity}× ${item.name}`);
+  const itemLines = reviewedItems.map(item => `${item.quantity} ${item.name}`);
   const itemImages = reviewedItems.map(item => item.image ?? null);
   const GET_LABEL = "You get at least";
   const summaryRows = [

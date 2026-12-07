@@ -991,7 +991,7 @@ describe('a checkout whose items change at the same total', () => {
     await click('Pay')
     await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
     // The review names what the payment buys.
-    expect(host.querySelector('[data-tx-confirm]')!.textContent).toContain('1× Item #2')
+    expect(host.querySelector('[data-tx-confirm]')!.textContent).toContain('1 Item #2')
     await confirmReview()
     await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
     const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[] }]
@@ -2391,7 +2391,7 @@ describe('NFT purchases and the active collection', () => {
     // The items come with the tokens: no row of their own, and the review gets each line's artwork.
     const [reviewed] = wallet.requestReview.mock.calls.at(-1) as unknown as [{ context: { label: string; lines?: string[]; lineImages?: string[] }[] }]
     expect(reviewed.context.map(row => row.label)).not.toContain('Items')
-    expect(reviewed.context.find(row => row.label === 'You get at least')).toMatchObject({ lines: ['2× Hat'], lineImages: ['/hat.svg'] })
+    expect(reviewed.context.find(row => row.label === 'You get at least')).toMatchObject({ lines: ['2 Hat'], lineImages: ['/hat.svg'] })
     await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
     const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[]; value: bigint }]
     expect(request.args[2]).toBe(25n * 10n ** 14n)
