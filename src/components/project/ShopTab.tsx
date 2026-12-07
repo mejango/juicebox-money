@@ -1354,11 +1354,11 @@ function StoreMediaPreview({
       <span aria-hidden="true" className="text-3xl">
         {resolved.kind === 'audio' ? '♪' : '↗'}
       </span>
-      {detail ? (
+      {detail && /^https:\/\//i.test(resolved.source) ? (
         <a
           href={resolved.source}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="text-bluebs-700 underline underline-offset-4"
         >
           Open media

@@ -4,8 +4,9 @@ const { PHASE_DEVELOPMENT_SERVER } = require('next/constants')
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
-    value: 'frame-ancestors https://app.safe.global https://app.5afe.dev https://plugin.money https://www.plugin.money https://crop.top https://croptop.eth.sucks',
+    value: "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors https://app.safe.global https://app.5afe.dev https://plugin.money https://www.plugin.money https://crop.top https://croptop.eth.sucks",
   },
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {
