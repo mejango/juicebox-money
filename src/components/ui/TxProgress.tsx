@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ReviewContextRow } from '@bananapus/nana-sdk-core/review'
 import { useStartOnce } from '@bananapus/nana-sdk-core/review/react'
 import { createPortal } from 'react-dom'
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/ModalShell'
 import { TxSteps, type TxStep } from '@/components/ui/TxSteps'
 import { LoadingText } from '@/components/ui/LoadingText'
+import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import { transactionMessage } from '@/lib/transaction-message'
 
 export type TxConfirmRow = {
@@ -97,6 +98,19 @@ export function TxProgress({
   // enclosing shell open, or Escape there would drop a send in flight.
   useHoldEnclosingModal(open && busy)
   useStartOnce(open, preparing, start, startKey, !!complete)
+  // The review comes first: an action that starts itself shows only that it is being prepared until its
+  // review has been answered, so the payer reads one summary (the review's) and then the progress.
+  const reviewOpen = useContext(ReviewOpenContext)
+  const sawReview = useRef(false)
+  const [reviewed, setReviewed] = useState(false)
+  useEffect(() => {
+    if (!open) {
+      sawReview.current = false
+      setReviewed(false)
+    } else if (reviewOpen) sawReview.current = true
+    else if (sawReview.current) setReviewed(true)
+  }, [open, reviewOpen])
+  const awaitingReview = reviewOpen !== null && !!start && !reviewed && !complete && !error && !next
   useEffect(() => {
     if (!host || !open) return
     const hidden = Array.from(host.children).filter(
@@ -115,7 +129,7 @@ export function TxProgress({
       className={
         host
           ? 'w-full bg-bone'
-          : 'w-full max-w-lg overflow-hidden rounded-2xl border border-smoke-300 bg-bone shadow-2xl sm:my-auto'
+          : `w-full max-w-lg overflow-hidden rounded-2xl border border-smoke-300 bg-bone shadow-2xl ${awaitingReview ? '' : 'sm:my-auto'}`
       }
     >
         <header className="flex items-start justify-between gap-4 border-b border-smoke-200 bg-bone px-5 py-4">
@@ -140,7 +154,7 @@ export function TxProgress({
           />
         </header>
         <div className="space-y-4 px-5 py-5">
-          {preparing ? (
+          {preparing || awaitingReview ? (
             <p className="py-2 text-sm text-bluebs-700" role="status">
               {typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active /> : status ?? <LoadingText text="Preparing…" />}
             </p>

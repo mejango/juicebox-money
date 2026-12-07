@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+
+/** The review comes first: a self-starting action's progress shows only a wait until its review is answered. */
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TxProgress } from '@/components/ui/TxProgress'
+import { ReviewOpenContext } from '@/components/ui/reviewOpen'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+describe('progress waits behind the review', () => {
+  let host: HTMLDivElement
+  let root: Root
+  beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
+  afterEach(() => { act(() => root.unmount()); host.remove() })
+
+  const draw = (reviewOpen: boolean | null, props: Partial<Parameters<typeof TxProgress>[0]> = {}) => act(async () => {
+    root.render(
+      <ReviewOpenContext.Provider value={reviewOpen}>
+        <TxProgress open onClose={() => {}} title="Confirm payment" rows={[{ label: 'Send', value: '1 ETH' }]} steps={[{ title: 'Execute the payment' }]} activeIndex={0} start={() => {}} busy {...props} />
+      </ReviewOpenContext.Provider>,
+    )
+  })
+  const text = () => document.body.textContent ?? ''
+
+  it('holds the summary and steps back until the review has been answered', async () => {
+    await draw(false)
+    expect(text()).not.toContain('1 ETH')
+    expect(text()).not.toContain('Execute the payment')
+    await draw(true)
+    expect(text()).not.toContain('1 ETH')
+    await draw(false)
+    expect(text()).toContain('1 ETH')
+    expect(text()).toContain('Execute the payment')
+  })
+
+  it('shows everything when there is an error to read, a choice to make, or no review surface', async () => {
+    await draw(false, { error: 'Nothing was sent.', busy: false })
+    expect(text()).toContain('1 ETH')
+    await draw(false, { next: { label: 'Try again', onClick: () => {} }, busy: false })
+    expect(text()).toContain('1 ETH')
+    await draw(null)
+    expect(text()).toContain('1 ETH')
+  })
+})
