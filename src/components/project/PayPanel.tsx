@@ -1007,6 +1007,7 @@ export function PayPanel({
     refetch: refetchPreview,
   } = useQuery({
     queryKey: ["prepareUserPay", quoteScope, candidatesKey, tiers?.metadataIdTarget, quotedItems],
+    staleTime: 10_000,
     enabled:
       !!publicClient &&
       !!context &&

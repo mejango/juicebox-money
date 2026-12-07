@@ -25,14 +25,14 @@ describe('public alias verification endpoint', () => {
   })
   it('separates a handle nobody holds from one the legacy site serves', async () => {
     mocks.resolve.mockResolvedValue(null)
-    const lookup = (status: number) => {
+    const lookup = (status: number, handle: string) => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })))
-      return GET(new Request('https://juicebox.test/api/project-route?segment=%40juicebox'))
+      return GET(new Request(`https://juicebox.test/api/project-route?segment=%40${handle}`))
     }
-    const missing = await lookup(404)
+    const missing = await lookup(404, 'nobody')
     expect(missing.status).toBe(404)
     expect(await missing.json()).toMatchObject({ legacy: false })
-    const legacy = await lookup(200)
+    const legacy = await lookup(200, 'juicebox')
     expect(legacy.status).toBe(404)
     expect(await legacy.json()).toMatchObject({ legacy: true })
     expect(fetch).toHaveBeenCalledWith('https://old.juicebox.money/@juicebox', expect.anything())

@@ -40,6 +40,44 @@ type SharedRead = { read: Promise<unknown>; waiting: number; stop: AbortControll
 const inFlight = new Map<string, SharedRead>()
 
 /**
+ * Bounded 5s response cache for public display-list and chart operations that
+ * every visitor polls with identical variables. Operations that feed wallet
+ * prompts, authority checks, account views, loans, pending routing, or single
+ * project lookups stay uncached after settling.
+ */
+const SHARED_DISPLAY_MS = 5_000
+const MAX_RESPONSE_CACHE_ENTRIES = 500
+const responseCache = new Map<string, { data: unknown; expiresAt: number }>()
+
+const CACHEABLE_PUBLIC_READ =
+  /^\s*query(?:\s+[A-Za-z_]\w*)?\s*\([^)]*\)\s*\{\s*(?:activityEvents|suckerGroup|suckerGroups|participants|suckerGroupMoments|projectTokenBalanceMoments|swapEvents|buybackPoolEvents|buybackPoolLiquidityEvents|addToBalanceEvents)\s*\(/u
+
+function isCacheablePublicRead(query: string): boolean {
+  return !/\$address\b/u.test(query) && CACHEABLE_PUBLIC_READ.test(query)
+}
+
+function getCachedResponse(key: string): { hit: true; data: unknown } | { hit: false } {
+  const entry = responseCache.get(key)
+  if (!entry) return { hit: false }
+  if (entry.expiresAt <= Date.now()) {
+    responseCache.delete(key)
+    return { hit: false }
+  }
+  responseCache.delete(key)
+  responseCache.set(key, entry)
+  return { hit: true, data: entry.data }
+}
+
+function setCachedResponse(key: string, data: unknown): void {
+  responseCache.delete(key)
+  if (responseCache.size >= MAX_RESPONSE_CACHE_ENTRIES) {
+    const oldest = responseCache.keys().next()
+    if (!oldest.done) responseCache.delete(oldest.value)
+  }
+  responseCache.set(key, { data, expiresAt: Date.now() + SHARED_DISPLAY_MS })
+}
+
+/**
  * One indexer read for identical requests that overlap: every visitor polls
  * the same queries, and they all spend this server's budget. The read ends
  * when the last browser waiting on it has left. Nothing is kept once it settles.
@@ -128,11 +166,27 @@ export async function POST(
   }
 
   try {
-    // Uncached: Next's fetch cache would keep a disk file for every distinct
-    // client query. The indexer read ends when every page that asked has left,
-    // with no retry; a 429 is answered as one, not asked again.
+    const key = `${net}\n${persisted.query}\n${JSON.stringify(persisted.variables)}`
+    const cacheable = isCacheablePublicRead(persisted.query)
+    if (cacheable) {
+      const cached = getCachedResponse(key)
+      if (cached.hit) {
+        return Response.json(
+          { data: cached.data },
+          {
+            headers: {
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+            },
+          },
+        )
+      }
+    }
+    // Uncached in Next's fetch cache: Next would keep a disk file for every
+    // distinct client query. The indexer read ends when every page that asked
+    // has left, with no retry; a 429 is answered as one, not asked again.
     const data = await sharedRead(
-      `${net}\n${persisted.query}\n${JSON.stringify(persisted.variables)}`,
+      key,
       request.signal,
       signal =>
         bendystraw(persisted.query, persisted.variables, {
@@ -142,6 +196,7 @@ export async function POST(
           failOnRateLimit: true,
         }),
     )
+    if (cacheable) setCachedResponse(key, data)
     return Response.json(
       { data },
       {

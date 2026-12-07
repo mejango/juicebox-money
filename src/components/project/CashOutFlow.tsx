@@ -107,6 +107,8 @@ export function CashOutPanel({
   const tx = useReviewedAction(chainId)
   /** The pool sale's calls, built from a fresh quote when it starts. */
   const runCalls = useRef<StepRunAction | null>(null)
+  /** Synchronous lock preventing double-submit before React renders `busy`. */
+  const submitting = useRef(false)
   // Each approval the pool sale needs, then the sale.
   const run = useStepRun<string>({ tx, send: tx.run, action: () => runCalls.current, onFinish: () => {} })
 
@@ -560,7 +562,8 @@ export function CashOutPanel({
   }
 
   const cashOut = async () => {
-    if (!plan || !address || busy) return
+    if (!plan || !address || busy || submitting.current) return
+    submitting.current = true
     setErrorMsg(null)
     const reviewedAccount = plan.account
     // One cash-out of what the user typed, whatever venue (pool or terminal) serves it.
@@ -599,6 +602,17 @@ export function CashOutPanel({
         })
         if (refreshedBest.kind !== 'direct-swap') {
           throw new Error('The pool no longer beats the project cash out route. Review the refreshed quote.')
+        }
+        if (refreshedBest.minimumReturn < plan.minimumReturn) {
+          throw new Error(
+            minimumDropNotice({
+              displayedMinimum: plan.minimumReturn,
+              freshMinimum: refreshedBest.minimumReturn,
+              decimals: receiveDecimals,
+              symbol: receiveSymbol,
+            }) ??
+              'The pool quote dropped below your reviewed minimum. Close this and review the refreshed quote.',
+          )
         }
         const request = buildUniswapV4ExactInputSwapTx({
           chainId,
@@ -656,12 +670,6 @@ export function CashOutPanel({
           calls: [...approvals, sale],
           scope: `jbm:cash-out:${chainId}:${projectId}`,
           context: contextRows(reviewRows(plan)),
-          description: minimumDropNotice({
-            displayedMinimum: plan.minimumReturn,
-            freshMinimum: refreshedBest.minimumReturn,
-            decimals: receiveDecimals,
-            symbol: receiveSymbol,
-          }),
         }
         setUsedDirectSell(true)
         // The sale is always the queue's last step.
@@ -680,6 +688,8 @@ export function CashOutPanel({
       })
     } catch (e) {
       setErrorMsg(cashOutExecutionErrorMessage(e))
+    } finally {
+      submitting.current = false
     }
   }
 

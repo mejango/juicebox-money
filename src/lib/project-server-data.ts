@@ -1,6 +1,7 @@
 import { QueryClient, type QueryKey } from '@tanstack/query-core'
 import { cache } from 'react'
 import { ipfsUrl } from '@/lib/format'
+import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { readProjectMetadataJson } from '@/lib/metadata-json.server'
 import {
   getProject,
@@ -38,6 +39,7 @@ async function displayRead<T>(
   complete: (value: T) => boolean,
   staleTime = PROJECT_DISPLAY_FRESHNESS_MS,
 ): Promise<{ value: T; updatedAt: number }> {
+  trimServerQueryCache(displayQueries)
   try {
     return await displayQueries.fetchQuery({
       queryKey,

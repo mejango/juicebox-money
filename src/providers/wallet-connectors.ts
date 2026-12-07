@@ -85,7 +85,9 @@ function lazySafe(): CreateConnectorFn {
     },
     load: async () => {
       const { safe } = await import('wagmi/connectors/safe')
-      return safe({ allowedDomains: [/app\.safe\.global$/, /app\.5afe\.dev$/] })
+      return safe({
+        allowedDomains: [/^https:\/\/app\.safe\.global$/, /^https:\/\/app\.5afe\.dev$/],
+      })
     },
   })
 }

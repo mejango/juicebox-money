@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic'
 
 const DEFAULT_ROWS = 8
 const MAX_ROWS = 32
+const MAX_OFFSET = 200
 
 function pageParam(value: string | null, fallback: number, max?: number) {
   const parsed = Number(value)
@@ -19,7 +20,7 @@ function pageParam(value: string | null, fallback: number, max?: number) {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const rows = pageParam(searchParams.get('rows'), DEFAULT_ROWS, MAX_ROWS)
-  const offset = pageParam(searchParams.get('offset'), 0)
+  const offset = pageParam(searchParams.get('offset'), 0, MAX_OFFSET)
   try {
     const page = await readActivityRows(
       (limit, from) => getRecentActivity(limit, from, readIndexedMetadataJson),

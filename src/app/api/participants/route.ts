@@ -5,20 +5,30 @@ import { getParticipants, getParticipantsForRefs } from '@/lib/bendystraw'
 
 export const dynamic = 'force-dynamic'
 
-/** `refs=1:5,8453:9` → the deployments to union. Malformed entries are dropped. */
+const MAX_REFS = 8
+
+/** `refs=1:5,8453:9` → up to 8 unique deployments to union. Malformed entries are dropped. */
 function parseRefs(value: string | null): { chainId: number; projectId: number }[] {
   if (!value) return []
-  return value
-    .split(',')
-    .map(entry => entry.split(':').map(Number))
-    .filter(
-      ([chainId, projectId]) =>
-        Number.isInteger(chainId) &&
-        chainId > 0 &&
-        Number.isInteger(projectId) &&
-        projectId > 0,
-    )
-    .map(([chainId, projectId]) => ({ chainId, projectId }))
+  const seen = new Set<string>()
+  const refs: { chainId: number; projectId: number }[] = []
+  for (const entry of value.split(',')) {
+    const [chainId, projectId] = entry.split(':').map(Number)
+    if (
+      !Number.isInteger(chainId) ||
+      chainId <= 0 ||
+      !Number.isInteger(projectId) ||
+      projectId <= 0
+    ) {
+      continue
+    }
+    const key = `${chainId}:${projectId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    refs.push({ chainId, projectId })
+    if (refs.length >= MAX_REFS) break
+  }
+  return refs
 }
 
 /** Holder-distribution data for the Owners/Tokens tab's ALL card. */
@@ -45,6 +55,7 @@ export async function GET(request: Request) {
           suckerGroupId,
           chainId: Number.isInteger(chainId) && chainId > 0 ? chainId : undefined,
         }),
+        { headers: publicReadHeaders },
       )
     }
     if (ok) {
