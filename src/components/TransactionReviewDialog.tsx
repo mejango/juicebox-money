@@ -25,6 +25,7 @@ import { chainName } from '@/lib/urn'
 import { FeeBuybackNotice } from './FeeBuybackNotice'
 import { useFeeBuybackReview } from '@bananapus/nana-sdk-core/review/react'
 import { feeBuybackContext } from '@/lib/fee-buyback-client'
+import { ItemArtLines, type ItemArtRow } from '@/components/project/ItemArtLines'
 
 import type {
   PendingReview, PendingFundingChainSelection, PendingSafeNonceSelection, TransactionReviewDialogProps,
@@ -621,7 +622,9 @@ function ReviewModal({
                   <dt className="text-xs text-smoke-500 not-first:mt-3">{row.label}</dt>
                   <dd className={`min-w-0 text-ink ${row.mono ? 'break-all font-mono text-xs' : 'break-words'} ${row.strong ? 'font-medium' : ''}`}>
                     {row.value}
-                    {row.lines?.map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}
+                    {row.lines && (row as ItemArtRow).lineImages
+                      ? <ItemArtLines lines={row.lines} images={(row as ItemArtRow).lineImages!} />
+                      : row.lines?.map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}
                     {row.note ? <span className="block text-xs text-smoke-500">{row.note}</span> : null}
                   </dd>
                 </Fragment>

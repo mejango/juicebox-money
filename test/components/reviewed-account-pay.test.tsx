@@ -2388,6 +2388,10 @@ describe('NFT purchases and the active collection', () => {
     await click('Pay')
     expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH')
     await confirmReview()
+    // The items come with the tokens: no row of their own, and the review gets each line's artwork.
+    const [reviewed] = wallet.requestReview.mock.calls.at(-1) as unknown as [{ context: { label: string; lines?: string[]; lineImages?: string[] }[] }]
+    expect(reviewed.context.map(row => row.label)).not.toContain('Items')
+    expect(reviewed.context.find(row => row.label === 'You get at least')).toMatchObject({ lines: ['2× Hat'], lineImages: ['/hat.svg'] })
     await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
     const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[]; value: bigint }]
     expect(request.args[2]).toBe(25n * 10n ** 14n)

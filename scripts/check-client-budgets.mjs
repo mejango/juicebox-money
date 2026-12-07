@@ -129,7 +129,8 @@ const budgets = {
   // Confirmed project receipts, including on-demand outcome decoding, measured 1985.8 KiB locally.
   // Shared project metrics and hydration measured 1987.2 KiB in Linux CI, rounded up only.
   // Dead-export removal shifted webpack splitChunks grouping to 1991.0 KiB in Linux CI (all per-route ceilings unchanged).
-  allScripts: 1992 * KIB,
+  // Bought items with their artwork under what the payer gets, in the progress and the review: measured 1992.3 KiB in Linux CI.
+  allScripts: 1993 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }
