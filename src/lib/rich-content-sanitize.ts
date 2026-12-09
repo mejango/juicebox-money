@@ -56,6 +56,22 @@ function unwrap(element: Element) {
 }
 
 /**
+ * `**bold **` with a space inside a mark is not bold in markdown, and reads as a broken preview.
+ * Where a paragraph has exactly one pair of marks, the inner spaces move outside it.
+ * ponytail: one pair per paragraph only, so no pairing has to be guessed.
+ */
+export function tightenBoldMarks(value: string): string {
+  return value
+    .split(/(\n{2,})/)
+    .map(block =>
+      block.split('**').length === 3 && !block.includes('`')
+        ? block.replace(/\*\*(\s*)([\s\S]*?)(\s*)\*\*/, (_all, before, text, after) => (text ? `${before}**${text}**${after}` : _all))
+        : block,
+    )
+    .join('')
+}
+
+/**
  * Render author-controlled project metadata as markdown, then sanitize it in
  * a real browser DOM. Legacy descriptions stored as HTML still work: marked
  * passes raw HTML blocks through, and the sanitizer gates every tag either
@@ -70,7 +86,7 @@ function unwrap(element: Element) {
  */
 export function sanitizeRichContent(value: string): string {
   if (typeof window === 'undefined') return ''
-  const html = marked.parse(value.slice(0, MAX_CONTENT_LENGTH), {
+  const html = marked.parse(tightenBoldMarks(value.slice(0, MAX_CONTENT_LENGTH)), {
     async: false,
     breaks: true,
   })
