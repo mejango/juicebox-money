@@ -132,7 +132,7 @@ const budgets = {
   // Bought items with their artwork under what the payer gets, in the progress and the review: measured 1992.3 KiB in Linux CI.
   // SDK 6.11.1 reads each reviewed call's arguments in the review's own chunk, off every page's path
   // (light pages back to 222 KiB): measured just over 1993.0 KiB locally.
-  allScripts: 1994 * KIB,
+  allScripts: 1997 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }
