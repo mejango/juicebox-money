@@ -23,4 +23,20 @@ describe('applyMarkdown', () => {
     expect(applyMarkdown(listed.value, listed.start, listed.end, 'list').value).toBe('one\ntwo\nthree')
     expect(applyMarkdown('one\ntwo', 5, 5, 'heading').value).toBe('one\n## two')
   })
+
+  it('keeps the selection\'s outer spaces outside the marks, so the result renders', () => {
+    expect(applyMarkdown('a word here', 1, 7, 'bold').value).toBe('a **word** here')
+  })
+
+  it('marks code inline, and fences a selection of several lines', () => {
+    expect(applyMarkdown('run npm test now', 4, 12, 'code').value).toBe('run `npm test` now')
+    expect(applyMarkdown('a\nb', 0, 3, 'code').value).toBe('```\na\nb\n```')
+  })
+
+  it('reads a lone pair of bold marks with a space inside as bold', async () => {
+    const { tightenBoldMarks } = await import('@/lib/rich-content-sanitize')
+    expect(tightenBoldMarks('**one two. **\n\nplain')).toBe('**one two.** \n\nplain')
+    expect(tightenBoldMarks('**a** b **c**')).toBe('**a** b **c**')
+    expect(tightenBoldMarks('2 ** 3')).toBe('2 ** 3')
+  })
 })

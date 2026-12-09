@@ -1,8 +1,8 @@
-export type MarkdownTool = 'bold' | 'italic' | 'heading' | 'link' | 'list'
+export type MarkdownTool = 'bold' | 'italic' | 'code' | 'heading' | 'link' | 'list'
 
 export type MarkdownEdit = { value: string; start: number; end: number }
 
-const WRAPS = { bold: ['**', 'bold text'], italic: ['_', 'italic text'] } as const
+const WRAPS = { bold: ['**', 'bold text'], italic: ['_', 'italic text'], code: ['`', 'code'] } as const
 const PREFIXES = { heading: '## ', list: '- ' } as const
 
 /**
@@ -15,8 +15,22 @@ export function applyMarkdown(
   end: number,
   tool: MarkdownTool,
 ): MarkdownEdit {
+  // A mark beside a space is not read as formatting, so the selection's outer whitespace stays outside it.
+  if (tool !== 'heading' && tool !== 'list') {
+    const selection = value.slice(start, end)
+    start += selection.length - selection.trimStart().length
+    end = Math.max(start, end - (selection.length - selection.trimEnd().length))
+  }
   const selected = value.slice(start, end)
-  if (tool === 'bold' || tool === 'italic') {
+  if (tool === 'code' && selected.includes('\n')) {
+    const open = '```\n'
+    return {
+      value: `${value.slice(0, start)}${open}${selected}\n\`\`\`${value.slice(end)}`,
+      start: start + open.length,
+      end: start + open.length + selected.length,
+    }
+  }
+  if (tool === 'bold' || tool === 'italic' || tool === 'code') {
     const [mark, placeholder] = WRAPS[tool]
     const text = selected || placeholder
     return {
