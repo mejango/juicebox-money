@@ -66,3 +66,12 @@ it('shares one section between chains that encode the same thing, and splits tho
 it('requires a compiled plan for every reviewed destination', () => {
   expect(() => launchReview({ 1: plan(ETH) }, [1, 10])).toThrow('Optimism')
 })
+
+it('states what every shop item shares once, and per item only what differs', () => {
+  const groups = chainLaunchReview(plan(ETH), 10, { items: ['Hat', 'Gift'] })
+  const shared = groups.find(group => group.title === 'All 2 items')!
+  const hat = groups.find(group => group.title === 'Item: Hat')!
+  expect(shared.lines.length).toBeGreaterThan(0)
+  expect(hat.lines.some(line => line.startsWith('Sells for') || line.startsWith('Free'))).toBe(true)
+  expect(hat.lines.filter(line => shared.lines.includes(line))).toEqual([])
+})

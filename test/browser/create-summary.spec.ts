@@ -23,7 +23,7 @@ for (const width of [320, 1280]) {
     await page.goto('/create')
     const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
     await expect(dialog).toBeVisible()
-    const group = dialog.getByText('On every chain', { exact: true })
+    const group = dialog.getByText('Same on every chain', { exact: true })
     await expect(group).toBeVisible()
     const grid = group.locator('..')
     const rows = await grid.evaluate(node => Array.from(node.children).filter((_, index) => index % 2 === 0).map(label => {
@@ -40,7 +40,7 @@ for (const width of [320, 1280]) {
         labelWhiteSpace: getComputedStyle(label).whiteSpace,
       }
     }))
-    expect(rows.map(row => row.label)).toEqual(['Project', 'On every chain'])
+    expect(rows.map(row => row.label)).toEqual(['Project', 'Same on every chain'])
     expect(rows[0].value).toBe('Frozen launch')
     expect(rows[1].value).toContain('Ruleset #1')
     expect(rows[1].value).toContain('Issues 10000 tokens per ETH')

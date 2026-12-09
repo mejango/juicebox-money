@@ -122,7 +122,7 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
-import type { LaunchReviewSection } from "@/lib/launch-review";
+import { CopyLaunchAuditPrompt } from "./CopyLaunchAuditPrompt";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
@@ -513,7 +513,7 @@ export function CreateForm() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const reviewFormatter = useQuery({
     queryKey: ["launchReviewFormatter"],
-    queryFn: () => import("@/lib/launch-review").then(module => module.launchReview),
+    queryFn: () => import("@/lib/launch-review").then(({ launchReview, launchRawJson, launchAuditPrompt }) => ({ launchReview, launchRawJson, launchAuditPrompt })),
     enabled: confirmOpen,
     staleTime: Infinity,
     retry: false,
@@ -2636,27 +2636,38 @@ export function CreateForm() {
   // What each chain encodes, from the compiled plans: the ones this launch froze, else the
   // ones pressing Launch would build from the form as it stands, chain overrides resolved.
   const frozenPlans = pinnedRef.current?.plans ?? restoredSessionRef.current?.plans;
-  const compiled = ((): { sections: LaunchReviewSection[] } | { error: string } | null => {
+  /** The plans and their review as the launch stands. Throws while the settings cannot be compiled. */
+  const compileLaunch = (review: Pick<typeof import("@/lib/launch-review"), "launchReview" | "launchRawJson">) => {
+    const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
+    const plans = frozenPlans ??
+      buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
+    const chains = restoredSessionRef.current?.chains ?? selected;
+    return {
+      rawJson: review.launchRawJson(plans, chains),
+      sections: review.launchReview(plans, chains, {
+        // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
+        items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
+        customSymbol: frozenPlans ? undefined : customMeta?.symbol,
+        ownerPending: !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
+          ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates`
+          : undefined,
+      }),
+    };
+  };
+  const compiled = ((): ReturnType<typeof compileLaunch> | { error: string } | null => {
     if (!confirmOpen || !reviewFormatter.data) return null;
     try {
-      const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
-      const plans = frozenPlans ??
-        buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
-      const chains = restoredSessionRef.current?.chains ?? selected;
-      return {
-        sections: reviewFormatter.data(plans, chains, {
-          // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
-          items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
-          customSymbol: frozenPlans ? undefined : customMeta?.symbol,
-          ownerPending: !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
-            ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates`
-            : undefined,
-        }),
-      };
+      return compileLaunch(reviewFormatter.data);
     } catch (error) {
       return { error: friendlyError(error) };
     }
   })();
+  /** The audit prompt for the launch as it stands: its summary beside the exact settings. */
+  const launchAuditPrompt = async () => {
+    const review = await import("@/lib/launch-review");
+    const { sections, rawJson } = compileLaunch(review);
+    return review.launchAuditPrompt(sections, rawJson);
+  };
   const compiledRows: TxConfirmRow[] = !compiled
     ? []
     : "error" in compiled
@@ -2664,16 +2675,21 @@ export function CreateForm() {
       : [
           ...compiled.sections.map((section) => ({
             label: compiled.sections.length === 1 && section.chainIds.length > 1
-              ? "On every chain"
+              ? "Same on every chain"
               : `On ${section.chainIds.map((id) => chainName(id)).join(", ")}`,
             value: (
-              <div className="space-y-3 [overflow-wrap:anywhere]">
+              <div className="space-y-3 text-sm leading-snug [overflow-wrap:anywhere]">
                 {section.groups.map((group, index) => (
                   <div key={index}>
                     <p className="font-medium">{group.title}</p>
-                    <ul className="mt-0.5 space-y-0.5">
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal marker:text-smoke-400">
                       {group.lines.map((line, index) => (
-                        <li key={index} className={line.startsWith("  ") ? "pl-4" : undefined}>{line.trim()}</li>
+                        <li key={index} className={line.startsWith("  ") ? "ml-5 list-[circle]" : undefined}>
+                          {/* Addresses and digests stay whole, set small so a line still reads as a sentence. */}
+                          {line.trim().split(/(0x[0-9a-fA-F]{40,})/).map((part, index) =>
+                            index % 2 ? <span key={index} className="break-all font-mono text-xs">{part}</span> : part,
+                          )}
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -2915,6 +2931,21 @@ export function CreateForm() {
           ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
           : null}
     >
+      {compiled && "sections" in compiled && phase !== "done" ? (
+        <div>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium text-smoke-700">Raw launch settings</summary>
+            <p className="mt-1 text-xs text-smoke-700">
+              What each chain&apos;s transaction is built from. Amounts are in the token&apos;s smallest unit.
+              The calldata is shown when you sign.
+            </p>
+            <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-smoke-75 p-3 text-[11px] leading-relaxed">
+              {compiled.rawJson}
+            </pre>
+          </details>
+          <CopyLaunchAuditPrompt prompt={launchAuditPrompt} />
+        </div>
+      ) : null}
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
       ) : null}
@@ -4417,6 +4448,8 @@ export function CreateForm() {
             }
           />
         </div>
+
+        <CopyLaunchAuditPrompt prompt={launchAuditPrompt} />
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
