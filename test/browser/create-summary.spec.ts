@@ -95,6 +95,9 @@ for (const width of [320, 1280]) {
       expect(column.valueTop, column.label ?? '').toBeGreaterThanOrEqual(column.labelBottom - 1)
       expect(['left', 'start']).toContain(column.valueAlign)
     }
+    await page.locator('[data-launch-audit] summary', { hasText: 'Full terms' }).click()
+    await expect(page.locator('[data-launch-terms]')).toContainText('Issues 10000 tokens per ETH')
+    await page.locator('[data-launch-audit]').scrollIntoViewIfNeeded()
     const fees = rows.locator('details')
     await expect(fees).not.toHaveAttribute('open', '')
     await expect(fees.locator('summary')).toContainText('ETH')

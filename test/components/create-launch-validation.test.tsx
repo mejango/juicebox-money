@@ -106,8 +106,6 @@ async function mountDraft(saved: CreateDraft, finishFeeds = true) {
   })
   const root = renderer!.root
   await act(async () => root.findByProps({ 'aria-label': 'Launch' }).props.onClick())
-  const risks = root.findAllByProps({ role: 'checkbox' }).find(node => textOf(node).startsWith('I understand the risks'))!
-  await act(async () => risks.props.onClick())
   if (finishFeeds) await act(async () => { await vi.advanceTimersByTimeAsync(450) })
   return root
 }
@@ -134,11 +132,14 @@ describe('multichain launch validation', () => {
     await openLaunchReview(root)
     const modal = root.findByProps({ 'data-tx-confirm': true })
     expect(modal.findAll(node => typeof node.props['data-row'] === 'string').map(node => node.props['data-row']))
-      .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'Same on every chain', 'Timing', 'Creation fees'])
-    expect(textOf(modal.findByProps({ 'data-row': 'Launching' }))).toBe('Simple project')
+      .toEqual(['Project', 'Chains', 'Creation fees'])
     expect(textOf(modal.findByProps({ 'data-row': 'Chains' }))).toContain('Optimism Sepolia')
-    expect(textOf(modal.findByProps({ 'data-row': 'Accounting' }))).toBe('ETH')
-    expect(textOf(modal.findByProps({ 'data-row': 'Same on every chain' }))).toContain('Issues 10000 tokens per ETH')
+    // The launch step holds the full terms; the dialog only follows progress.
+    const terms = textOf(root.findByProps({ 'data-launch-terms': true }))
+    expect(terms).toContain('Same on every chain: Sepolia, Optimism Sepolia')
+    expect(terms).toContain('Issues 10000 tokens per ETH')
+    expect(root.findAllByProps({ role: 'checkbox' }).filter(node => textOf(node).includes('risks'))).toHaveLength(0)
+    expect(textOf(launchSection(root))).toContain('By launching, you accept these risks')
     expect(mocks.write).not.toHaveBeenCalled()
   })
 
@@ -265,7 +266,7 @@ describe('multichain launch validation', () => {
     expect(launchButton(root).props.disabled).toBe(false)
     expect(textOf(root.findByProps({ 'aria-label': 'Launch summary' }))).not.toContain('Payouts: none set')
     await openLaunchReview(root)
-    const text = textOf(root.findByProps({ 'data-tx-confirm': true }))
+    const text = textOf(root.findByProps({ 'data-launch-terms': true }))
     expect(text).toContain(`2 ETH (100%) to ${alice}`)
     expect(text).toContain(`4 ETH (100%) to ${bob}`)
   })
@@ -284,13 +285,12 @@ describe('multichain launch validation', () => {
     const root = await mountDraft(saved)
     const summary = root.findByProps({ 'aria-label': 'Launch summary' })
     await openLaunchReview(root)
-    const modal = root.findByProps({ 'data-tx-confirm': true })
-    for (const text of [textOf(summary), textOf(modal)]) {
-      expect(text).toContain('Multichain regression')
-      expect(text).toContain('No operator')
-      expect(text).toContain('Token holders, by cashing out or taking loans')
-      expect(text).toContain("Nobody. Stages are fixed at launch.")
-    }
+    const modal = root.findByProps({ 'data-launch-terms': true })
+    expect(textOf(root.findByProps({ 'data-tx-confirm': true }))).toContain('Multichain regression')
+    expect(textOf(summary)).toContain('Multichain regression')
+    expect(textOf(summary)).toContain('No operator')
+    expect(textOf(summary)).toContain('Token holders, by cashing out or taking loans')
+    expect(textOf(summary)).toContain("Nobody. Stages are fixed at launch.")
     expect(textOf(summary)).toContain('Starts Jan 1, 2030')
     expect(textOf(summary)).toContain('20% to splits: 20% to 0x1111…1111')
     expect(textOf(summary)).toContain('Mints 1,000 tokens to 0x2222…2222 on')

@@ -122,7 +122,7 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
-import { LaunchAudit } from "./LaunchAudit";
+import { LaunchAudit, LaunchTerms } from "./LaunchAudit";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
@@ -370,7 +370,6 @@ export function CreateForm() {
   });
   const [payNotice, setPayNotice] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [tosAccepted, setTosAccepted] = useState(false);
   const [links, setLinks] = useState({
     infoUri: "",
     twitter: "",
@@ -514,7 +513,7 @@ export function CreateForm() {
   const reviewFormatter = useQuery({
     queryKey: ["launchReviewFormatter"],
     queryFn: () => import("@/lib/launch-review").then(({ launchReview, launchRawJson, launchAuditPrompt }) => ({ launchReview, launchRawJson, launchAuditPrompt })),
-    enabled: confirmOpen,
+    enabled: confirmOpen || step === wizardStepsOf(flavor).indexOf("Launch"),
     staleTime: Infinity,
     retry: false,
   });
@@ -1020,7 +1019,6 @@ export function CreateForm() {
   // launch always names the settings that need attention.
   const launchChecks: [ok: boolean, message: string, step: number][] = [
     [nameOk, "Give your project a name.", 1],
-    [tosAccepted, "Tick \"I understand the risks\" above.", launchStep],
     [accountingOk, customChainError ?? "Choose accounting tokens and verify any custom token.", 0],
     [feedsOk, feedBlock ?? "Checking price feeds on every selected chain…", 0],
     [approvalOk, "Verify each chain's approval contract.", 2],
@@ -2674,53 +2672,28 @@ export function CreateForm() {
     return { rawJson, sections, prompt: review.launchAuditPrompt(sections, rawJson) };
   };
   const compiled = ((): ReturnType<typeof compileLaunch> | { error: string } | null => {
-    if (!confirmOpen || !reviewFormatter.data) return null;
+    if (!(confirmOpen || step === launchStep) || !reviewFormatter.data) return null;
     try {
       return compileLaunch(reviewFormatter.data);
     } catch (error) {
       return { error: friendlyError(error) };
     }
   })();
-  /** The raw settings and audit prompt: the review on screen when there is one, else the launch as it stands. */
-  const compileLaunchAudit = (review: typeof import("@/lib/launch-review")) =>
-    compiled && "sections" in compiled ? compiled : compileLaunch(review);
-  const compiledRows: TxConfirmRow[] = !compiled
-    ? []
-    : "error" in compiled
-      ? [{ label: "Details", value: `These settings can't be launched yet: ${compiled.error}` }]
-      : [
-          ...compiled.sections.map((section) => ({
-            label: compiled.sections.length === 1 && section.chainIds.length > 1
-              ? "Same on every chain"
-              : `On ${section.chainIds.map((id) => chainName(id)).join(", ")}`,
-            value: (
-              <div className="space-y-3 text-sm leading-snug [overflow-wrap:anywhere]">
-                {section.groups.map((group, index) => (
-                  <div key={index}>
-                    <p className="font-medium">{group.title}</p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal marker:text-smoke-400">
-                      {group.lines.map((line, index) => (
-                        <li key={index} className={line.startsWith("  ") ? "ml-5 list-[circle]" : undefined}>
-                          {/* Addresses and digests stay whole, set small so a line still reads as a sentence. */}
-                          {line.trim().split(/(0x[0-9a-fA-F]{40,})/).map((part, index) =>
-                            index % 2 ? <span key={index} className="break-all font-mono text-xs">{part}</span> : part,
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            ),
-          })),
-          ...(frozenPlans ? [] : [{ label: "Timing", value: "Start times that are not scheduled are set when you start the launch." }]),
-        ];
-  const launchRows: TxConfirmRow[] = frozenPlans ? [
-    { label: "Project", value: Object.values(frozenPlans)[0]?.projectName },
-    ...compiledRows,
+  // Only a launch restored from a saved session: one started here pins its plans too, from this form.
+  const restoredPlans = restoredSessionRef.current?.plans;
+  const launchRows: TxConfirmRow[] = restoredPlans ? [
+    { label: "Project", value: Object.values(restoredPlans)[0]?.projectName },
+    // A resumed launch runs its saved terms, which the form behind this dialog may no longer match.
+    ...(compiled && "sections" in compiled ? compiled.sections.map((section) => ({
+      label: compiled.sections.length === 1 && section.chainIds.length > 1
+        ? "Same on every chain"
+        : `On ${section.chainIds.map((id) => chainName(id)).join(", ")}`,
+      value: <LaunchTerms section={section} />,
+    })) : []),
   ] : [
     ...(scheduleDescription ? [{ label: "Schedule", value: scheduleDescription }] : []),
-    ...authorityRows.slice(0, 2),
+    // The launch step lists the terms. This dialog follows the launch's progress.
+    ...authorityRows.slice(0, 1),
     ...(resolvedAuthoritySafe || createsAuthoritySafe ? [{
       label: "Multisig signers",
       value: <span className="flex min-w-0 flex-col gap-1 font-mono text-xs">
@@ -2729,32 +2702,12 @@ export function CreateForm() {
         ))}
       </span>,
     }] : []),
-    ...authorityRows.slice(2),
-    {
-      label: "Launching",
-      value:
-        flavor === "simple"
-          ? "Simple project"
-          : flavor === "revnet"
-            ? `Revnet${ticker.trim() ? ` — ${ticker.trim()}` : ""}`
-            : "Project",
-    },
     {
       label: "Chains",
       value: `${selected.map((id) => chainName(id)).join(", ")}${
         selected.length > 1 && !linkChains ? " (not linked)" : ""
       }`,
     },
-    {
-      label: "Accounting",
-      value: customOn
-        ? (customMeta?.symbol ?? "TOKEN")
-        : accepts.map((t) => (t === "eth" ? "ETH" : "USDC")).join(" + "),
-    },
-    // The dialog lists what each chain encodes. The form's own short summary stands in
-    // only when that cannot be compiled, beside the reason.
-    ...(compiled && "sections" in compiled ? [] : stageRows),
-    ...compiledRows,
     ...(stickySplits.length > 0
       ? [
           {
@@ -2932,7 +2885,7 @@ export function CreateForm() {
       }
       activeIndex={launchActiveIndex}
       status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
-      error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? null}
+      error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
       busy={launchLocked}
       complete={phase === "done"}
       onClose={() => {
@@ -4429,28 +4382,16 @@ export function CreateForm() {
           </div>
         </dl>
 
-        <div className="mt-5">
-          <CheckRow
-            checked={tosAccepted}
-            onToggle={() => !busy && setTosAccepted((t) => !t)}
-            disabled={busy}
-            title="I understand the risks"
-            blurb={
-              // Spans, not a list: the row is a button, which holds phrasing content only.
-              <>
-                {[
-                  "Juicebox is experimental onchain software.",
-                  "Your project is controlled by its rules and its owner, not by Juicebox.",
-                  "A launch can't be undone.",
-                ].map((risk) => (
-                  <span key={risk} className="ml-4 list-item list-disc">{risk}</span>
-                ))}
-              </>
-            }
-          />
+        <div className="mt-5 rounded-xl border border-smoke-200 px-4 py-3">
+          <p className="text-sm font-medium">By launching, you accept these risks</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-smoke-700">
+            <li>Juicebox is experimental onchain software.</li>
+            <li>Your project is controlled by its rules and its owner, not by Juicebox.</li>
+            <li>A launch can&apos;t be undone.</li>
+          </ul>
         </div>
 
-        <LaunchAudit compile={compileLaunchAudit} />
+        {restoredPlans ? null : <LaunchAudit compiled={compiled} />}
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
