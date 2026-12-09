@@ -315,15 +315,11 @@ export function SplitsEditor({
                         callerOn: undefined,
                         perChainBeneficiary: {},
                         // A new hook row starts on the hook this editor offers first.
-                        // Hook rows show no per-chain amounts, and the Market maker
-                        // shows no project or recipient, so none is carried over.
+                        // A newly chosen Market maker carries no project or recipient.
                         ...(kind === 'hook'
-                          ? {
-                              perChainAmount: {},
-                              ...(allowFundMarket && fundMarketOk
-                                ? { hookKind: 'fundmarket' as const, projectId: '', beneficiary: '' }
-                                : { hookKind: 'custom' as const }),
-                            }
+                          ? allowFundMarket && fundMarketOk
+                            ? { hookKind: 'fundmarket' as const, projectId: '', beneficiary: '' }
+                            : { hookKind: 'custom' as const }
                           : {}),
                         // A Sticky row's beneficiary is a token, never a wallet.
                         ...(isStickyRow(split) ? { beneficiary: '' } : {}),
@@ -471,6 +467,25 @@ export function SplitsEditor({
                         ? 'Adds these funds to the project’s market on Uniswap V4. Until that market exists, and for any other token, this share stays in the project.'
                         : 'Makes these tokens available to trade on Uniswap V4. Trading fees route back to your project.'}
                     </p>
+                    {split.projectId.trim() || split.beneficiary.trim() ? (
+                      // A loaded Market maker row re-encodes the project and recipient it came with.
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-smoke-700">
+                        Loaded with{' '}
+                        {[
+                          split.projectId.trim() ? `project #${split.projectId.trim().replace('#', '')}` : '',
+                          split.beneficiary.trim() ? `recipient ${split.beneficiary.trim()}` : '',
+                        ].filter(Boolean).join(' and ')}
+                        , which this split keeps.{' '}
+                        <button
+                          type="button"
+                          onClick={() => update(split.id, { projectId: '', beneficiary: '' })}
+                          disabled={disabled}
+                          className="font-medium underline underline-offset-2 disabled:opacity-60"
+                        >
+                          Remove
+                        </button>
+                      </p>
+                    ) : null}
                     {lpGapChains.length > 0 ? (
                       <p className="mt-1.5 text-[11px] leading-relaxed text-error-600">
                         No market hook is deployed on{' '}
@@ -596,7 +611,7 @@ export function SplitsEditor({
                 </div>
               ) : null}
 
-              {(multiChain || perChainSet(split)) && split.kind !== 'hook' ? (
+              {(multiChain || perChainSet(split)) && (split.kind !== 'hook' || mode === 'amount') ? (
                 <div className="mt-2">
                   <button
                     onClick={() =>
@@ -646,7 +661,7 @@ export function SplitsEditor({
                               </span>
                             </>
                           ) : null}
-                          {split.kind === 'caller' || split.kind === 'address' ? (
+                          {split.kind === 'hook' ? null : split.kind === 'caller' || split.kind === 'address' ? (
                             <div className="min-w-0 flex-1">
                               {allowCaller && split.kind === 'address' && (
                                 <label className="mb-1 flex items-center gap-1 text-xs">

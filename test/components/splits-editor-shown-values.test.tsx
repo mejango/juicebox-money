@@ -27,6 +27,14 @@ describe('values the launch reads stay on screen', () => {
     expect(render([{ ...row, lockedUntil: '2030-01-01T00:00' }])).toContain('Lock until')
   })
 
+  it('shows per-chain amounts and loaded riders on hook rows', () => {
+    const hook = { ...newDraftSplit(), kind: 'hook' as const, hookKind: 'fundmarket' as const, value: '10' }
+    const amounts = render([{ ...hook, perChainAmount: { 8453: '1' } }], { mode: 'amount', amountLabel: 'ETH', allowFundMarket: true })
+    expect(amounts).toContain('Amount on Base')
+    expect(render([{ ...hook, projectId: '7' }], { allowFundMarket: true })).toContain('project #7')
+    expect(render([hook], { allowFundMarket: true })).not.toContain('Loaded with')
+  })
+
   it('names who gets the share no row claims', () => {
     const remainderTo = { name: 'Project owner', detail: WALLET }
     const row = { ...newDraftSplit(), value: '30', recipient: OTHER }
