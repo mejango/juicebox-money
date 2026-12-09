@@ -122,7 +122,7 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
-import type { LaunchReviewSection } from "@/lib/launch-review";
+import { LaunchAudit } from "./LaunchAudit";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
@@ -513,7 +513,7 @@ export function CreateForm() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const reviewFormatter = useQuery({
     queryKey: ["launchReviewFormatter"],
-    queryFn: () => import("@/lib/launch-review").then(module => module.launchReview),
+    queryFn: () => import("@/lib/launch-review").then(({ launchReview, launchRawJson, launchAuditPrompt }) => ({ launchReview, launchRawJson, launchAuditPrompt })),
     enabled: confirmOpen,
     staleTime: Infinity,
     retry: false,
@@ -2636,27 +2636,54 @@ export function CreateForm() {
   // What each chain encodes, from the compiled plans: the ones this launch froze, else the
   // ones pressing Launch would build from the form as it stands, chain overrides resolved.
   const frozenPlans = pinnedRef.current?.plans ?? restoredSessionRef.current?.plans;
-  const compiled = ((): { sections: LaunchReviewSection[] } | { error: string } | null => {
+  /** The plans and their review as the launch stands. Throws while the settings cannot be compiled. */
+  const compileLaunch = (review: Pick<typeof import("@/lib/launch-review"), "launchReview" | "launchRawJson" | "launchAuditPrompt">) => {
+    const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
+    const plans = frozenPlans ??
+      buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
+    const chains = restoredSessionRef.current?.chains ?? selected;
+    const pendingSafe = !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
+      ? { threshold: authorityThreshold, signers: authoritySigners }
+      : undefined;
+    const rawJson = review.launchRawJson(plans, chains, {
+      ...(pendingSafe
+        ? {
+            "New Safe created by this launch": {
+              ...pendingSafe,
+              note: "This Safe becomes the owner (or revnet operator) on every chain. The owner or operator address in the settings below is a placeholder until the Safe exists.",
+            },
+          }
+        : {}),
+      ...(!frozenPlans && launchItems.length > 0
+        ? {
+            "Shop item details, saved when the launch starts": {
+              note: "Each item's encodedIpfsUri below is a placeholder until its details are saved. These are the details that will be saved.",
+              items: launchItems.map((item) => ({ name: item.name.trim(), description: item.description.trim() })),
+            },
+          }
+        : {}),
+    });
+    const sections = review.launchReview(plans, chains, {
+      // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
+      items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
+      customSymbol: frozenPlans ? undefined : customMeta?.symbol,
+      ownerPending: pendingSafe
+        ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates, signers ${authoritySigners.join(", ")}`
+        : undefined,
+    });
+    return { rawJson, sections, prompt: review.launchAuditPrompt(sections, rawJson) };
+  };
+  const compiled = ((): ReturnType<typeof compileLaunch> | { error: string } | null => {
     if (!confirmOpen || !reviewFormatter.data) return null;
     try {
-      const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
-      const plans = frozenPlans ??
-        buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
-      const chains = restoredSessionRef.current?.chains ?? selected;
-      return {
-        sections: reviewFormatter.data(plans, chains, {
-          // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
-          items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
-          customSymbol: frozenPlans ? undefined : customMeta?.symbol,
-          ownerPending: !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
-            ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates`
-            : undefined,
-        }),
-      };
+      return compileLaunch(reviewFormatter.data);
     } catch (error) {
       return { error: friendlyError(error) };
     }
   })();
+  /** The raw settings and audit prompt: the review on screen when there is one, else the launch as it stands. */
+  const compileLaunchAudit = (review: typeof import("@/lib/launch-review")) =>
+    compiled && "sections" in compiled ? compiled : compileLaunch(review);
   const compiledRows: TxConfirmRow[] = !compiled
     ? []
     : "error" in compiled
@@ -2664,16 +2691,21 @@ export function CreateForm() {
       : [
           ...compiled.sections.map((section) => ({
             label: compiled.sections.length === 1 && section.chainIds.length > 1
-              ? "On every chain"
+              ? "Same on every chain"
               : `On ${section.chainIds.map((id) => chainName(id)).join(", ")}`,
             value: (
-              <div className="space-y-3 [overflow-wrap:anywhere]">
+              <div className="space-y-3 text-sm leading-snug [overflow-wrap:anywhere]">
                 {section.groups.map((group, index) => (
                   <div key={index}>
                     <p className="font-medium">{group.title}</p>
-                    <ul className="mt-0.5 space-y-0.5">
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal marker:text-smoke-400">
                       {group.lines.map((line, index) => (
-                        <li key={index} className={line.startsWith("  ") ? "pl-4" : undefined}>{line.trim()}</li>
+                        <li key={index} className={line.startsWith("  ") ? "ml-5 list-[circle]" : undefined}>
+                          {/* Addresses and digests stay whole, set small so a line still reads as a sentence. */}
+                          {line.trim().split(/(0x[0-9a-fA-F]{40,})/).map((part, index) =>
+                            index % 2 ? <span key={index} className="break-all font-mono text-xs">{part}</span> : part,
+                          )}
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -2915,6 +2947,7 @@ export function CreateForm() {
           ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
           : null}
     >
+      {compiled && "sections" in compiled && phase !== "done" ? <LaunchAudit compile={compileLaunchAudit} /> : null}
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
       ) : null}
@@ -4417,6 +4450,8 @@ export function CreateForm() {
             }
           />
         </div>
+
+        <LaunchAudit compile={compileLaunchAudit} />
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">

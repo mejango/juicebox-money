@@ -66,3 +66,23 @@ it('shares one section between chains that encode the same thing, and splits tho
 it('requires a compiled plan for every reviewed destination', () => {
   expect(() => launchReview({ 1: plan(ETH) }, [1, 10])).toThrow('Optimism')
 })
+
+it('states what every shop item shares once, and per item only what differs', () => {
+  const groups = chainLaunchReview(plan(ETH), 10, { items: ['Hat', 'Gift'] })
+  const shared = groups.find(group => group.title === 'All 2 items')!
+  const hat = groups.find(group => group.title === 'Item: Hat')!
+  expect(shared.lines.length).toBeGreaterThan(0)
+  expect(hat.lines.some(line => line.startsWith('Sells for') || line.startsWith('Free'))).toBe(true)
+  expect(hat.lines.filter(line => shared.lines.includes(line))).toEqual([])
+})
+
+it('the audit prompt carries the summary beside the raw settings, and names a Safe the launch creates', async () => {
+  const { launchReview, launchRawJson, launchAuditPrompt } = await import('@/lib/launch-review')
+  const plans = { 1: plan(ETH), 10: plan(ETH) }
+  const raw = launchRawJson(plans, [1, 10], { 'New Safe created by this launch': { threshold: 2, signers: [ALICE, ALICE] } })
+  expect(JSON.parse(raw)['New Safe created by this launch'].threshold).toBe(2)
+  expect(Object.keys(JSON.parse(raw))).toHaveLength(3)
+  const prompt = launchAuditPrompt(launchReview(plans, [1, 10]), raw)
+  expect(prompt).toContain('All 2 items')
+  expect(prompt).toContain(raw)
+})

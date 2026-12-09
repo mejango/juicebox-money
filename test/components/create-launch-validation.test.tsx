@@ -134,11 +134,11 @@ describe('multichain launch validation', () => {
     await openLaunchReview(root)
     const modal = root.findByProps({ 'data-tx-confirm': true })
     expect(modal.findAll(node => typeof node.props['data-row'] === 'string').map(node => node.props['data-row']))
-      .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'On every chain', 'Timing', 'Creation fees'])
+      .toEqual(['Project', 'Project owner', 'Can move funds', 'Can change rules', 'Launching', 'Chains', 'Accounting', 'Same on every chain', 'Timing', 'Creation fees'])
     expect(textOf(modal.findByProps({ 'data-row': 'Launching' }))).toBe('Simple project')
     expect(textOf(modal.findByProps({ 'data-row': 'Chains' }))).toContain('Optimism Sepolia')
     expect(textOf(modal.findByProps({ 'data-row': 'Accounting' }))).toBe('ETH')
-    expect(textOf(modal.findByProps({ 'data-row': 'On every chain' }))).toContain('Issues 10000 tokens per ETH')
+    expect(textOf(modal.findByProps({ 'data-row': 'Same on every chain' }))).toContain('Issues 10000 tokens per ETH')
     expect(mocks.write).not.toHaveBeenCalled()
   })
 
