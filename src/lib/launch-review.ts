@@ -399,9 +399,24 @@ export function launchReview(
 }
 
 /** The compiled plans the encoder takes, per chain, as text. Amounts are whole numbers in the token's smallest unit. */
-export function launchRawJson(plans: Record<number, LaunchPlan>, chainIds: readonly number[]): string {
+export function launchRawJson(
+  plans: Record<number, LaunchPlan>,
+  chainIds: readonly number[],
+  /** A Safe this launch creates first: its address is not known yet, so the plans cannot name it. */
+  pendingSafe?: { threshold: number; signers: readonly string[] },
+): string {
   return JSON.stringify(
-    Object.fromEntries(chainIds.map(chainId => [chainName(chainId), plans[chainId]])),
+    {
+      ...(pendingSafe
+        ? {
+            'New Safe created by this launch': {
+              ...pendingSafe,
+              note: 'This Safe becomes the owner (or revnet operator) on every chain. The owner or operator address in the settings below is a placeholder until the Safe exists.',
+            },
+          }
+        : {}),
+      ...Object.fromEntries(chainIds.map(chainId => [chainName(chainId), plans[chainId]])),
+    },
     (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
     2,
   )
@@ -417,7 +432,7 @@ export function launchAuditPrompt(sections: readonly LaunchReviewSection[], rawJ
   return [
     'Audit this Juicebox V6 project launch on my behalf before I sign it. A launch cannot be undone, so be skeptical, precise and concrete.',
     '',
-    'Below are (1) the plain-language summary the site shows me and (2) the exact launch settings each chain\'s transaction is built from. Amounts in the settings are whole numbers in the token\'s smallest unit, percents are out of the protocol\'s own totals, and times are unix seconds.',
+    'Below are (1) the plain-language summary the site shows me and (2) the exact launch settings each chain\'s transaction is built from. Amounts in the settings are whole numbers in the token\'s smallest unit, percents are out of the protocol\'s own totals, and times are unix seconds. A start time I did not schedule is set again when the launch starts, so expect it to move by minutes.',
     '',
     'Do this, in order:',
     '1. Check every line of the summary against the settings. Name anything the summary states that the settings do not, and anything in the settings the summary leaves out.',
