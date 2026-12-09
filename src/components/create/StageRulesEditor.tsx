@@ -160,6 +160,7 @@ export function StageRulesEditor({
   tokenLabel,
   multiToken,
   defaultStartDelay,
+  payoutRemainderTo,
 }: {
   stage: DraftStage;
   onChange: (stage: DraftStage) => void;
@@ -187,6 +188,8 @@ export function StageRulesEditor({
   multiToken: boolean;
   /** Seconds from launch to the default first start. 0 starts at launch. */
   defaultStartDelay: number;
+  /** Who receives payouts no recipient claims, shown as the last payout row. */
+  payoutRemainderTo?: { name: string; detail: string; lost?: boolean };
 }) {
   const isRevnet = flavor === "revnet";
   const holders = isRevnet ? "Owners" : "Holders";
@@ -513,7 +516,9 @@ export function StageRulesEditor({
               </div>
             ) : null}
           </div>
-        ) : duration > 0 && duration !== FOREVER_SECONDS ? (
+        ) : (duration > 0 && duration !== FOREVER_SECONDS) ||
+          // The launch encodes a cut whatever the duration, so a set one stays on screen.
+          (stage.cutPct.trim() !== "" && Number(stage.cutPct) !== 0) ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <input
               type="text"
@@ -789,10 +794,11 @@ export function StageRulesEditor({
                 showRouting
                 allowLock={duration > 0 && duration !== FOREVER_SECONDS}
                 allowSticky allowCaller
+                remainderTo={payoutRemainderTo}
               />
-              {stage.payoutSplits.length === 0 ? (
+              {stage.payoutSplits.length === 0 && payoutsMode === "amount" ? (
                 <p className="mt-2 text-xs text-smoke-700">
-                  No recipients yet — payouts go to the project owner.
+                  No recipients yet. Nothing is paid out.
                 </p>
               ) : null}
 
@@ -828,10 +834,11 @@ export function StageRulesEditor({
                     showRouting
                     allowLock={duration > 0 && duration !== FOREVER_SECONDS}
                     allowSticky allowCaller
+                    remainderTo={payoutRemainderTo}
                   />
-                  {stage.payoutSplitsUsdc.length === 0 ? (
+                  {stage.payoutSplitsUsdc.length === 0 && stage.routedModeUsdc !== "all" ? (
                     <p className="mt-2 text-xs text-smoke-700">
-                      No recipients yet — USDC payouts go to the project owner.
+                      No recipients yet. No USDC is paid out.
                     </p>
                   ) : null}
                 </div>

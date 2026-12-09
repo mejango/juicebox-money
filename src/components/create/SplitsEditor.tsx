@@ -196,6 +196,7 @@ export function SplitsEditor({
   stickyBlocked = null,
   allowCaller = false,
   ownerMustSendPayouts = false,
+  remainderTo,
 }: {
   splits: DraftSplit[]
   onChange: (splits: DraftSplit[]) => void
@@ -229,12 +230,25 @@ export function SplitsEditor({
   allowCaller?: boolean
   /** Whether the ruleset restricts who can send payouts. */
   ownerMustSendPayouts?: boolean
+  /** Who gets the share no row claims (percent mode): shown as a fixed last row. */
+  remainderTo?: { name: string; detail: string; lost?: boolean }
 }) {
   const update = (id: string, patch: Partial<DraftSplit>) => {
     onChange(splits.map(s => (s.id === id ? { ...s, ...patch } : s)))
   }
   const total = splitsTotal(splits, mode)
   const multiChain = (chainIds?.length ?? 0) > 1
+  // A value the launch reads for a selected chain is always on screen: its panel
+  // stays open, on one chain too, until "Same on every chain" clears it.
+  const perChainSet = (split: DraftSplit) =>
+    (chainIds ?? []).some(
+      id =>
+        !!split.perChain[id]?.trim() ||
+        !!split.perChainBeneficiary[id]?.trim() ||
+        (mode === 'amount' && !!split.perChainAmount[id]?.trim()) ||
+        !!split.callerOn?.includes(id),
+    )
+  const remainder = Number((100 - total).toFixed(6))
   // The market hook is not deployed everywhere (OP Sepolia has none). A reserved split
   // pointing at a codeless address reverts split processing, so the preset is withheld
   // rather than encoded and left to fail on chain.
@@ -300,14 +314,15 @@ export function SplitsEditor({
                         perChain: {},
                         callerOn: undefined,
                         perChainBeneficiary: {},
-                        // A new hook row starts on the hook this editor offers first;
-                        // the Market maker preset encodes the LP hook whatever else is set.
+                        // A new hook row starts on the hook this editor offers first.
+                        // Hook rows show no per-chain amounts, and the Market maker
+                        // shows no project or recipient, so none is carried over.
                         ...(kind === 'hook'
                           ? {
-                              hookKind:
-                                allowFundMarket && fundMarketOk
-                                  ? 'fundmarket'
-                                  : 'custom',
+                              perChainAmount: {},
+                              ...(allowFundMarket && fundMarketOk
+                                ? { hookKind: 'fundmarket' as const, projectId: '', beneficiary: '' }
+                                : { hookKind: 'custom' as const }),
                             }
                           : {}),
                         // A Sticky row's beneficiary is a token, never a wallet.
@@ -339,6 +354,8 @@ export function SplitsEditor({
                           ...(hookKind === 'sticky' || isStickyRow(split)
                             ? { beneficiary: '' }
                             : {}),
+                          // The Market maker shows no project or recipient to carry over.
+                          ...(hookKind === 'fundmarket' ? { projectId: '', beneficiary: '' } : {}),
                         })
                       }}
                       disabled={disabled}
@@ -539,7 +556,7 @@ export function SplitsEditor({
                 </div>
               ) : null}
 
-              {allowLock ? (
+              {allowLock || split.lockedUntil !== '' ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-1.5 text-[11px] font-medium text-smoke-700">
                     <input
@@ -579,21 +596,26 @@ export function SplitsEditor({
                 </div>
               ) : null}
 
-              {multiChain && split.kind !== 'hook' ? (
+              {(multiChain || perChainSet(split)) && split.kind !== 'hook' ? (
                 <div className="mt-2">
                   <button
                     onClick={() =>
-                      update(split.id, { perChainOpen: !split.perChainOpen })
+                      update(
+                        split.id,
+                        split.perChainOpen || perChainSet(split)
+                          ? { perChainOpen: false, perChain: {}, perChainBeneficiary: {}, perChainAmount: {}, callerOn: undefined }
+                          : { perChainOpen: true },
+                      )
                     }
                     disabled={disabled}
-                    aria-expanded={split.perChainOpen}
+                    aria-expanded={split.perChainOpen || perChainSet(split)}
                     className="text-[11px] font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-60"
                   >
-                    {split.perChainOpen
+                    {split.perChainOpen || perChainSet(split)
                       ? 'Same on every chain'
                       : 'Set per chain'}
                   </button>
-                  {split.perChainOpen ? (
+                  {split.perChainOpen || perChainSet(split) ? (
                     <div className="mt-2 space-y-2">
                       {chainIds!.map(chainId => (
                         <div key={chainId} className="flex items-start gap-1.5">
@@ -695,6 +717,17 @@ export function SplitsEditor({
         </div>
       ))}
 
+      {remainderTo && mode === 'percent' && remainder > 0 ? (
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-dashed border-smoke-300 px-2.5 py-2.5 text-sm">
+          <span className="w-20 shrink-0 px-3 tabular-nums">{remainder}%</span>
+          <span className="shrink-0 text-smoke-700">to</span>
+          <span className="shrink-0 font-medium text-ink">{remainderTo.name}</span>
+          <span className={`min-w-0 break-all text-xs ${remainderTo.lost ? 'text-error-600' : 'text-smoke-700'}`}>
+            {remainderTo.detail}
+          </span>
+        </div>
+      ) : null}
+
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
         <AddButton
           onClick={() => onChange([...splits, newDraftSplit()])}
@@ -711,7 +744,9 @@ export function SplitsEditor({
                 `${total}% — over 100%`
               ) : total < 100 ? (
                 <Piped
-                  text={`${total}% ${allocatedLabel} | remaining ${bucketLabel} ${remainderNote}`}
+                  text={remainderTo
+                    ? `${total}% ${allocatedLabel}`
+                    : `${total}% ${allocatedLabel} | remaining ${bucketLabel} ${remainderNote}`}
                 />
               ) : (
                 `100% ${allocatedLabel}`

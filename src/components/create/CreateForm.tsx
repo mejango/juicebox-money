@@ -783,6 +783,7 @@ export function CreateForm() {
     ? null
     : feedReachabilityBlock(feedCheck, flavor === "revnet");
   const ownerOverrides = activeChainOverrides(ownerPerChain, selected);
+  const ownerPerChainShown = ownerPerChainOpen || ownerOverrides.length > 0;
   const authorityEnabled = !(
     owner.trim().toLowerCase() === PERMANENTLY_DISABLED_AUTHORITY &&
     ownerOverrides.every(
@@ -795,6 +796,18 @@ export function CreateForm() {
     setOwnerPerChainOpen(false);
   };
   const createsAuthoritySafe = authorityEnabled && authorityMode === "create";
+  // The terminal sends payouts no split claims to the owner (JBMultiTerminal _sendPayoutsOf).
+  const payoutRemainderTo = !authorityEnabled
+    ? { name: "Nobody", detail: "Sent to a dead address, where it's lost.", lost: true }
+    : {
+        name: "Project owner",
+        detail: createsAuthoritySafe
+          ? "the new multisig"
+          : ownerOverrides.length > 0
+            ? "set per chain"
+            : owner.trim() ||
+              (connected && address ? `${address} (connected wallet)` : "the wallet connected at launch"),
+      };
   const ownerOk = !authorityEnabled || (createsAuthoritySafe
     ? validateAuthorityPolicy(authoritySigners, authorityThreshold)
     : (owner.trim() === "" || resolvedAddress(owner) !== null) &&
@@ -903,22 +916,6 @@ export function CreateForm() {
   // on every chain the create flow offers. A reserved split at a codeless address reverts
   // split processing, so the launch is blocked rather than shipped broken on that chain.
   const missingLpHookChains = chainsWithoutLpSplitHook(selected);
-  const lpHookOk =
-    missingLpHookChains.length === 0 ||
-    !(
-      // Simple projects encode fixed rules, retaining custom drafts only for editing.
-      (!isSimpleProject &&
-        stages.some(stage =>
-          [...stage.reservedSplits, ...stage.payoutSplits].some(
-            split => split.kind === "hook" && split.hookKind === "fundmarket",
-          ),
-        )) ||
-      items.some(item =>
-        item.splits.some(
-          split => split.kind === "hook" && split.hookKind === "fundmarket",
-        ),
-      )
-    );
   // The LP hook takes reserved tokens and payouts but reverts for shop sales, so a Market
   // maker row on a shop item, e.g. from an older draft, blocks the launch.
   const isFundMarketRow = (split: DraftSplit) =>
@@ -941,6 +938,10 @@ export function CreateForm() {
             : []),
         ];
       });
+  // The rows this launch encodes: payout rows of a ruleset that keeps its funds are not.
+  const lpHookOk =
+    missingLpHookChains.length === 0 ||
+    !(stageSplits.some(({ row }) => isFundMarketRow(row)) || !fundMarketPlacedOk);
   const stickySplits = stageSplits.filter(({ row }) => isStickyRow(row));
   const stickySyncBlock =
     flavor !== "revnet" &&
@@ -3451,19 +3452,23 @@ export function CreateForm() {
                 </span>
                 .
               </p>
-              {selected.length > 1 ? (
+              {selected.length > 1 || ownerOverrides.length > 0 ? (
                 <div className="mt-2">
                   <button
-                    onClick={() => setOwnerPerChainOpen((o) => !o)}
+                    onClick={() => {
+                      // Set overrides stay on screen until this clears them.
+                      if (ownerPerChainShown) setOwnerPerChain({});
+                      setOwnerPerChainOpen(!ownerPerChainShown);
+                    }}
                     disabled={busy}
-                    aria-expanded={ownerPerChainOpen}
+                    aria-expanded={ownerPerChainShown}
                     className="text-[11px] font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-60"
                   >
-                    {ownerPerChainOpen
+                    {ownerPerChainShown
                       ? "Same on every chain"
                       : `Set per chain — if the ${flavor === "revnet" ? "revnet operator" : "project owner"} differs by chain`}
                   </button>
-                  {ownerPerChainOpen ? (
+                  {ownerPerChainShown ? (
                     <div className="mt-2 space-y-2">
                       {selected.map((chainId) => (
                         <div key={chainId} className="flex items-start gap-2">
@@ -3883,6 +3888,7 @@ export function CreateForm() {
                     defaultStartDelay={
                       flavor === "revnet" ? LAUNCH_START_DELAY_SECONDS : projectDefaultStartDelay()
                     }
+                    payoutRemainderTo={payoutRemainderTo}
                   />
                 </div>
               ) : null}
@@ -3997,7 +4003,7 @@ export function CreateForm() {
                     placeholder="0x… approval hook"
                     ariaLabel="Custom approval hook"
                   />
-                  {selected.length > 1 ? (
+                  {selected.length > 1 || activeChainOverrides(approvalPerChain, selected).length > 0 ? (
                     <div className="mt-2 space-y-2">
                       <p className="text-[11px] text-smoke-500">
                         Different address on some chains? Set per chain (empty =

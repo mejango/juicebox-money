@@ -137,6 +137,9 @@ export function StoreEditor({
   /** The latest rows, for a pin that lands after other edits. */
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  // A quantity the launch reads for a selected chain is always on screen.
+  const perChainSupplySet = (item: DraftItem) =>
+    chainIds.some((id) => !!item.perChainSupply[id]?.trim());
   const update = (id: string, patch: Partial<DraftItem>) => {
     onChange(
       items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
@@ -332,24 +335,27 @@ export function StoreEditor({
                     <span className="text-xs text-smoke-700">on each chain</span>
                   ) : null}
                 </div>
-                {chainIds.length > 1 ? (
+                {chainIds.length > 1 || perChainSupplySet(item) ? (
                   <div className="mt-1.5 min-w-0">
                     <button
                       type="button"
                       onClick={() =>
-                        update(item.id, {
-                          perChainSupplyOpen: !item.perChainSupplyOpen,
-                        })
+                        update(
+                          item.id,
+                          item.perChainSupplyOpen || perChainSupplySet(item)
+                            ? { perChainSupplyOpen: false, perChainSupply: {} }
+                            : { perChainSupplyOpen: true },
+                        )
                       }
                       disabled={disabled}
-                      aria-expanded={item.perChainSupplyOpen}
+                      aria-expanded={item.perChainSupplyOpen || perChainSupplySet(item)}
                       className="whitespace-nowrap text-[11px] font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-60"
                     >
-                      {item.perChainSupplyOpen
+                      {item.perChainSupplyOpen || perChainSupplySet(item)
                         ? "Use same quantity on all chains"
                         : "Set per chain"}
                     </button>
-                    {item.perChainSupplyOpen ? (
+                    {item.perChainSupplyOpen || perChainSupplySet(item) ? (
                       <div className="mt-2 space-y-2">
                         {chainIds.map((chainId) => (
                           <div
