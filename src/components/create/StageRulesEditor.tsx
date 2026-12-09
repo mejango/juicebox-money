@@ -533,7 +533,7 @@ export function StageRulesEditor({
           </div>
         ) : (duration > 0 && duration !== FOREVER_SECONDS) ||
           // The launch encodes a cut whatever the duration, so a set one stays on screen.
-          (stage.cutPct.trim() !== "" && Number(stage.cutPct) !== 0) ? (
+          (stage.cutPct.trim() !== "" && !(numOk(stage.cutPct, 100) && Number(stage.cutPct) === 0)) ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <input
               type="text"
