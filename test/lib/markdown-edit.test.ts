@@ -31,6 +31,9 @@ describe('applyMarkdown', () => {
   it('marks code inline, and fences a selection of several lines', () => {
     expect(applyMarkdown('run npm test now', 4, 12, 'code').value).toBe('run `npm test` now')
     expect(applyMarkdown('a\nb', 0, 3, 'code').value).toBe('```\na\nb\n```')
+    expect(applyMarkdown('Before first\nsecond after', 7, 19, 'code').value).toBe(
+      '```\nBefore first\nsecond after\n```',
+    )
   })
 
   it('reads a lone pair of bold marks with a space inside as bold', async () => {

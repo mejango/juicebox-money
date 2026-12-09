@@ -23,11 +23,16 @@ export function applyMarkdown(
   }
   const selected = value.slice(start, end)
   if (tool === 'code' && selected.includes('\n')) {
+    // A fence stands on its own lines, so it takes every line the selection touches.
     const open = '```\n'
+    start = value.lastIndexOf('\n', start - 1) + 1
+    const nextBreak = value.indexOf('\n', end)
+    end = nextBreak === -1 ? value.length : nextBreak
+    const lines = value.slice(start, end)
     return {
-      value: `${value.slice(0, start)}${open}${selected}\n\`\`\`${value.slice(end)}`,
+      value: `${value.slice(0, start)}${open}${lines}\n\`\`\`${value.slice(end)}`,
       start: start + open.length,
-      end: start + open.length + selected.length,
+      end: start + open.length + lines.length,
     }
   }
   if (tool === 'bold' || tool === 'italic' || tool === 'code') {
