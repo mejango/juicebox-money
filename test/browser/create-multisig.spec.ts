@@ -67,7 +67,7 @@ test('restores legacy authority addresses and per-chain overrides in existing mo
   await expect(page.locator('[data-create-ready="true"]')).toBeVisible()
   await expect(page.getByLabel('Project owner', { exact: true })).toHaveValue(signers[0])
   await expect(page.getByLabel('Owner signer 1', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /Set per chain — if the project owner/ }).click()
+  // A restored per-chain owner is on screen without opening anything.
   await expect(page.getByLabel('Project owner on Optimism', { exact: true })).toHaveValue(signers[1])
   await page.getByRole('button', { name: 'Create a multisig' }).click()
   await page.getByRole('button', { name: 'Already have an owner in mind?' }).click()
