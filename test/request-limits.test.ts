@@ -48,37 +48,44 @@ describe("clientKey", () => {
     }
   });
 
-  describe("Cloudflare origin verification", () => {
+  describe("origin verification", () => {
+    const google = { "x-origin-verify": "google-origin-token" };
+
     afterEach(() => {
       vi.unstubAllEnvs();
     });
 
-    it("uses CF-Connecting-IP only when X-Origin-Verify matches CLOUDFLARE_ORIGIN_SECRET", () => {
-      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
+    it("uses the last X-Client-IP only when X-Origin-Verify matches GOOGLE_ORIGIN_SECRET", () => {
+      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
+      expect(clientKey(from("35.191.0.1", { ...google, "x-client-ip": "203.0.113.42" }))).toBe(
+        "203.0.113.42",
+      );
+      // A value the client sent ahead of Google's is ignored.
       expect(
-        clientKey(
-          from("172.70.1.5", {
-            "cf-connecting-ip": "203.0.113.42",
-            "x-origin-verify": "top-secret-origin-token",
-          }),
-        ),
+        clientKey(from("35.191.0.1", { ...google, "x-client-ip": "198.51.100.1, 203.0.113.42" })),
       ).toBe("203.0.113.42");
-      // Without a valid origin secret, a client-spoofed CF-Connecting-IP is ignored.
+      // Without the secret, a client's X-Client-IP is ignored.
+      expect(clientKey(from("198.51.100.9", { "x-client-ip": "203.0.113.42" }))).toBe(
+        "198.51.100.9",
+      );
       expect(
         clientKey(
-          from("198.51.100.9", {
-            "cf-connecting-ip": "203.0.113.42",
-            "x-origin-verify": "wrong-secret",
-          }),
+          from("198.51.100.9", { "x-origin-verify": "wrong", "x-client-ip": "203.0.113.42" }),
         ),
       ).toBe("198.51.100.9");
     });
 
-    it("enforces 403 when REQUIRE_CLOUDFLARE_ORIGIN=true except for healthz and ACME", () => {
-      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
-      vi.stubEnv("REQUIRE_CLOUDFLARE_ORIGIN", "true");
+    it("does not require the secret while GOOGLE_ORIGIN_SECRET is unset", () => {
+      expect(clientLimit("/eth:1", from("198.51.100.9"))).toBeNull();
+    });
+
+    it("answers 403 without the secret, except for healthz, ACME and the image optimizer", () => {
+      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
       expect(clientLimit("/eth:1", from("198.51.100.9"))?.status).toBe(403);
       expect(clientLimit("/eth:1", new Headers())?.status).toBe(403);
+      expect(
+        clientLimit("/eth:1", from("35.191.0.1", { "x-origin-verify": "wrong" }))?.status,
+      ).toBe(403);
       expect(clientLimit("/_next/static/chunk.js", from("198.51.100.9"))?.status).toBe(403);
       expect(clientLimit("/assets/img/hero.png", from("198.51.100.9"))?.status).toBe(403);
       // Next.js image optimizer's internal MockedRequest has empty headers (no X-Real-IP).
@@ -87,68 +94,7 @@ describe("clientKey", () => {
       expect(clientLimit("/api/healthz", from("198.51.100.9"))).toBeNull();
       expect(clientLimit("/.well-known/acme-challenge/abc", from("198.51.100.9"))).toBeNull();
       expect(
-        clientLimit(
-          "/eth:1",
-          from("172.70.1.5", {
-            "cf-connecting-ip": "203.0.113.99",
-            "x-origin-verify": "top-secret-origin-token",
-          }),
-        ),
-      ).toBeNull();
-    });
-
-    it("uses the last X-Client-IP only when X-Origin-Verify matches GOOGLE_ORIGIN_SECRET", () => {
-      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
-      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
-      const google = { "x-origin-verify": "google-origin-token" };
-      expect(clientKey(from("35.191.0.1", { ...google, "x-client-ip": "203.0.113.42" }))).toBe(
-        "203.0.113.42",
-      );
-      // A value the client sent ahead of Google's is ignored.
-      expect(
-        clientKey(from("35.191.0.1", { ...google, "x-client-ip": "198.51.100.1, 203.0.113.42" })),
-      ).toBe("203.0.113.42");
-      // Google does not write CF-Connecting-IP, so a client's copy of it is ignored.
-      expect(
-        clientKey(
-          from("35.191.0.1", {
-            ...google,
-            "cf-connecting-ip": "198.51.100.1",
-            "x-client-ip": "203.0.113.42",
-          }),
-        ),
-      ).toBe("203.0.113.42");
-      // Cloudflare does not write X-Client-IP, so a client's copy of it is ignored.
-      expect(
-        clientKey(
-          from("172.70.1.5", {
-            "x-origin-verify": "top-secret-origin-token",
-            "cf-connecting-ip": "203.0.113.42",
-            "x-client-ip": "198.51.100.1",
-          }),
-        ),
-      ).toBe("203.0.113.42");
-      // Without either secret, neither header is read.
-      expect(clientKey(from("198.51.100.9", { "x-client-ip": "203.0.113.42" }))).toBe(
-        "198.51.100.9",
-      );
-    });
-
-    it("admits either edge when REQUIRE_CLOUDFLARE_ORIGIN=true, and refuses with only Google's secret set", () => {
-      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
-      vi.stubEnv("REQUIRE_CLOUDFLARE_ORIGIN", "true");
-      expect(clientLimit("/eth:1", from("198.51.100.9"))?.status).toBe(403);
-      expect(
-        clientLimit("/eth:1", from("35.191.0.1", { "x-origin-verify": "wrong" }))?.status,
-      ).toBe(403);
-      expect(
-        clientLimit(
-          "/eth:1",
-          from("35.191.0.1", {
-            "x-origin-verify": "google-origin-token",
-            "x-client-ip": "203.0.113.99",
-          }),
-        ),
+        clientLimit("/eth:1", from("35.191.0.1", { ...google, "x-client-ip": "203.0.113.99" })),
       ).toBeNull();
     });
   });
