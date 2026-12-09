@@ -2645,7 +2645,24 @@ export function CreateForm() {
     const pendingSafe = !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
       ? { threshold: authorityThreshold, signers: authoritySigners }
       : undefined;
-    const rawJson = review.launchRawJson(plans, chains, pendingSafe);
+    const rawJson = review.launchRawJson(plans, chains, {
+      ...(pendingSafe
+        ? {
+            "New Safe created by this launch": {
+              ...pendingSafe,
+              note: "This Safe becomes the owner (or revnet operator) on every chain. The owner or operator address in the settings below is a placeholder until the Safe exists.",
+            },
+          }
+        : {}),
+      ...(!frozenPlans && launchItems.length > 0
+        ? {
+            "Shop item details, saved when the launch starts": {
+              note: "Each item's encodedIpfsUri below is a placeholder until its details are saved. These are the details that will be saved.",
+              items: launchItems.map((item) => ({ name: item.name.trim(), description: item.description.trim() })),
+            },
+          }
+        : {}),
+    });
     const sections = review.launchReview(plans, chains, {
       // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
       items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
@@ -2665,8 +2682,8 @@ export function CreateForm() {
     }
   })();
   /** The raw settings and audit prompt: the review on screen when there is one, else the launch as it stands. */
-  const loadLaunchAudit = async () =>
-    compiled && "sections" in compiled ? compiled : compileLaunch(await import("@/lib/launch-review"));
+  const compileLaunchAudit = (review: typeof import("@/lib/launch-review")) =>
+    compiled && "sections" in compiled ? compiled : compileLaunch(review);
   const compiledRows: TxConfirmRow[] = !compiled
     ? []
     : "error" in compiled
@@ -2930,7 +2947,7 @@ export function CreateForm() {
           ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
           : null}
     >
-      {compiled && "sections" in compiled && phase !== "done" ? <LaunchAudit load={loadLaunchAudit} /> : null}
+      {compiled && "sections" in compiled && phase !== "done" ? <LaunchAudit compile={compileLaunchAudit} /> : null}
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
       ) : null}
@@ -4434,7 +4451,7 @@ export function CreateForm() {
           />
         </div>
 
-        <LaunchAudit load={loadLaunchAudit} />
+        <LaunchAudit compile={compileLaunchAudit} />
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">

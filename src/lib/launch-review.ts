@@ -333,7 +333,9 @@ function shopGroups(plan: LaunchPlan, chainId: JBChainId, names: LaunchReviewNam
     { title: `All ${items.length} items`, lines: shared.flatMap(({ block }) => block) },
     ...items.map((group, index) => ({
       title: group.title,
-      lines: keyed[index].filter(({ key }) => !sharedKeys.has(key)).flatMap(({ block }) => block),
+      lines: keyed[index].some(({ key }) => !sharedKeys.has(key))
+        ? keyed[index].filter(({ key }) => !sharedKeys.has(key)).flatMap(({ block }) => block)
+        : [`Only the terms all ${items.length} items share`],
     })),
   ]
 }
@@ -402,21 +404,11 @@ export function launchReview(
 export function launchRawJson(
   plans: Record<number, LaunchPlan>,
   chainIds: readonly number[],
-  /** A Safe this launch creates first: its address is not known yet, so the plans cannot name it. */
-  pendingSafe?: { threshold: number; signers: readonly string[] },
+  /** What the plans cannot say yet, such as a Safe this launch creates first. Listed ahead of the chains. */
+  pending: Record<string, unknown> = {},
 ): string {
   return JSON.stringify(
-    {
-      ...(pendingSafe
-        ? {
-            'New Safe created by this launch': {
-              ...pendingSafe,
-              note: 'This Safe becomes the owner (or revnet operator) on every chain. The owner or operator address in the settings below is a placeholder until the Safe exists.',
-            },
-          }
-        : {}),
-      ...Object.fromEntries(chainIds.map(chainId => [chainName(chainId), plans[chainId]])),
-    },
+    { ...pending, ...Object.fromEntries(chainIds.map(chainId => [chainName(chainId), plans[chainId]])) },
     (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
     2,
   )
