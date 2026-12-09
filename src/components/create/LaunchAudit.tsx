@@ -23,14 +23,14 @@ export function LaunchAudit({ compile }: { compile: (review: LaunchReviewModule)
     }
   }
   return (
-    <div>
+    <div className="mt-4 rounded-xl border border-smoke-200 px-4 py-3">
       <details
         onToggle={(event) => {
           setOpen(event.currentTarget.open)
           if (event.currentTarget.open && !review) void load()
         }}
       >
-        <summary className="cursor-pointer text-sm font-medium text-smoke-700">Raw launch settings</summary>
+        <summary className="cursor-pointer py-1.5 text-sm font-medium text-smoke-700">Raw launch settings</summary>
         <p className="mt-1 text-xs text-smoke-700">
           What each chain&apos;s transaction is built from. Amounts are in the token&apos;s smallest unit.
           Start times that are not scheduled are set when the launch starts. The calldata is shown when you sign.
@@ -41,7 +41,7 @@ export function LaunchAudit({ compile }: { compile: (review: LaunchReviewModule)
       </details>
       <button
         type="button"
-        className="btn-link min-h-[36px] text-xs"
+        className="btn-link mt-2 block min-h-[36px] text-xs"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(compile(review ?? (await load())).prompt)

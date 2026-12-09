@@ -60,7 +60,8 @@ const routes = [
   // draft schema and mapper load only when a file is imported or exported. Measured 410.0.
   // /create 411 -> 413: the description's formatting buttons and preview, shared with the
   // project's edit form. Measured 412.7.
-  { route: '/create', path: '/create', kib: 413, text: 'Start a project' },
+  // 413 -> 414: the launch step's raw settings and audit prompt.
+  { route: '/create', path: '/create', kib: 414, text: 'Start a project' },
   // 499 -> 502: the pay card decodes why a payment reverted (SDK 3.3.0 decodePayFailure) and offers a looser minimum.
   // 502 -> 503: activity labels amounts with the event's own token symbol and the floor history prices from balanceUsd.
   // 503 -> 504: the pay card and its review say when the pool's price couldn't be read (SDK 3.5.1 quoteFailed).
@@ -132,7 +133,7 @@ const budgets = {
   // Bought items with their artwork under what the payer gets, in the progress and the review: measured 1992.3 KiB in Linux CI.
   // SDK 6.11.1 reads each reviewed call's arguments in the review's own chunk, off every page's path
   // (light pages back to 222 KiB): measured just over 1993.0 KiB locally.
-  allScripts: 1997 * KIB,
+  allScripts: 1999 * KIB,
   largestChunk: 400 * KIB,
   styles: 20 * KIB,
 }

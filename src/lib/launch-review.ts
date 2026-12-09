@@ -443,16 +443,47 @@ export function launchAuditPrompt(sections: readonly LaunchReviewSection[], rawJ
   ].join('\n')
 }
 
-/** The final wallet review reads the saved plan that built this exact call. */
-export function launchWalletRows(plan: LaunchPlan, chainId: number, fee: bigint, projectUri: string): ReviewContextRow[] {
-  const schedule = launchScheduleDescription(plan)
+/** A review row whose value and lines read as one bulleted list; a line indented by two spaces nests. */
+export type BulletedReviewRow = ReviewContextRow & { bullets?: boolean }
+
+/**
+ * The final wallet review reads the saved plans that built these exact calls.
+ * Chains that encode the same terms share one set of rows.
+ */
+export function launchWalletContext(
+  plans: Record<number, LaunchPlan>,
+  launches: readonly { chainId: number; fee: bigint }[],
+  projectUri: string,
+): BulletedReviewRow[] {
+  const chainIds = launches.map(launch => launch.chainId)
+  const first = plans[chainIds[0]]
+  const schedule = launchScheduleDescription(first)
+  const sections = launchReview(plans, chainIds)
   return [
-    { label: `Launch on ${chainName(chainId)}`, value: plan.projectName, lines: [
-      ...(plan.ticker ? [`Token symbol ${plan.ticker}`] : []), projectUri,
-      `Creation fee ${formatUnits(fee, 18)} ${JB_CHAINS[chainId as JBChainId].nativeTokenSymbol}`, ...(schedule ? [schedule] : []),
-    ] },
-    ...chainLaunchReview(plan, chainId).map(group => ({
-      label: group.title, value: group.lines[0], lines: group.lines.slice(1),
-    })),
+    {
+      label: `Launch on ${chainIds.map(chainName).join(', ')}`,
+      value: first.projectName,
+      bullets: true,
+      lines: [
+        ...(first.ticker ? [`Token symbol ${first.ticker}`] : []),
+        `Project details ${projectUri}`,
+        ...launches.map(({ chainId, fee }) =>
+          `Creation fee ${formatUnits(fee, 18)} ${JB_CHAINS[chainId as JBChainId].nativeTokenSymbol}${launches.length > 1 ? ` on ${chainName(chainId)}` : ''}`),
+        ...(schedule ? [schedule] : []),
+        ...(sections.length === 1 && chainIds.length > 1 ? ['Every chain launches with the same terms, listed once below'] : []),
+      ],
+    },
+    ...sections.flatMap(section =>
+      section.groups.map(group => ({
+        label: sections.length > 1 ? `${group.title} on ${section.chainIds.map(chainName).join(', ')}` : group.title,
+        value: group.lines[0],
+        lines: group.lines.slice(1),
+        bullets: true,
+      })),
+    ),
   ]
+}
+
+export function launchWalletRows(plan: LaunchPlan, chainId: number, fee: bigint, projectUri: string): BulletedReviewRow[] {
+  return launchWalletContext({ [chainId]: plan }, [{ chainId, fee }], projectUri)
 }
