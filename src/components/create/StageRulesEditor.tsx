@@ -160,6 +160,7 @@ export function StageRulesEditor({
   tokenLabel,
   multiToken,
   defaultStartDelay,
+  payoutRemainderTo,
 }: {
   stage: DraftStage;
   onChange: (stage: DraftStage) => void;
@@ -187,6 +188,8 @@ export function StageRulesEditor({
   multiToken: boolean;
   /** Seconds from launch to the default first start. 0 starts at launch. */
   defaultStartDelay: number;
+  /** Who receives payouts no recipient claims, shown as the last payout row. */
+  payoutRemainderTo?: { name: string; detail: string; lost?: boolean };
 }) {
   const isRevnet = flavor === "revnet";
   const holders = isRevnet ? "Owners" : "Holders";
@@ -198,6 +201,21 @@ export function StageRulesEditor({
     set({ open: { fees: !!stage.open.fees, [key]: !stage.open[key] } });
 
   const duration = stageDurationSeconds(stage);
+  // The launch encodes these bits as loaded; this form has no control for each.
+  const flagsNote = stage.metadataExtra ? (
+    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+      This {isRevnet ? "stage" : "ruleset"} carries extra metadata flags from its imported file (value{" "}
+      {stage.metadataExtra}), which shops and other hooks may read. They launch as loaded.{" "}
+      <button
+        type="button"
+        onClick={() => set({ metadataExtra: 0 })}
+        disabled={disabled}
+        className="font-medium underline underline-offset-2 disabled:opacity-60"
+      >
+        Remove them
+      </button>
+    </p>
+  ) : null;
   const reservedPercent = splitsTotal(stage.reservedSplits, "percent");
   const reservedOn = reservedPercent > 0;
   const payoutsMode = stage.routedMode === "all" ? "percent" : "amount";
@@ -513,7 +531,9 @@ export function StageRulesEditor({
               </div>
             ) : null}
           </div>
-        ) : duration > 0 && duration !== FOREVER_SECONDS ? (
+        ) : (duration > 0 && duration !== FOREVER_SECONDS) ||
+          // The launch encodes a cut whatever the duration, so a set one stays on screen.
+          (stage.cutPct.trim() !== "" && !(numOk(stage.cutPct, 100) && Number(stage.cutPct) === 0)) ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <input
               type="text"
@@ -601,11 +621,13 @@ export function StageRulesEditor({
                         Beneficiary
                       </span>
                       <AddressField
-                        value={row.address}
+                        // The launch mints to the mint chain's saved override when a draft
+                        // has one: show that wallet, and an edit replaces it everywhere.
+                        value={row.perChain[autoIssuanceMintChain(chainIds, row.chainId)]?.trim() || row.address}
                         onChange={(v) =>
                           set({
                             autoIssuances: stage.autoIssuances.map((a) =>
-                              a.id === row.id ? { ...a, address: v } : a,
+                              a.id === row.id ? { ...a, address: v, perChain: {} } : a,
                             ),
                           })
                         }
@@ -789,10 +811,11 @@ export function StageRulesEditor({
                 showRouting
                 allowLock={duration > 0 && duration !== FOREVER_SECONDS}
                 allowSticky allowCaller
+                remainderTo={payoutRemainderTo}
               />
-              {stage.payoutSplits.length === 0 ? (
+              {stage.payoutSplits.length === 0 && payoutsMode === "amount" ? (
                 <p className="mt-2 text-xs text-smoke-700">
-                  No recipients yet — payouts go to the project owner.
+                  No recipients yet. Nothing is paid out.
                 </p>
               ) : null}
 
@@ -828,10 +851,11 @@ export function StageRulesEditor({
                     showRouting
                     allowLock={duration > 0 && duration !== FOREVER_SECONDS}
                     allowSticky allowCaller
+                    remainderTo={payoutRemainderTo}
                   />
-                  {stage.payoutSplitsUsdc.length === 0 ? (
+                  {stage.payoutSplitsUsdc.length === 0 && stage.routedModeUsdc !== "all" ? (
                     <p className="mt-2 text-xs text-smoke-700">
-                      No recipients yet — USDC payouts go to the project owner.
+                      No recipients yet. No USDC is paid out.
                     </p>
                   ) : null}
                 </div>
@@ -1058,13 +1082,14 @@ export function StageRulesEditor({
       )}
 
       {/* Extras */}
-      {isRevnet ? null : (
+      {isRevnet ? (flagsNote ? <div className="mt-3">{flagsNote}</div> : null) : (
         <SubSection
           label="Extras"
           summary={
             [
               stage.pauseCreditTransfers ? "Credits paused" : null,
               stage.pause721Transfers ? "Item transfers paused" : null,
+              stage.metadataExtra ? "Imported flags" : null,
             ]
               .filter(Boolean)
               .join(", ") || "None"
@@ -1091,6 +1116,7 @@ export function StageRulesEditor({
               title="Pause shop item transfers"
               blurb="Items marked ‘Transfers pausable’ can't be sent to another wallet during this ruleset. Buying still works."
             />
+            {flagsNote}
           </div>
         </SubSection>
       )}

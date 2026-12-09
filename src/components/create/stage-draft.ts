@@ -357,9 +357,17 @@ export function stageOk(
       (isFirst || Number(stage.daysAfter) >= 1) &&
       (!stage.cashOuts || stageTaxOk(stage)) &&
       stage.autoIssuances.every(
-        (a) =>
-          (a.count.trim() === "" && a.address.trim() === "") ||
-          (Number(a.count) > 0 && numOk(a.count) && resolvedAddress(a.address) !== null),
+        (a) => {
+          // The beneficiary the launch mints to: the mint chain's saved override, else the default.
+          const beneficiary =
+            (chainIds?.length
+              ? a.perChain[autoIssuanceMintChain(chainIds as number[], a.chainId)]?.trim()
+              : "") || a.address;
+          return (
+            (a.count.trim() === "" && beneficiary.trim() === "") ||
+            (Number(a.count) > 0 && numOk(a.count) && resolvedAddress(beneficiary) !== null)
+          );
+        },
       )
     );
   }
