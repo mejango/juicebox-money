@@ -2679,8 +2679,10 @@ export function CreateForm() {
       return { error: friendlyError(error) };
     }
   })();
-  const launchRows: TxConfirmRow[] = frozenPlans ? [
-    { label: "Project", value: Object.values(frozenPlans)[0]?.projectName },
+  // Only a launch restored from a saved session: one started here pins its plans too, from this form.
+  const restoredPlans = restoredSessionRef.current?.plans;
+  const launchRows: TxConfirmRow[] = restoredPlans ? [
+    { label: "Project", value: Object.values(restoredPlans)[0]?.projectName },
     // A resumed launch runs its saved terms, which the form behind this dialog may no longer match.
     ...(compiled && "sections" in compiled ? compiled.sections.map((section) => ({
       label: compiled.sections.length === 1 && section.chainIds.length > 1
@@ -4389,7 +4391,7 @@ export function CreateForm() {
           </ul>
         </div>
 
-        {frozenPlans ? null : <LaunchAudit compiled={compiled} />}
+        {restoredPlans ? null : <LaunchAudit compiled={compiled} />}
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
