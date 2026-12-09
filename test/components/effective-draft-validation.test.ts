@@ -51,6 +51,14 @@ describe('effective draft validation', () => {
     expect(splitOk({ ...split, perChainBeneficiary: {} }, 'percent', [1])).toBe(false)
   })
 
+  it('ignores a tax and an allowance cap the launch does not encode', () => {
+    const hidden = { ...newDraftStage(true), cashOuts: true, taxCustomOn: true, taxCustomPct: '',
+      routedSurplusOn: true, surplusCapOn: true, surplusAmount: '' }
+    expect(stageOk({ ...hidden, payouts: 'routed', routedMode: 'all' }, true)).toBe(true)
+    expect(stageOk({ ...hidden, payouts: 'routed', routedMode: 'amounts' }, true)).toBe(false)
+    expect(stageOk({ ...hidden, payouts: 'flexible', taxCustomOn: false }, true)).toBe(false)
+  })
+
   it.each(['1e4', '0x10', '+1', ' 1 ', 'Infinity', 'NaN'])('rejects unsupported issuance syntax %s before encoding', issuanceRate => {
     const stage = { ...newDraftStage(true), issuanceRate }
     expect(stageIssuanceOk(stage, true)).toBe(false)

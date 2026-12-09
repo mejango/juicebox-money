@@ -363,6 +363,10 @@ export function stageOk(
       )
     );
   }
+  const routedAll = routesAllFunds(stage.payouts, stageRoutesEverything(stage, multiToken));
+  const allowance =
+    stage.payouts === "flexible" ||
+    (stage.payouts === "routed" && !routedAll && stage.routedSurplusOn);
   return (
     common &&
     (stage.payouts !== "routed" ||
@@ -377,8 +381,10 @@ export function stageOk(
               splitsTotal(stage.payoutSplitsUsdc, "percent") <= 100))))) &&
     (stage.durationValue !== "custom" || stageDurationSeconds(stage) > 0) &&
     (isFirst || stageStartOk(stage)) &&
-    (!stage.cashOuts || stageTaxOk(stage)) &&
-    (!stage.surplusCapOn ||
+    // The launch encodes a tax and an allowance cap only when funds are left to
+    // cash out or withdraw; their inputs are hidden otherwise.
+    (!stage.cashOuts || routedAll || stageTaxOk(stage)) &&
+    (!allowance || !stage.surplusCapOn ||
       (Number(stage.surplusAmount) > 0 && numOk(stage.surplusAmount)))
   );
 }
