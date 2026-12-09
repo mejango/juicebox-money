@@ -96,6 +96,61 @@ describe("clientKey", () => {
         ),
       ).toBeNull();
     });
+
+    it("uses the last X-Client-IP only when X-Origin-Verify matches GOOGLE_ORIGIN_SECRET", () => {
+      vi.stubEnv("CLOUDFLARE_ORIGIN_SECRET", "top-secret-origin-token");
+      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
+      const google = { "x-origin-verify": "google-origin-token" };
+      expect(clientKey(from("35.191.0.1", { ...google, "x-client-ip": "203.0.113.42" }))).toBe(
+        "203.0.113.42",
+      );
+      // A value the client sent ahead of Google's is ignored.
+      expect(
+        clientKey(from("35.191.0.1", { ...google, "x-client-ip": "198.51.100.1, 203.0.113.42" })),
+      ).toBe("203.0.113.42");
+      // Google does not write CF-Connecting-IP, so a client's copy of it is ignored.
+      expect(
+        clientKey(
+          from("35.191.0.1", {
+            ...google,
+            "cf-connecting-ip": "198.51.100.1",
+            "x-client-ip": "203.0.113.42",
+          }),
+        ),
+      ).toBe("203.0.113.42");
+      // Cloudflare does not write X-Client-IP, so a client's copy of it is ignored.
+      expect(
+        clientKey(
+          from("172.70.1.5", {
+            "x-origin-verify": "top-secret-origin-token",
+            "cf-connecting-ip": "203.0.113.42",
+            "x-client-ip": "198.51.100.1",
+          }),
+        ),
+      ).toBe("203.0.113.42");
+      // Without either secret, neither header is read.
+      expect(clientKey(from("198.51.100.9", { "x-client-ip": "203.0.113.42" }))).toBe(
+        "198.51.100.9",
+      );
+    });
+
+    it("admits either edge when REQUIRE_CLOUDFLARE_ORIGIN=true, and refuses with only Google's secret set", () => {
+      vi.stubEnv("GOOGLE_ORIGIN_SECRET", "google-origin-token");
+      vi.stubEnv("REQUIRE_CLOUDFLARE_ORIGIN", "true");
+      expect(clientLimit("/eth:1", from("198.51.100.9"))?.status).toBe(403);
+      expect(
+        clientLimit("/eth:1", from("35.191.0.1", { "x-origin-verify": "wrong" }))?.status,
+      ).toBe(403);
+      expect(
+        clientLimit(
+          "/eth:1",
+          from("35.191.0.1", {
+            "x-origin-verify": "google-origin-token",
+            "x-client-ip": "203.0.113.99",
+          }),
+        ),
+      ).toBeNull();
+    });
   });
 });
 
