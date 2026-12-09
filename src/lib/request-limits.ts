@@ -33,45 +33,27 @@ export const OG_MAX_IN_FLIGHT = 8;
 /** What a shed render tells the caller to wait. */
 export const SHED_RETRY_AFTER_SECONDS = 5;
 
-function secretEquals(expected: string | undefined, provided: string): boolean {
-  const a = Buffer.from(expected?.trim() ?? "", "utf8");
-  const b = Buffer.from(provided, "utf8");
+/** Whether the request carries the `X-Origin-Verify` secret Google's load balancer adds. */
+function fromGoogle(headers: Headers): boolean {
+  const a = Buffer.from(process.env.GOOGLE_ORIGIN_SECRET?.trim() ?? "", "utf8");
+  const b = Buffer.from(headers.get("x-origin-verify")?.trim() ?? "", "utf8");
   return a.length > 0 && a.length === b.length && timingSafeEqual(a, b);
-}
-
-/**
- * Which trusted edge sent this request, told apart by the `X-Origin-Verify`
- * secret it carries. Each edge has its own secret because each reports the
- * client's address in its own header, and a client can forge the other's.
- */
-function verifiedEdge(headers: Headers): "cloudflare" | "google" | null {
-  const provided = headers.get("x-origin-verify")?.trim() ?? "";
-  if (!provided) return null;
-  if (secretEquals(process.env.CLOUDFLARE_ORIGIN_SECRET, provided)) return "cloudflare";
-  if (secretEquals(process.env.GOOGLE_ORIGIN_SECRET, provided)) return "google";
-  return null;
 }
 
 /**
  * The client's address as the trusted edge reports it, or null.
  *
- * When an edge sits in front of Railway and injects its `X-Origin-Verify`
- * secret, read the header that edge writes, so visitors behind one edge
- * location never share one bucket: `CF-Connecting-IP` from Cloudflare
- * (`CLOUDFLARE_ORIGIN_SECRET`), `X-Client-IP` from Google's load balancer
- * (`GOOGLE_ORIGIN_SECRET`). Only the last `X-Client-IP` value is Google's;
- * anything before it came from the client. Otherwise read `X-Real-IP` from
- * Railway's edge. `X-Forwarded-For` is never read. Null (local runs, the
- * container healthcheck, anything malformed) means "do not limit".
+ * Google's load balancer sits in front of Railway and adds `X-Origin-Verify`
+ * (`GOOGLE_ORIGIN_SECRET`) and the visitor's address in `X-Client-IP`. Behind
+ * it, read that header, so visitors never share the load balancer's bucket.
+ * Only the last `X-Client-IP` value is Google's; anything before it came from
+ * the client. Otherwise read `X-Real-IP` from Railway's edge.
+ * `X-Forwarded-For` is never read. Null (local runs, the container
+ * healthcheck, anything malformed) means "do not limit".
  */
 export function clientKey(headers: Headers): string | null {
-  const edge = verifiedEdge(headers);
   const raw =
-    (edge === "cloudflare"
-      ? headers.get("cf-connecting-ip")
-      : edge === "google"
-        ? headers.get("x-client-ip")?.split(",").at(-1)
-        : null) ??
+    (fromGoogle(headers) ? headers.get("x-client-ip")?.split(",").at(-1) : null) ??
     headers.get("x-real-ip") ??
     "";
   const ip = raw.trim();
@@ -159,7 +141,8 @@ const ORIGIN_EXEMPT_PATH = /^(?:\/api\/healthz$|\/\.well-known\/acme-challenge\/
 const INTERNAL_IMAGE_ASSET_PATH = /^\/(?:_next\/static\/|assets\/)/;
 
 /**
- * The proxy's first step: optional origin verification when behind an edge,
+ * The proxy's first step: refuse anything that skipped Google's load balancer
+ * when `GOOGLE_ORIGIN_SECRET` is set,
  * then the 429 for a client past its allowance, or null to carry on. This is
  * the only place that decides which paths are counted, so a proxy must not
  * narrow itself with a matcher. Everything is counted except hashed build
@@ -172,15 +155,12 @@ export function clientLimit(pathname: string, headers: Headers): Response | null
   // (no `X-Origin-Verify` and no edge `X-Real-IP`). External requests through
   // Railway's edge always carry `X-Real-IP`, so direct origin bypasses stay 403.
   const isInternalImageAsset =
-    INTERNAL_IMAGE_ASSET_PATH.test(pathname) &&
-    !headers.has("x-real-ip") &&
-    !headers.has("cf-connecting-ip");
+    INTERNAL_IMAGE_ASSET_PATH.test(pathname) && !headers.has("x-real-ip");
   if (
-    process.env.REQUIRE_CLOUDFLARE_ORIGIN === "true" &&
-    (process.env.CLOUDFLARE_ORIGIN_SECRET?.trim() || process.env.GOOGLE_ORIGIN_SECRET?.trim()) &&
+    process.env.GOOGLE_ORIGIN_SECRET?.trim() &&
     !ORIGIN_EXEMPT_PATH.test(pathname) &&
     !isInternalImageAsset &&
-    !verifiedEdge(headers)
+    !fromGoogle(headers)
   ) {
     return new Response("Forbidden\n", {
       status: 403,
