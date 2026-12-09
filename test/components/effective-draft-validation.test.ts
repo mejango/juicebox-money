@@ -51,6 +51,13 @@ describe('effective draft validation', () => {
     expect(splitOk({ ...split, perChainBeneficiary: {} }, 'percent', [1])).toBe(false)
   })
 
+  it('validates the auto-issuance beneficiary the mint chain encodes', () => {
+    const row = { id: 'a', count: '100', address: '', chainId: 10, perChain: { 10: address } }
+    const stage = { ...newDraftStage(true, 'revnet'), autoIssuances: [row] }
+    expect(stageOk(stage, true, 'revnet', false, [1, 10])).toBe(true)
+    expect(stageOk({ ...stage, autoIssuances: [{ ...row, perChain: { 10: invalid } }] }, true, 'revnet', false, [1, 10])).toBe(false)
+  })
+
   it('ignores a tax and an allowance cap the launch does not encode', () => {
     const hidden = { ...newDraftStage(true), cashOuts: true, taxCustomOn: true, taxCustomPct: '',
       routedSurplusOn: true, surplusCapOn: true, surplusAmount: '' }

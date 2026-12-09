@@ -201,6 +201,21 @@ export function StageRulesEditor({
     set({ open: { fees: !!stage.open.fees, [key]: !stage.open[key] } });
 
   const duration = stageDurationSeconds(stage);
+  // The launch encodes these bits as loaded; this form has no control for each.
+  const flagsNote = stage.metadataExtra ? (
+    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+      This {isRevnet ? "stage" : "ruleset"} carries extra metadata flags from its imported file (value{" "}
+      {stage.metadataExtra}), which shops and other hooks may read. They launch as loaded.{" "}
+      <button
+        type="button"
+        onClick={() => set({ metadataExtra: 0 })}
+        disabled={disabled}
+        className="font-medium underline underline-offset-2 disabled:opacity-60"
+      >
+        Remove them
+      </button>
+    </p>
+  ) : null;
   const reservedPercent = splitsTotal(stage.reservedSplits, "percent");
   const reservedOn = reservedPercent > 0;
   const payoutsMode = stage.routedMode === "all" ? "percent" : "amount";
@@ -1067,7 +1082,7 @@ export function StageRulesEditor({
       )}
 
       {/* Extras */}
-      {isRevnet ? null : (
+      {isRevnet ? (flagsNote ? <div className="mt-3">{flagsNote}</div> : null) : (
         <SubSection
           label="Extras"
           summary={
@@ -1101,21 +1116,7 @@ export function StageRulesEditor({
               title="Pause shop item transfers"
               blurb="Items marked ‘Transfers pausable’ can't be sent to another wallet during this ruleset. Buying still works."
             />
-            {stage.metadataExtra ? (
-              // The launch encodes these bits as loaded; this form has no control for each.
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
-                This ruleset carries extra metadata flags from its imported file (value {stage.metadataExtra}), which
-                shops and other hooks may read. They launch as loaded.{" "}
-                <button
-                  type="button"
-                  onClick={() => set({ metadataExtra: 0 })}
-                  disabled={disabled}
-                  className="font-medium underline underline-offset-2 disabled:opacity-60"
-                >
-                  Remove them
-                </button>
-              </p>
-            ) : null}
+            {flagsNote}
           </div>
         </SubSection>
       )}
