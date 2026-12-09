@@ -86,3 +86,13 @@ it('the audit prompt carries the summary beside the raw settings, and names a Sa
   expect(prompt).toContain('All 2 items')
   expect(prompt).toContain(raw)
 })
+
+it('the signing review lists chains with the same terms once, each fee on its own line', async () => {
+  const { launchWalletContext } = await import('@/lib/launch-review')
+  const rows = launchWalletContext({ 1: plan(ETH), 10: plan(ETH) }, [{ chainId: 1, fee: 100n }, { chainId: 10, fee: 100n }], 'ipfs://x')
+  expect(rows.filter(row => row.label === 'Owner')).toHaveLength(1)
+  expect(rows[0].lines?.filter(line => line.startsWith('Creation fee'))).toHaveLength(2)
+  expect(rows[0].lines).toContain('Every chain launches with the same terms, listed once below')
+  const differing = launchWalletContext({ 1: plan(ETH), 10: plan(2n * ETH) }, [{ chainId: 1, fee: 0n }, { chainId: 10, fee: 0n }], 'ipfs://x')
+  expect(differing.filter(row => row.label.startsWith('Ruleset #1 on'))).toHaveLength(2)
+})

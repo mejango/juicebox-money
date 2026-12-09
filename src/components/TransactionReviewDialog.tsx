@@ -621,10 +621,24 @@ function ReviewModal({
                 <Fragment key={index}>
                   <dt className="text-xs text-smoke-500 not-first:mt-3">{row.label}</dt>
                   <dd className={`min-w-0 text-ink ${row.mono ? 'break-all font-mono text-xs' : 'break-words'} ${row.strong ? 'font-medium' : ''}`}>
-                    {row.value}
-                    {row.lines && (row as ItemArtRow).lineImages
-                      ? <ItemArtLines lines={row.lines} images={(row as ItemArtRow).lineImages!} />
-                      : row.lines?.map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}
+                    {(row as { bullets?: boolean }).bullets ? (
+                      <ul className="list-disc space-y-0.5 pl-5 leading-snug marker:text-smoke-400">
+                        {[row.value, ...(row.lines ?? [])].map((line, lineIndex) => (
+                          <li key={lineIndex} className={line.startsWith('  ') ? 'ml-5 list-[circle]' : undefined}>
+                            {/* Addresses and digests stay whole, set small so a line still reads as a sentence. */}
+                            {line.trim().split(/(0x[0-9a-fA-F]{40,})/).map((part, partIndex) =>
+                              partIndex % 2 ? <span key={partIndex} className="break-all font-mono text-xs">{part}</span> : part)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <>
+                        {row.value}
+                        {row.lines && (row as ItemArtRow).lineImages
+                          ? <ItemArtLines lines={row.lines} images={(row as ItemArtRow).lineImages!} />
+                          : row.lines?.map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}
+                      </>
+                    )}
                     {row.note ? <span className="block text-xs text-smoke-500">{row.note}</span> : null}
                   </dd>
                 </Fragment>
