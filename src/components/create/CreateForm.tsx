@@ -1019,7 +1019,7 @@ export function CreateForm() {
   // launch always names the settings that need attention.
   const launchChecks: [ok: boolean, message: string, step: number][] = [
     [nameOk, "Give your project a name.", 1],
-    [tosAccepted, "Acknowledge the risks.", launchStep],
+    [tosAccepted, "Tick \"I understand the risks\" above.", launchStep],
     [accountingOk, customChainError ?? "Choose accounting tokens and verify any custom token.", 0],
     [feedsOk, feedBlock ?? "Checking price feeds on every selected chain…", 0],
     [approvalOk, "Verify each chain's approval contract.", 2],
@@ -3662,6 +3662,9 @@ export function CreateForm() {
             open={!!openSection.cover}
             onToggle={() => toggleSection("cover")}
           >
+            <p className="mb-3 text-xs text-smoke-700">
+              Banner across your project page. 2208 × 352 px works best. Optional.
+            </p>
             {coverPreview || ipfsUrl(coverUri) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -3690,9 +3693,6 @@ export function CreateForm() {
                   Remove
                 </button>
               ) : null}
-              <p className="text-xs text-smoke-700">
-                Banner across your project page. 2208 × 352 px works best. Optional.
-              </p>
             </div>
             {coverError ? (
               <p className="mt-1 text-xs text-red-600">{coverError}</p>
@@ -4397,7 +4397,18 @@ export function CreateForm() {
             onToggle={() => !busy && setTosAccepted((t) => !t)}
             disabled={busy}
             title="I understand the risks"
-            blurb="Juicebox is experimental onchain software. Your project is controlled by its rules and project owner — not by Juicebox — and launches are irreversible."
+            blurb={
+              // Spans, not a list: the row is a button, which holds phrasing content only.
+              <>
+                {[
+                  "Juicebox is experimental onchain software.",
+                  "Your project is controlled by its rules and its owner, not by Juicebox.",
+                  "A launch can't be undone.",
+                ].map((risk) => (
+                  <span key={risk} className="ml-4 list-item list-disc">{risk}</span>
+                ))}
+              </>
+            }
           />
         </div>
 
