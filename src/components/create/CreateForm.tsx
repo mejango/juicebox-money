@@ -2947,7 +2947,6 @@ export function CreateForm() {
           ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
           : null}
     >
-      {compiled && "sections" in compiled && phase !== "done" ? <LaunchAudit compile={compileLaunchAudit} /> : null}
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
       ) : null}
