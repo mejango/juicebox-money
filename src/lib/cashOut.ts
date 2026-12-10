@@ -6,6 +6,8 @@ import {
   classifyCashOutExecutionError,
   getAccountingContexts,
   getCashOutQuote,
+  getFungibleCashOutAvailability,
+  resolvePaymentTerminal,
   type CashOutQuote,
   type CashOutRoute,
   type JBAccountingContext,
@@ -20,6 +22,30 @@ import { formatTokenAmount } from '@/lib/format'
  * project's own accounting terms, and tx-request assembly from an SDK
  * slippage-protected route (getHookAwareCashOutQuote/resolveCashOutRoute).
  */
+
+export function cashOutTerminalQuery(
+  client: PublicClient | undefined, chainId: JBChainId, projectId: number, token?: Address,
+) {
+  return {
+    queryKey: ['cashOutTerminal', chainId, projectId, token],
+    enabled: !!client && !!token,
+    staleTime: 5 * 60_000,
+    retry: 1,
+    queryFn: () => resolvePaymentTerminal(client!, { chainId, projectId: BigInt(projectId), token: token! }),
+  }
+}
+
+export function cashOutAvailabilityQuery(
+  client: PublicClient | undefined, chainId: JBChainId, projectId: number, terminal?: Address, holder?: Address,
+) {
+  return {
+    queryKey: ['cashOutAvailability', chainId, projectId, terminal, holder],
+    enabled: !!client && !!terminal && !!holder,
+    staleTime: 15_000,
+    retry: false,
+    queryFn: () => getFungibleCashOutAvailability(client!, { chainId, projectId: BigInt(projectId), terminal: terminal!, holder: holder! }),
+  }
+}
 
 export function isNativeToken(token: string): boolean {
   return token.toLowerCase() === NATIVE_TOKEN.toLowerCase()

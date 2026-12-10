@@ -27,7 +27,6 @@ import {
   getBorrowableAmount,
   getCreditBalance,
   getTokenAddress,
-  resolvePaymentTerminal,
   type JBRulesetWithMetadata,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
@@ -61,6 +60,7 @@ import { SubTabs, editReservedSplitsHash, useTabHashAction } from '@/components/
 import { AddressLink } from '@/components/ui/AddressLink'
 import { AddressLabel, AddressText } from '@/components/ui/AddressLabel'
 import { ModalShell } from '@/components/ui/ModalShell'
+import { cashOutAvailabilityQuery, cashOutTerminalQuery } from '@/lib/cashOut'
 import { donutSlicePath } from '@/lib/donut'
 import {
   LiquidityPositions,
@@ -505,15 +505,18 @@ function YourChainRow({
   const held = balance.isSuccess ? balance.data : undefined
   const quoteKey = [...key, primary?.token, held?.toString()]
   const canQuote = !!client && !!primary && held !== undefined && held > 0n
+  const terminalQuery = cashOutTerminalQuery(client, chainId, projectId, primary?.token)
+  const terminal = useQuery({ ...terminalQuery, enabled: canQuote })
+  const availability = useQuery(cashOutAvailabilityQuery(client, chainId, projectId, canQuote ? terminal.data?.address : undefined, holder))
+  const cashOutOff = availability.data === 'disabled-by-tax'
   const cashOut = useQuery({
-    queryKey: [...quoteKey, 'cashOut'],
-    enabled: canQuote,
+    queryKey: [...quoteKey, 'cashOut', terminal.data?.address],
+    enabled: canQuote && !!terminal.data && !availability.isPending && !cashOutOff,
     staleTime: 15_000,
     retry: 1,
     queryFn: async () => {
-      const terminal = await resolvePaymentTerminal(client!, { ...project, token: primary!.token })
       const route = await getHookAwareCashOutQuote(client!, {
-        ...project, holder, cashOutCount: held!, tokenToReclaim: primary!.token, terminal: terminal.address,
+        ...project, holder, cashOutCount: held!, tokenToReclaim: primary!.token, terminal: terminal.data!.address,
       })
       return route.expectedReturn
     },
@@ -531,7 +534,7 @@ function YourChainRow({
       return netLoanProceeds(amount.borrowableNow)
     },
   })
-  const failed = [balance, credits, token, erc20, contexts, cashOut, loan].filter(read => read.isError)
+  const failed = [balance, credits, token, erc20, contexts, loan].filter(read => read.isError)
   const loading = <Skeleton className="ml-auto h-4 w-16 rounded" />
   const unavailable = <span className="text-smoke-500">Unavailable</span>
   const showCredits = credits.isError || balance.isError || (credits.isSuccess && credits.data > 0n)
@@ -576,7 +579,18 @@ function YourChainRow({
           ) : null}
         </div>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{estimate(cashOut)}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{cashOutOff ? (
+        <span title="The current cash-out tax for this account is 100%.">Cash outs off</span>
+      ) : canQuote && (terminal.isError || cashOut.isError) ? (
+        <div className="text-smoke-500">
+          <span title="The payment contract could not provide a cash-out quote for this account.">Quote unavailable</span>
+          <button type="button" className="ml-2 text-xs underline underline-offset-2"
+            aria-label={`Retry cash-out quote on ${chainName(chainId)}`} disabled={terminal.isFetching || cashOut.isFetching}
+            onClick={() => void (terminal.isError ? terminal.refetch() : cashOut.refetch())}>
+            Retry
+          </button>
+        </div>
+      ) : estimate(cashOut)}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{isRevnet ? estimate(loan, true) : '—'}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right align-top text-smoke-700">
         <YourLpCell chainId={chainId} projectId={projectId} holder={holder} sym={tokenSymbol} chains={chains} />

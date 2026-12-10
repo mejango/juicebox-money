@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   refetchBalance: vi.fn(),
   balance: 5n * 10n ** 18n as bigint | undefined,
   directSell: false,
+  cashOutOff: false,
+  failedSetup: '' as string,
+  retrySetup: vi.fn(),
   txPhase: 'idle',
   txBusy: false,
   txLastStepSent: false,
@@ -65,6 +68,7 @@ vi.mock('@tanstack/react-query', () => ({
           isError: false,
         }
       case 'cashOutContext':
+        if (mocks.failedSetup === 'context') return { isError: true, refetch: mocks.retrySetup }
         return {
           data: {
             token: '0x4444444444444444444444444444444444444444',
@@ -73,12 +77,17 @@ vi.mock('@tanstack/react-query', () => ({
           },
         }
       case 'cashOutTerminal':
+        if (mocks.failedSetup === 'terminal') return { isError: true, refetch: mocks.retrySetup }
         return {
           data: {
             address: '0x5555555555555555555555555555555555555555',
             isRouter: false,
           },
         }
+      case 'cashOutAvailability': {
+        const data = mocks.cashOutOff ? 'disabled-by-tax' : 'use-preview'
+        return { data, refetch: async () => ({ data, isError: false }) }
+      }
       case 'cashOutQuote': {
         const data = {
           route: 'treasury',
@@ -272,6 +281,8 @@ beforeEach(() => {
   mocks.clientAvailable = true
   mocks.connected = true
   mocks.balance = 5n * 10n ** 18n
+  mocks.failedSetup = ''
+  mocks.cashOutOff = false
   mocks.directSell = false
   mocks.txPhase = 'idle'
   mocks.txLastStepSent = false
@@ -596,6 +607,40 @@ describe('auto-issuance write flow', () => {
 })
 
 describe('cash out write flow', () => {
+  it.each(['context', 'terminal'])('retries a failed %s lookup without preparing a spend', async failed => {
+    mocks.failedSetup = failed
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(CashOutPanel, { chainId: 1, projectId: 42 })) })
+    expect(renderedText(renderer.root)).toContain('Quote unavailable')
+    await act(async () => buttonWith(renderer, 'Retry').props.onClick())
+    expect(mocks.retrySetup).toHaveBeenCalledOnce()
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('explains full-tax cash outs before entering an amount and cannot prepare a treasury transaction', async () => {
+    mocks.cashOutOff = true
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(CashOutPanel, { chainId: 1, projectId: 42 })) })
+    expect(renderedText(renderer.root)).toContain('The current cash-out tax is 100%')
+    expect(renderer.root.findAllByType('button')).toHaveLength(0)
+    expect(mocks.prepareCashOut).not.toHaveBeenCalled()
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('can review an independently quoted pool sale when treasury cash outs are off', async () => {
+    mocks.cashOutOff = true
+    mocks.directSell = true
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(CashOutPanel, { chainId: 1, projectId: 42 })) })
+    await act(async () => buttonWith(renderer, 'Max').props.onClick())
+    const sell = buttonWith(renderer, 'Sell 5 JBT on the pool')
+    expect(sell.props.disabled).toBe(false)
+    await act(async () => sell.props.onClick())
+    expect(renderedText(renderer.root)).toContain('Confirm pool sale')
+    expect(mocks.prepareCashOut).not.toHaveBeenCalled()
+    expect(mocks.send.mock.calls[0][0].functionName).toBe('approve')
+  })
+
   it('wallet-action:cash-out-project-tokens debounces the amount and sends the exact freshly rendered quote floor', async () => {
     vi.useFakeTimers()
     let renderer!: TestRenderer.ReactTestRenderer

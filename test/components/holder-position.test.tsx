@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
   token: '0xfb00e439958f02A4AfA53b21fc74d229D6D97391',
   read: vi.fn(),
   quote: vi.fn(),
+  availability: vi.fn(),
   loan: vi.fn(),
 }))
 vi.mock('wagmi', async importOriginal => ({
@@ -37,6 +38,7 @@ vi.mock('@bananapus/nana-sdk-core/v6', async importOriginal => ({
   getTokenAddress: async () => fixture.token,
   resolvePaymentTerminal: async () => ({ address: fixture.token }),
   getHookAwareCashOutQuote: fixture.quote,
+  getFungibleCashOutAvailability: fixture.availability,
   getBorrowableAmount: fixture.loan,
 }))
 
@@ -75,6 +77,7 @@ async function settled(assertion: () => void) {
 }
 
 beforeEach(() => {
+  fixture.availability.mockReset().mockResolvedValue('use-preview')
   fixture.quote.mockReset()
   fixture.loan.mockReset()
 })
@@ -87,13 +90,21 @@ afterEach(async () => {
 it('retains the Base holding and LP when its full-balance cash-out preview reverts, and retries the failed estimate', async () => {
   fixture.quote.mockRejectedValue(new Error('arithmetic overflow'))
   await mount(100n * unit)
-  await settled(() => expect(cells()).toEqual(['BaseRetry', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', 'Unavailable', '—', '1 position']))
+  await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', 'Quote unavailableRetry', '—', '1 position']))
   expect(fixture.quote).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ holder: fixture.holder, cashOutCount: 100n * unit }))
   fixture.quote.mockResolvedValue({ expectedReturn: unit })
-  const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Retry unavailable reads on Base"]')!
+  const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Retry cash-out quote on Base"]')!
   await act(async () => retry.click())
   await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', '~1 ETH', '—', '1 position']))
   expect(fixture.loan).not.toHaveBeenCalled()
+})
+
+it('shows a verified 100% effective tax without retrying a preview or losing the holding', async () => {
+  fixture.availability.mockResolvedValue('disabled-by-tax')
+  await mount(100n * unit)
+  await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', 'Cash outs off', '—', '1 position']))
+  expect(fixture.availability).toHaveBeenCalledWith(expect.anything(), { chainId: 8453, projectId: 45n, terminal: fixture.token, holder: fixture.holder })
+  expect(fixture.quote).not.toHaveBeenCalled()
 })
 
 it('skips both quote calls for a verified zero balance', async () => {

@@ -174,3 +174,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 
 
 - Project header balance needs a fresh-browser check on the normal URL. Measure both header and balance paint. Stream short-lived terminal evidence independently of identity and payment controls, and show a zero only when the whole deployment set and its balances are known.
+
+For a failed cash-out preview, check the effective policy for the holder and hook. Show a disabled cash out only with affirmative evidence and keep independent balances and exit routes available.
