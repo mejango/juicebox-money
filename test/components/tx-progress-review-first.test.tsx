@@ -43,4 +43,13 @@ describe('progress waits behind the review', () => {
     await draw(null)
     expect(text()).toContain('1 ETH')
   })
+
+  it('keeps waiting for an action under way that no longer offers its start', async () => {
+    await draw(false, { start: undefined, awaitsReview: true })
+    expect(text()).not.toContain('1 ETH')
+    expect(text()).toContain('Preparing your review')
+    await draw(true, { start: undefined, awaitsReview: true })
+    await draw(false, { start: undefined, awaitsReview: true })
+    expect(text()).toContain('Execute the payment')
+  })
 })

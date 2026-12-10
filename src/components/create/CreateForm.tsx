@@ -530,6 +530,8 @@ export function CreateForm() {
   // salt/plans MUST be reused verbatim so the remaining chains pair with the
   // already-launched ones instead of minting a duplicate project.
   const restoredSessionRef = useRef<LaunchSession | null>(null);
+  /** The session came from storage when the page loaded, not from a launch started on this form. */
+  const resumedRef = useRef(false);
 
   const busy = phase !== "form";
   const customActive = customOn && customMeta !== null;
@@ -1989,6 +1991,7 @@ export function CreateForm() {
       const salt = pinnedRef.current?.salt ?? restoredSessionRef.current?.salt;
       await withLaunchLock(() => completeLaunchSession(salt));
       restoredSessionRef.current = null;
+      resumedRef.current = false;
       setPhase("done");
     }
   };
@@ -2172,6 +2175,7 @@ export function CreateForm() {
   /** Drop the pinned run and reopen the form, as before any launch. */
   const resetLaunch = () => {
     restoredSessionRef.current = null;
+    resumedRef.current = false;
     pinnedRef.current = null;
     statusesRef.current = {};
     setStatuses({});
@@ -2474,6 +2478,7 @@ export function CreateForm() {
     const session = loadLaunchSession();
     if (!session) return;
     restoredSessionRef.current = session;
+    resumedRef.current = true;
     setEnvironment(environmentForChainIds(session.chains));
     setSelected(session.chains);
     statusesRef.current = session.statuses;
@@ -2482,6 +2487,7 @@ export function CreateForm() {
     if (remainingLaunchChains(session).length === 0) {
       void withLaunchLock(() => completeLaunchSession(session.salt));
       restoredSessionRef.current = null;
+      resumedRef.current = false;
       setPhase("done");
     } else {
       setPhase("failed");
@@ -2679,8 +2685,8 @@ export function CreateForm() {
       return { error: friendlyError(error) };
     }
   })();
-  // Only a launch restored from a saved session: one started here pins its plans too, from this form.
-  const restoredPlans = restoredSessionRef.current?.plans;
+  // Only a launch restored from a saved session: one started here saves its session too, from this form.
+  const restoredPlans = resumedRef.current ? restoredSessionRef.current?.plans : undefined;
   const launchRows: TxConfirmRow[] = restoredPlans ? [
     { label: "Project", value: Object.values(restoredPlans)[0]?.projectName },
     // A resumed launch runs its saved terms, which the form behind this dialog may no longer match.
@@ -2875,7 +2881,9 @@ export function CreateForm() {
     <TxProgress
       open
       eyebrow="Launch"
-      title={phase === "done" ? `${name.trim()} is live` : "Confirm launch"}
+      title={phase === "done" ? `${name.trim()} is live`
+        : restoredPlans || phase === "failed" ? "Confirm launch"
+        : phase === "launching" ? "Launching" : "Preparing your launch"}
       rows={launchRows}
       steps={launchSteps}
       stepsIntro={
@@ -2887,6 +2895,7 @@ export function CreateForm() {
       status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
       error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
       busy={launchLocked}
+      awaitsReview={!restoredPlans && (phase === "pinning" || phase === "launching")}
       complete={phase === "done"}
       onClose={() => {
         if (launchLocked) return;

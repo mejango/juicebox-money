@@ -62,6 +62,7 @@ export function TxProgress({
   busy = false,
   complete = false,
   preparing = false,
+  awaitsReview = false,
   status,
   error,
 }: {
@@ -87,6 +88,8 @@ export function TxProgress({
   complete?: boolean
   /** Rows and steps are still being read; `status` says what is happening. */
   preparing?: boolean
+  /** The action is under way and its review has not been answered yet, though `start` is no longer offered. */
+  awaitsReview?: boolean
   status?: ReactNode
   error?: ReactNode
 }) {
@@ -110,7 +113,7 @@ export function TxProgress({
     } else if (reviewOpen) sawReview.current = true
     else if (sawReview.current) setReviewed(true)
   }, [open, reviewOpen])
-  const awaitingReview = reviewOpen !== null && !!start && !reviewed && !complete && !error && !next
+  const awaitingReview = reviewOpen !== null && (!!start || awaitsReview) && !reviewed && !complete && !error && !next
   useEffect(() => {
     if (!host || !open) return
     const hidden = Array.from(host.children).filter(
@@ -156,7 +159,7 @@ export function TxProgress({
         <div className="space-y-4 px-5 py-5">
           {preparing || awaitingReview ? (
             <p className="py-2 text-sm text-bluebs-700" role="status">
-              {typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active /> : status ?? <LoadingText text="Preparing…" />}
+              {typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active /> : status ?? <LoadingText text="Preparing your review…" />}
             </p>
           ) : (
             <>
