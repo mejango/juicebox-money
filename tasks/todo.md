@@ -1552,3 +1552,18 @@ The compiled selector comparison removes three unused utilities, all matched in 
 ### Review
 
 All 179 focused tests passed across eleven suites, including paid and unpaid NFT mints, duplicate token IDs, collection-specific links, home and account polling, cross-chain grouping, and project streaming. TypeScript, scoped ESLint, Knip and the source invariant gate passed. A declaration comparison against 702d7ba7 confirmed the moved functions and components retained their original bodies. The combined production build owns the route and aggregate measurements.
+
+## Pay quote provenance in the form and review
+
+## Plan refinement
+
+- **Objective:** Show and sign the full beneficiary issuance for a pure issuance payment, including a shop purchase. Keep a market floor and tolerance retry only for supported buybacks.
+- **System fit:** prepareUserPay owns the calculation and supplies explicit provenance. PayPanel freezes it for the signed review and sequence. The confirmed receipt already uses actual attributed onchain amounts.
+- **Reuse and simplicity:** Display the SDK minimum as prepared and bind the label and retry eligibility to SDK evidence. Keep the existing transaction builder, failure decoder, shop metadata and receipt verifier.
+- **Evidence and unknowns:** The current client always labels every quote as a floor and its guide discounts minting by 1%. Confirm the released SDK fields and market fallback semantics with its owner.
+- **Verification:** Exercise 0.01 ETH at 10,000 tokens per ETH with a shop item, form and frozen review labels, wallet calldata, market tolerance retry and mint requote. Verify SDK tarball on npm before updating dependency and lock.
+- **Resource budget:** Use the existing PayPanel integration fixture and build guide. Coordinate SDK publication with the existing owner and avoid any live wallet writes.
+
+- [x] Render the SDK provenance throughout form, frozen review and retry.
+- [x] Update the guide and exercise actual review, calldata and shop behavior.
+- [ ] Pin the published version, verify checks and coordinate release.

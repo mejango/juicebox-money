@@ -48,10 +48,12 @@ const PREPARED_DEFAULT = vi.hoisted(() => ({
   metadata: `0x${'ab'.repeat(32)}` as `0x${string}`,
   preview: { beneficiaryTokenCount: 10n ** 21n, reservedTokenCount: 0n },
   minReturnedTokens: 7n * 10n ** 20n,
+  minimumBasis: "buyback" as const,
 }))
 // Its minimum is deliberately not 99% of the preview: the panel sends what prepareUserPay returns.
 const PREPARED = PREPARED_DEFAULT
 const m = vi.hoisted(() => ({
+  symbol: 'TKN',
   token: 'native' as 'native' | 'erc20',
   /** Connected as a Safe app, whose Safe is the account. */
   safe: false,
@@ -163,7 +165,7 @@ vi.mock('@/lib/pay-authorization', async original => ({
   signPayAuthorization: (...args: unknown[]) => permit.sign(...args),
 }))
 vi.mock('@/hooks/useProjectTokenSymbol', () => ({
-  useProjectTokenSymbol: () => ({ data: { symbol: 'TKN' } }),
+  useProjectTokenSymbol: () => ({ data: { symbol: m.symbol } }),
 }))
 vi.mock('@/hooks/useTokenBalance', () => ({ useTokenBalance: () => ({ balance: 10n ** 24n }) }))
 vi.mock('@/components/project/ShopCartProvider', async original => {
@@ -237,6 +239,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  m.symbol = 'TKN'
   wallet.reset()
   wallet.holdReviews()
   wallet.connect(ALICE)
@@ -1761,13 +1764,34 @@ const shortfall = (selector: '0x6b2bb382' | '0xe2d708a9', received: bigint, mini
     shortMessage: 'Execution reverted.',
     data: `${selector}${encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], [received, minimum]).slice(2)}`,
   })
-const UNDER_MIN_LINE = 'This payment would get fewer tokens than your minimum, so lower your minimum or try again.'
+const UNDER_MIN_LINE = 'This payment would return fewer tokens than your reviewed minimum.'
 /** Core simulates at review (a warning only) and before the wallet: both meet `error`. */
 const simulationsReject = (error: Error) =>
   wallet.client.simulateContract.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
 const allowedDecrease = () => host.querySelector<HTMLInputElement>('[data-tx-confirm] input[type="number"]')
 
 describe('a payment that falls short of its minimum', () => {
+  it.each(['issuance', 'buyback-fallback', undefined])('requotes a %s shortfall without offering to weaken the minimum', async minimumBasis => {
+    const minimum = 100n * 10n ** 18n
+    m.prepareUserPay = vi.fn(async () => ({ ...PREPARED, minimumBasis, minReturnedTokens: minimum,
+      preview: { beneficiaryTokenCount: minimum, reservedTokenCount: 0n } }))
+    simulationsReject(shortfall('0x6b2bb382', 99n, 100n))
+    await reviewPayment('0.01')
+    const label = minimumBasis === 'issuance' ? 'You get' : 'You get at least'
+    expect(host.querySelector(`[data-row="${label}"]`)?.textContent).toBe('100 TKN')
+    await confirmReview()
+    await waitUntil(() => !!button('Review again', false))
+    expect(allowedDecrease()).toBeNull()
+    expect(dialogError()).toBe(UNDER_MIN_LINE)
+    expect(wallet.writeContract).not.toHaveBeenCalled()
+    await click('Review again')
+    await confirmReview()
+    await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
+    expect(vi.mocked(m.prepareUserPay).mock.calls.every(call => !(call[1] as {slippageBps?: bigint}).slippageBps)).toBe(true)
+    const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[] }]
+    expect(request.args[4]).toBe(minimum)
+  })
+
   it('says why, offers a looser minimum, and pays the minimum prepared and reviewed with it', async () => {
     // 6.5% short of the minimum prepareUserPay set at its default 1%.
     simulationsReject(shortfall('0x6b2bb382', 935n, 1_000n))
@@ -1908,7 +1932,7 @@ describe('a payment that falls short of its minimum', () => {
 })
 
 describe("a payment whose pool price couldn't be read", () => {
-  const FAILED = { ...PREPARED, minReturnedTokens: 5n * 10n ** 20n, quoteFailed: true }
+  const FAILED = { ...PREPARED, minimumBasis: 'buyback-fallback', minReturnedTokens: 5n * 10n ** 20n, quoteFailed: true }
   const panelNotice = () => [...host.querySelectorAll('p')].some(p =>
     !p.closest('[data-tx-confirm]') && p.textContent?.includes(PAY_QUOTE_FAILED_MESSAGE))
   /** The open review says so, beside the minimum it sends. */
@@ -2207,6 +2231,49 @@ describe('NFT purchases and the active collection', () => {
   beforeEach(() => {
     m.queries.nativeInventory = shopOf(COLLECTION)
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it.each([false, true])('shows and signs 100 GLAMSTERDAMNED for 0.01 ETH at 10,000 per ETH, with shop item %s', async shop => {
+    m.symbol = 'GLAMSTERDAMNED'
+    const minimum = 100n * 10n ** 18n
+    const amount = 10n ** 16n
+    const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][1]
+    m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal }], terminals: [terminal] })
+    m.queries.nativeInventory = shopOf(COLLECTION, undefined, amount)
+    m.queries.payShopRoutes = { data: { [`${NATIVE.toLowerCase()}:false:${terminal.toLowerCase()}`]: { supported: true, pricePerUnit: 10n ** 18n } } }
+    m.prepareUserPay = vi.fn(async (_client: unknown, args: { amount: bigint; tiers?: unknown }) => ({
+      metadata: args.tiers ? OTHER_METADATA : '0x', minimumBasis: 'issuance',
+      preview: { beneficiaryTokenCount: args.amount * 10_000n, reservedTokenCount: 0n },
+      minReturnedTokens: args.amount * 10_000n,
+    })) as never
+    await mount()
+    if (shop) await chooseHat()
+    await typeAmount('0.01')
+    await vi.waitFor(() => expect(host.textContent).toContain('You get100 GLAMSTERDAMNED'))
+    await click('Pay')
+    await waitUntil(() => wallet.openReviews > 0)
+    expect(host.querySelector('[data-row="You get"]')?.textContent, host.textContent ?? '').toContain('100 GLAMSTERDAMNED')
+    expect(host.querySelector('[data-row="You get at least"]')).toBeNull()
+    const [review] = wallet.requestReview.mock.calls.at(-1) as unknown as [{ context: { label: string; value: string; lines?: string[] }[] }]
+    const row = review.context.find(row => row.label === 'You get')
+    expect(row?.value).toBe('100 GLAMSTERDAMNED')
+    if (shop) expect(row?.lines).toEqual(['1 Hat'])
+    await confirmReview()
+    await waitUntil(() => wallet.writeContract.mock.calls.length > 0)
+    const [request] = wallet.writeContract.mock.calls[0] as unknown as [{ args: readonly unknown[]; value: bigint }]
+    expect(request.value).toBe(10n ** 16n)
+    expect(request.args[4]).toBe(minimum)
+    expect(request.args[6]).toBe(shop ? OTHER_METADATA : '0x')
+    await waitUntil(() => wallet.awaits(sentHash(1)))
+    await act(async () => {
+      wallet.confirm(sentHash(1))
+      const mined = await wallet.client.getTransactionReceipt({ hash: sentHash(1) })
+      const pay = { rulesetId: 2n, rulesetCycleNumber: 1n, projectId: 42n, payer: ALICE, beneficiary: ALICE,
+        amount, newlyIssuedTokenCount: minimum, memo: '', metadata: request.args[6], caller: ALICE }
+      Object.assign(mined, { logs: [receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, pay)] })
+    })
+    await waitUntil(() => !!host.querySelector('[aria-label="Payment receipt"]'))
+    expect(host.querySelector('[aria-label="Payment receipt"]')?.textContent).toContain('100 GLAMSTERDAMNED')
   })
 
   it('acknowledges a cancelled checkout without changing the draft and shows a later cancellation', async () => {

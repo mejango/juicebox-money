@@ -39,6 +39,7 @@ import {
   tokenCurrencyId,
   type Erc20PayAuthorizationPlan,
   type PayRouteCandidate,
+  type PreparedUserPay,
 } from "@bananapus/nana-sdk-core/v6";
 import { useProjectNftProtocol } from "@/hooks/useProjectNftProtocol";
 import { useActiveNftHook } from "@/hooks/useActiveNftHook";
@@ -195,11 +196,17 @@ function receiptContextOf(call: PaymentCall | undefined, snapshot: ReceiptReview
   };
 }
 
+type MinimumBasis = PreparedUserPay["minimumBasis"];
+function tokenReturnLabel(quote?: { minimumBasis?: MinimumBasis; quoteFailed?: boolean } | null) {
+  return !quote || (quote.minimumBasis === "issuance" && !quote.quoteFailed) ? "You get" : "You get at least";
+}
+
 /** What a review froze: the wallet write is refused once the form says otherwise. */
 type ReviewedPayment = {
   receiptContext: PaymentReceiptContext;
   amountRaw: bigint;
   minReturned: bigint;
+  minimumBasis?: MinimumBasis;
   account: Address;
   mode: "pay" | "addbalance";
   terminal: Address;
@@ -211,7 +218,7 @@ type ReviewedPayment = {
   metadata: Hex | undefined;
   /** What a tolerance the payer loosens after this payment fails is bound to. */
   payment: string;
-  /** The tolerance prepareUserPay floored this payment's minimum by: what a retry loosens from. */
+  /** A priced buyback can retry from its reviewed market tolerance. */
   slippageBps: bigint;
   /** The pool's price was unreadable when this minimum was prepared: it covers only the mint rate. */
   quoteFailed: boolean;
@@ -990,8 +997,7 @@ export function PayPanel({
   }, [context, hasTiers, chainId, listedTerminals]);
   const candidatesKey = payCandidates.map((candidate) => candidate.terminal.toLowerCase()).join(",");
 
-  // The tolerance prepareUserPay floors its quote by: the SDK default, or the
-  // one the payer loosened after this same payment fell short.
+  // An explicitly loosened market tolerance belongs only to this payment.
   const paymentInputs = `${address ?? ""}:${chainId}:${projectId}:${entryTerminal}:${context?.token}:${amountRaw}:${tierIds.join(",")}`;
   const slippageBps = payerSlippage?.payment === paymentInputs ? payerSlippage.bps : undefined;
   // Another payment drops it, so coming back to this one starts from the default again.
@@ -1174,8 +1180,10 @@ export function PayPanel({
   // A mined revert carries no reason: the pay is reviewed again, quoted and simulated afresh.
   const reviewAfterRevert = mode === "pay" && minedRevert;
   // A candidate from the tolerance this attempt was prepared with; the payer sees and edits it, and it is prepared and reviewed again.
-  const suggestedRetryBps = endedPay && sequenceSummary ? payRetrySlippageBps(payFailure, sequenceSummary.slippageBps) : null;
-  const retryBps = retrySlippageBps ?? (suggestedRetryBps === null ? null : Number(suggestedRetryBps));
+  const suggestedRetryBps = endedPay && sequenceSummary?.minimumBasis === "buyback"
+    ? payRetrySlippageBps(payFailure, sequenceSummary.slippageBps) : null;
+  const retryBps = suggestedRetryBps === null ? null : retrySlippageBps ?? Number(suggestedRetryBps);
+  const requoteMinimum = sequenceSummary?.minimumBasis !== "buyback" && payFailure?.adjustable === "minimum";
   const endedLine = !endedTx ? null
     : endedTx.phase === "held" ? endedTx.error
       : minedRevert ? (mode === "pay" ? "The payment reverted." : "Payment reverted onchain.")
@@ -1411,6 +1419,8 @@ export function PayPanel({
         !previewError &&
         !previewLoading &&
         !previewIsPrevious &&
+        prepared.minimumBasis === reviewed.minimumBasis &&
+        !!prepared.quoteFailed === reviewed.quoteFailed &&
         prepared.metadata === reviewed.metadata &&
         prepared.minReturnedTokens === reviewed.minReturned);
     const identityReady = mode !== "pay" || (!nativeMarket && identity.isSuccess);
@@ -1473,7 +1483,8 @@ export function PayPanel({
           pricing: shop?.pricing, memo: memo.trim(), collection: mode === "pay" ? checkoutCollection : null,
           items: checkoutCollection ? selectedCartRows.map(({ tierId, name, image, quantity }) => ({ tierId, name, image, quantity })) : [],
         },
-        amountRaw, minReturned, account: address, mode, terminal: terminalAddress, token: context.token,
+        amountRaw, minReturned, minimumBasis: mode === "pay" ? prepared?.minimumBasis : undefined,
+        account: address, mode, terminal: terminalAddress, token: context.token,
         cartKey, additionalPayment, collection: mode === "pay" ? checkoutCollection : null,
         metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
         slippageBps: slippageBps !== undefined ? BigInt(slippageBps) : PAY_DEFAULT_SLIPPAGE_BPS,
@@ -1498,7 +1509,7 @@ export function PayPanel({
   const reviewedItems = sequenceSummary?.receiptContext.items ?? [];
   const itemLines = reviewedItems.map(item => `${item.quantity} ${item.name}`);
   const itemImages = reviewedItems.map(item => item.image ?? null);
-  const GET_LABEL = "You get at least";
+  const reviewedReturnLabel = tokenReturnLabel(sequenceSummary);
   const summaryRows: ReviewContextRow[] = [
     {
       label: "Send",
@@ -1508,13 +1519,13 @@ export function PayPanel({
     ...(sequenceSummary?.additionalPayment ? [{ label: "Additional project payment", value: sequenceSummary.additionalPayment }] : []),
     { label: "On", value: chainName(chainId) },
     ...(mode === "pay" && sequenceSummary
-      ? [{ label: GET_LABEL, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
+      ? [{ label: reviewedReturnLabel, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     ...(memo.trim() ? [{ label: "Note", value: memo.trim() }] : []),
   ];
   // Bought items come with the tokens: they sit under what the payer gets, on the progress and in the review.
-  const withItems = (label: string) => itemLines.length > 0 && label === GET_LABEL;
+  const withItems = (label: string) => itemLines.length > 0 && label === reviewedReturnLabel;
   const sequenceRows: TxConfirmRow[] = summaryRows.map(row => withItems(row.label)
     ? { ...row, value: <>{row.value}<ItemArtLines lines={itemLines} images={itemImages} /></> }
     : row);
@@ -2093,7 +2104,7 @@ export function PayPanel({
         </div>
       {showReceipt || (earnedCreditLabel && !offered.length) ? (
           <div className="mt-3">
-            <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : "You get at least"}</p>
+            <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : tokenReturnLabel(prepared)}</p>
             {(currentQuote || estimateKept) && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
               <p
                 aria-live="polite"
@@ -2410,7 +2421,7 @@ export function PayPanel({
           complete={sequenceComplete || !!sequenceSafeStage}
           start={sequenceError ? undefined : () => void runPaymentSequence()}
           next={
-            retryBps !== null || reviewAfterRevert
+            retryBps !== null || reviewAfterRevert || requoteMinimum
               ? { label: "Review again", onClick: () => reviewAgain(retryBps) }
               : !sequenceComplete && !sequenceSafeStage && !sequencePending && !sequenceStarted && sequenceActions.length &&
                   (endedLine || sequenceError || sequenceCompletedKinds.length)

@@ -505,7 +505,7 @@ export const BUILD_SECTIONS: readonly GuideSection[] = [
     audience: ['frontend'],
     title: 'Accept payments',
     paragraphs: [
-      'A payment goes to the project’s terminal, which issues tokens under the current ruleset. When a buyback hook finds more tokens in the pool, it buys there instead and gives the payer every token it buys. prepareUserPay returns the metadata to send, the preview to show and the minimum to sign with. With a usable pool quote, the minimum is that quote less 1%. Otherwise it is about what minting alone gives the payer less 1%, which can be far below the preview.',
+      'A payment goes to the project’s terminal, which issues tokens under the current ruleset. When a buyback hook finds more tokens in the pool, it buys there instead and gives the payer every token it buys. prepareUserPay returns the metadata to send, the preview to show and the minimum to sign with. For pure issuance, the minimum is the full beneficiary amount after reserved tokens. For a priced buyback, the SDK applies the payer’s market tolerance, which defaults to 1%. A buyback with a mint fallback can still deliver more than that floor. Use minimumBasis to distinguish issuance, buyback and buyback-fallback. Only buyback supports a market tolerance retry.',
       'For an ERC-20, approve only the request’s address for only the amount. Native payments carry the amount as value. A shop purchase is a payment with tier metadata: show every item and the token result in the review. addToBalanceOf adds funds without issuing tokens.',
     ],
     blocks: [
@@ -528,7 +528,7 @@ export const BUILD_SECTIONS: readonly GuideSection[] = [
           '',
           'const tx = buildPayTx({',
           '  chainId, terminal, projectId, token, amount, beneficiary, metadata,',
-          '  minReturnedTokens, // usable pool quote less 1%; else about the mint amount less 1%',
+          '  minReturnedTokens, // The exact minimum returned by prepareUserPay.',
           '  memo,',
           '});',
           '',
