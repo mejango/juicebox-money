@@ -375,6 +375,45 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       return bindings
     }
 
+    /** A reported hash confirms a project only after its bound call, receipt and project ID verify. */
+    const observeDestination = async (signed: RelayrSignedLaunch, bindings: ReturnType<typeof requireQuoteBindings>) => {
+      const client = publicClient(signed.chainId as JBChainId)
+      const binding = bindings.find(item => item.chain === signed.chainId)
+      if (!binding || !isAddressEqual(binding.entry.target, signed.entry.target) ||
+          binding.entry.data !== signed.entry.data || binding.entry.value !== signed.entry.value) {
+        throw new Error('The saved launch quote does not match its signed destination.')
+      }
+      // A record's chain/request is provider input. Only the quote's bound UUID identifies its destination.
+      const matching = journal!.records.filter(record =>
+        String(record.tx_uuid ?? '').toLowerCase() === binding.txUuid.toLowerCase())
+      if (matching.length > 1) throw new Error('Relayr returned conflicting destination records.')
+      const hash = current.statuses[signed.chainId]?.txHash ??
+        (matching[0] ? relayrDestinationHash(matching[0]) : null)
+      /** Why the destination is not proven, when a hash names one. */
+      let unproven: unknown = null
+      if (hash) {
+        let receipt: TransactionReceipt | undefined
+        try {
+          receipt = await verifyRelayrDestination(client, { entry: signed.entry, hash })
+        } catch (error) {
+          unproven = error
+        }
+        if (receipt) {
+          try {
+            await verifyCreatedLaunchMultisigs(client, current.plans[signed.chainId], receipt.blockNumber)
+            const projectId = projectIdFromReceipt(receipt, signed.chainId as JBChainId)
+            if (!projectId) throw new Error('The launch confirmed but its project ID could not be verified.')
+            assertRulesetReceiptOrder(signed.chainId, projectId, resolveStages(current.plans[signed.chainId]).length, receipt)
+            await status(signed.chainId, { phase: 'done', txHash: hash, projectId })
+          } catch (error) {
+            return { kind: 'unreadable', hash, message: error instanceof Error ? error.message : 'Destination confirmation is unavailable.' } as const
+          }
+          return { kind: 'done' } as const
+        }
+      }
+      return { kind: 'unproven', hash, unproven } as const
+    }
+
     /** Receipts are accepted only for the exact signed outer call on its bound chain. */
     const reconcile = async (): Promise<boolean> => {
       const bindings = requireQuoteBindings()
@@ -388,44 +427,17 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       let ran = false
       for (const signed of original.signed) {
         const request = pinnedRequest(signed)
-        const client = publicClient(signed.chainId as JBChainId)
-        const binding = bindings.find(item => item.chain === signed.chainId)
-        if (!binding || !isAddressEqual(binding.entry.target, signed.entry.target) ||
-            binding.entry.data !== signed.entry.data || binding.entry.value !== signed.entry.value) {
-          throw new Error('The saved launch quote does not match its signed destination.')
+        const observed = await observeDestination(signed, bindings)
+        if (observed.kind === 'done') continue
+        const { hash } = observed
+        if (observed.kind === 'unreadable') {
+          held = true
+          allDone = false
+          allRemainingRetryable = false
+          await status(signed.chainId, { phase: 'uncertain', txHash: hash, error: observed.message })
+          continue
         }
-        // A record's chain/request is provider input. Only the quote's bound UUID identifies its destination.
-        const matching = original.records.filter(record =>
-          String(record.tx_uuid ?? '').toLowerCase() === binding.txUuid.toLowerCase())
-        if (matching.length > 1) throw new Error('Relayr returned conflicting destination records.')
-        const hash = current.statuses[signed.chainId]?.txHash ??
-          (matching[0] ? relayrDestinationHash(matching[0]) : null)
-        /** Why the destination is not proven, when a hash names one. */
-        let unproven: unknown = null
-        if (hash) {
-          let receipt: TransactionReceipt | undefined
-          try {
-            receipt = await verifyRelayrDestination(client, { entry: signed.entry, hash })
-          } catch (error) {
-            unproven = error
-          }
-          if (receipt) {
-            try {
-              await verifyCreatedLaunchMultisigs(client, current.plans[signed.chainId], receipt.blockNumber)
-              const projectId = projectIdFromReceipt(receipt, signed.chainId as JBChainId)
-              if (!projectId) throw new Error('The launch confirmed but its project ID could not be verified.')
-              assertRulesetReceiptOrder(signed.chainId, projectId, resolveStages(current.plans[signed.chainId]).length, receipt)
-              await status(signed.chainId, { phase: 'done', txHash: hash, projectId })
-            } catch (error) {
-              held = true
-              allDone = false
-              allRemainingRetryable = false
-              await status(signed.chainId, { phase: 'uncertain', txHash: hash,
-                error: error instanceof Error ? error.message : 'Destination confirmation is unavailable.' })
-            }
-            continue
-          }
-        }
+        const { unproven } = observed
         // Ruling R114: an unproven destination is classified at a canonical
         // finalized block, whatever Relayr reports. An unavailable RPC cannot
         // prove absence of execution, and a nonce that moved means the
