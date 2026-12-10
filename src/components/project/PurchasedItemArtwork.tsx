@@ -14,7 +14,7 @@ export function PurchasedItemArtwork({ items, compact = false }: { items: readon
             <NftCheckoutImage image={item.image} name={item.name} imageAlt="" loading={compact ? 'lazy' : undefined}
               className={compact ? 'mb-1 block h-auto max-h-20 w-auto max-w-full border border-smoke-400 object-contain'
                 : 'mb-2 block h-auto max-h-44 w-auto max-w-full border border-smoke-400 object-contain'}
-              fallback={compact ? <span aria-hidden="true" className="mb-1 grid h-16 w-16 place-items-center border border-smoke-300 text-sm text-smoke-500">#{item.tierId}</span> : null} />
+              fallback={compact ? <span aria-hidden="true" className="mb-1 flex h-16 w-16 items-center justify-center border border-smoke-300 text-sm text-smoke-500">#{item.tierId}</span> : null} />
             <figcaption className={compact ? 'wrap-anywhere text-xs font-medium leading-snug text-ink' : 'wrap-anywhere text-sm font-medium leading-snug text-ink'}>
               {caption}
             </figcaption>
