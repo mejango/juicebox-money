@@ -1116,3 +1116,19 @@ Chromium reproduced a 6px upward shift at 390px and 1280px. The price now stays 
 - **Evidence and unknowns:** Before the SDK update the clean integrated build measured 1999.4 KiB against a 1999 KiB JavaScript budget and 20,487 bytes against the 20,480-byte CSS budget. The previous main build matched GitHub at 1998.4 KiB. Await the published SDK and final hook and ENS commits.
 - **Verification:** Check the audit route's initial fallback text and clipboard denial, focus and click routing, SDK prompt and simulation recovery, UI and token changes, scoped tests and production budgets. Use pull request CI and then confirm the live revision and served code.
 - **Resource budget:** Remove observed duplication in these two changed surfaces. Preserve the existing limits and use the same clean pinned toolchain for all comparisons.
+
+## Plan refinement
+
+- **Objective:** Explain the data hook for Juicebox SOS and other projects in Rulesets while retaining access to the contract address on the selected network.
+- **System fit:** Interpret the selected stage's onchain address against the SDK deployment registry and use the omnichain deployer's project/ruleset settings for shop and extra-hook details. Queued and cross-chain comparisons continue to compare exact addresses. This is read-only.
+- **Reuse and simplicity:** Use the existing Rulesets rows, network explorer links, deployment data and wrapper ABI. Reuse the hook reads currently used by the queue editor where their arguments and guarantees match.
+- **Evidence and unknowns:** The supplied address matches JBOmnichainDeployer in the deployment snapshot. Verify Ethereum project 13 against a live read and check the forwarding flags before claiming specific behavior.
+- **Verification:** Cover zero, unknown, known and wrapper settings in tests, including changed addresses and direction flags. Check the actual Ethereum SOS ruleset against its explorer identity. Run TypeScript, lint, affected tests, bundle gates with owning release.
+- **Resource budget:** One client-side rules display and already available contract reads. Read only the selected wrapper configuration. Keep existing transaction editor behavior intact.
+
+- [x] Show recognized identities and the exact hook address across Rulesets.
+- [x] Verify SOS, fallbacks and local gates, then deliver the commit to the Juicebox release owner.
+
+### Review
+
+Live reads for Ethereum 13, Base 45, Optimism 15 and Arbitrum 16 confirmed the SDK’s omnichain deployer and the same NFT shop, 0x62d31E021649E0Bd229df1699a6a7058E0cFb705. The shop handles payments, cash outs include linked chains, and the extra hook is unset. The SDK buyback resolver independently returned no buyback hook. Ethereum’s current ruleset was 1796914835. All 68 focused tests, repository type checking, targeted ESLint and diff checks passed. The combined client release owns its build and bundle gates.

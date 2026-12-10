@@ -1,5 +1,6 @@
 "use client";
 
+import { rulesetExtraHook, rulesetShop } from "@/lib/ruleset-data-hook";
 import { missingFeedsLabel, probeFeedPairs } from "@/lib/feed-reachability";
 import { DurationSelect } from "@/components/create/DurationSelect";
 import { durationFields, durationFieldsSeconds, type DurationFields } from "@/components/create/stage-draft";
@@ -8,7 +9,6 @@ import {
   JBCoreContracts,
   JBOmnichainDeployerContracts,
   JBRouterTerminalContracts,
-  jbOmnichainDeployerAbi,
   SPLITS_TOTAL_PERCENT,
   USDC_ADDRESSES,
   NATIVE_TOKEN,
@@ -674,12 +674,12 @@ async function readQueuePrefill(publicClient: PublicClient, chainId: JBChainId, 
         );
         const omnichainDeployer = jbV6ContractAddress[JBOmnichainDeployerContracts.JBOmnichainDeployer][chainId] as Address | undefined;
         const omnichain = omnichainDeployer && String(entry.metadata.dataHook).toLowerCase() === omnichainDeployer.toLowerCase()
-          ? await publicClient.readContract({ address: omnichainDeployer, abi: jbOmnichainDeployerAbi, functionName: "extraDataHookOf", args: [pid, rid] })
+          ? await rulesetExtraHook(publicClient, omnichainDeployer, pid, rid)
           : undefined;
         // The deployer picks the shop it carries forward itself. Refuse a source whose shop it would not carry.
         let shopCarries: boolean | undefined;
         if (omnichain && omnichainDeployer) {
-          const shopOf = (rulesetId: bigint) => publicClient.readContract({ address: omnichainDeployer, abi: jbOmnichainDeployerAbi, functionName: "tiered721HookOf", args: [pid, rulesetId] });
+          const shopOf = (rulesetId: bigint) => rulesetShop(publicClient, omnichainDeployer, pid, rulesetId);
           const latestId = BigInt(latest.ruleset.id);
           const [mine, latestShop] = await Promise.all([shopOf(rid), latestId === 0n ? null : shopOf(latestId)]);
           const carriedId = omnichainCarriedRulesetId({

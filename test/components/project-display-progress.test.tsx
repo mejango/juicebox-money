@@ -155,6 +155,36 @@ describe('project display request dependencies', () => {
     expect(text()).not.toContain('Verified balance so far')
   })
 
+  it('explains the SOS shop from its selected ruleset and links to the actual contracts', async () => {
+    const wrapper = '0xB853758A70a6b4216c09f1d071eA2344AbA0a34f'
+    const shop = '0x62d31E021649E0Bd229df1699a6a7058E0cFb705'
+    const extra = '0x1111111111111111111111111111111111111111'
+    const metadata = { ...current.metadata, dataHook: wrapper, useDataHookForPay: true, useDataHookForCashOut: true, scopeCashOutsToLocalBalances: false }
+    reads.current.mockResolvedValue({ ...current, metadata })
+    reads.upcoming.mockResolvedValue({ ruleset: { ...current.ruleset, id: 3, start: 3 }, metadata })
+    reads.contract.mockImplementation(async ({functionName, args}) => {
+      if (functionName === 'tiered721HookOf') return [shop, args[1] === 3n]
+      if (functionName === 'extraDataHookOf') return { dataHook: args[1] === 3n ? extra : zeroAddress, useDataHookForPay: true, useDataHookForCashOut: true }
+      return []
+    })
+    await act(async () => {
+      renderer = create(<QueryClientProvider client={cache}><RulesetsTab chainId={1} projectId={13} chains={[[1, 13]]} /></QueryClientProvider>)
+    })
+    for (let i = 0; i < 50 && !text().includes('NFT shop'); i++) await flush()
+    expect(text()).toContain('Juicebox omnichain deployer')
+    expect(text()).toContain('can issue items on payments.')
+    expect(text()).toContain('Cash outs include supply and surplus from linked chains.')
+    for (const address of [wrapper, shop]) expect(renderer!.root.findByProps({ href: `https://etherscan.io/address/${address}` }).type).toBe('a')
+    expect(text()).not.toContain('Unrecognized data hook')
+    await act(async () => renderer!.root.findByProps({ 'aria-label': 'Later ruleset' }).props.onClick())
+    for (let i = 0; i < 50 && !text().includes('Unrecognized data hook'); i++) await flush()
+    expect(text()).toContain('can issue items on payments and redeem them on cash outs.')
+    expect(text()).not.toContain('Cash outs include supply and surplus from linked chains.')
+    const extraLine = renderer!.root.findAllByType('span').find(span => span.children.includes('payments') && span.findAllByProps({ href: `https://etherscan.io/address/${extra}` }).length > 0)
+    expect(extraLine).toBeDefined()
+    expect(reads.contract.mock.calls.filter(([call]) => call.functionName === 'tiered721HookOf').map(([call]) => call.args)).toEqual([[13n, 2n],[13n, 3n]])
+  })
+
   it('renders the current rules before slow history and keeps the selected rule stable as history arrives', async () => {
     let finish!: (value: unknown) => void
     reads.all.mockImplementation(
