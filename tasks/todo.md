@@ -1193,3 +1193,18 @@ The open item uses the SDK voting mode and only requests its creation receipt wh
 ### Review
 
 All 132 reviewed-account payment tests passed, including credit only, suggestions only, both together and neither. Selecting items updates the copy and remaining credit while preserving the amount typed and requiring the payer to add an item before it enters review.
+
+## Plan refinement
+
+- **Objective:** Use plural wording when a single suggested tier offers more than one copy.
+- **System fit:** The offer row already knows its proposed quantity. Reuse it to describe the same optional choice.
+- **Reuse and simplicity:** Only exactly one row offering one unit uses the singular. No new quantity calculation is needed.
+- **Evidence and unknowns:** The payment fixture offers two copies of Hat in one row. A later selection leaves one available unit in the remaining row.
+- **Verification:** Check the two-copy row and both the single and multiple tier choices with the existing component tests.
+- **Resource budget:** One UI condition and one existing assertion, followed by the combined release gates.
+
+- [x] Verify the choice text describes the total offered quantity.
+
+### Review
+
+Both focused tests passed for two copies of one tier, multiple tiers, and one remaining item after selection.

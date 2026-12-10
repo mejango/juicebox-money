@@ -1340,6 +1340,7 @@ export function PayPanel({
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop, cart]);
   const quantities = suggestion ?? {};
   const offered = suggestion && shop ? shop.tiers.filter(tier => quantities[tier.id]) : [];
+  const singleOfferedItem = offered.length === 1 && quantities[offered[0].id] === 1;
   const acceptOffered = (id: number) => {
     if (!shop) return;
     setQuantity(id, (cart[id] ?? 0) + quantities[id], undefined, shop.hook);
@@ -2114,7 +2115,7 @@ export function PayPanel({
         <div className="mt-3 space-y-2 text-sm">
           <p aria-live="polite">
             {earnedCreditLabel
-              ? `Keep ${earnedCreditLabel} in shop credit or put it toward ${offered.length === 1 ? "this item" : "these items"}.`
+              ? `Keep ${earnedCreditLabel} in shop credit or put it toward ${singleOfferedItem ? "this item" : "these items"}.`
               : "Paying could also get you"}
           </p>
           <ul className="space-y-2">

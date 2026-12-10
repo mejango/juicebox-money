@@ -131,3 +131,5 @@ A correct href can still feel unresponsive while the browser waits for a dynamic
 - Label price-based shop voting units “Same as price”. Explicit units are whole counts. For low-price ties, use the original AddTier configuration to distinguish custom units that happen to match the price.
 
 When one payment amount can become shop credit or buy suggested items, present those as alternatives above the Add controls. Check both the earned amount and eligible tiers again after a selection so the same purchasing power is never presented as two benefits.
+
+Base singular shop copy on exactly one available unit. A single row can offer multiple copies of the same tier.

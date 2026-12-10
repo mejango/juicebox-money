@@ -2371,7 +2371,7 @@ describe('NFT purchases and the active collection', () => {
     await waitUntil(() => !!button('Add', false))
     const offer = suggestedList().parentElement!
     expect(button('Add all', false)).toBeUndefined()
-    await vi.waitFor(() => expect(offer.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward this item.'))
+    await vi.waitFor(() => expect(offer.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward these items.'))
     expect(host.textContent).not.toContain('Paying could also get you')
     expect(host.textContent).not.toContain('of shop credits')
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
