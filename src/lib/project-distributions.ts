@@ -8,6 +8,7 @@ import { simulateStateChangingTransaction } from '@bananapus/nana-sdk-core/revie
 import { isKnownController } from '@/lib/manage'
 import { chainName } from '@/lib/urn'
 import type { RawSplit } from '@/lib/splits-types'
+import { readPayoutAvailability, type PayoutAvailability } from '@/lib/payout-availability'
 
 const FEELESS_ADDRESS_ABI = [{ type: 'function', name: 'FEELESS_ADDRESSES', stateMutability: 'view',
   inputs: [], outputs: [{ type: 'address' }] }] as const
@@ -16,7 +17,7 @@ const IS_FEELESS_ABI = [{ type: 'function', name: 'isFeelessFor', stateMutabilit
   outputs: [{ type: 'bool' }] }] as const
 
 export type DistributionProject = { chainId: JBChainId; projectId: number }
-type PayoutContext = JBAccountingContext & { symbol: string; limits: { amount: bigint; currency: number; used: bigint; remaining: bigint }[]; balance: bigint }
+type PayoutContext = JBAccountingContext & { symbol: string; limits: { amount: bigint; currency: number; used: bigint; remaining: bigint; available?: PayoutAvailability | null }[]; balance: bigint }
 export type PayoutOptions = DistributionProject & { terminal: Address; contexts: PayoutContext[] }
 type Current = Awaited<ReturnType<typeof getCurrentRuleset>>
 type BaseDistribution = DistributionProject & { owner: Address; controller: Address; current: Current; splits: readonly RawSplit[]; authority: Address; symbol: string }
@@ -67,7 +68,9 @@ export async function readPayoutOptions(project: DistributionProject): Promise<P
     ])
     return { ...context, symbol, balance, limits: await Promise.all(limits.map(async limit => {
       const used = await client.readContract({ address: addresses[JBCoreContracts.JBTerminalStore][project.chainId], abi: jbTerminalStoreAbi, functionName: 'usedPayoutLimitOf', args: [terminal, pid, context.token, BigInt(current.ruleset.cycleNumber), BigInt(limit.currency)] })
-      return { ...limit, used, remaining: limit.amount > used ? limit.amount - used : 0n }
+      const remaining = limit.amount > used ? limit.amount - used : 0n
+      const available = await readPayoutAvailability(client, project, { currency: context.currency, balance }, remaining, limit.currency)
+      return { ...limit, used, remaining, available }
     })) }
   })) }
 }

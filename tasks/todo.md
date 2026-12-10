@@ -1385,3 +1385,21 @@ The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects
 ### Combined release review
 
 All 3,911 deterministic tests passed with coverage. The sign, pay, and resume screens use the same review evidence across all supported entry points. Browser tests cover the fourth chain, saved launch with one verified destination, the funding hash and the full network name. The production build passed TypeScript and all existing size limits, including 348.1 KiB on the home page, 550.7 KiB on the project page and 1,994.6 KiB for all client scripts.
+
+## Payout distribution form
+
+## Plan refinement
+
+- **Objective:** Open payout distribution in a spacious, responsive form; show recognizable accounting tokens and the protocol's unlimited limit, with an exact fill-all amount for each chain.
+- **System fit:** Funds and the distribution form read terminal accounting contexts and fund access limits. Use verified store balances, limit usage, and onchain currency conversion to size the selected payout. Submission still requires the existing reviewed transaction and live simulation.
+- **Reuse and simplicity:** Reuse the native modal shell, action styles, existing terminal read/simulation owners and token labels. Share the maximum/sentinel and conversion arithmetic between reads and presentation where needed.
+- **Evidence and unknowns:** The terminal converts amounts using the selected context's fixed-point scale, applies limits and verifies its token balance. Cross-currency and rounding require store-equivalent math. An unavailable price must never produce a fabricated maximum.
+- **Verification:** Test finite and unlimited limits, used and zero balances, 6/18 decimals, currency conversion, fees, unavailable quotes, single fill versus submission, and responsive browser layout at the normal Funds entry. Keep saved-batch handling and review controls intact.
+- **Resource budget:** One modal entry, focused Funds and arithmetic corrections, and existing regression suites. Isolate all tests from real wallet submissions.
+
+- [x] Verify the arithmetic and display for finite/unlimited, single/cross-currency limits.
+- [x] Exercise the real payout entry, token selection, form fill and review boundary on desktop and mobile.
+
+### Review
+
+All 43 focused tests passed, including exact payout and rounding cases, finite limits near the sentinel, missing prices, six-decimal token selection, and the separate review action. The real Funds tab filled 1250.25 USDC and opened the confirmation on desktop (1280 × 900) and mobile (390 × 844). Lint, source and wallet checks passed. The production build passed all client budgets, including 550.9 KiB on the project page and 1,995.5 KiB for all scripts.

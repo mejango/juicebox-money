@@ -1,4 +1,4 @@
-import { formatUnits, parseUnits } from 'viem'
+import { formatUnits, maxUint224, parseUnits } from 'viem'
 import { explorerHostname } from './chainDisplay'
 
 export function formatTokenAmount(
@@ -7,6 +7,12 @@ export function formatTokenAmount(
   maxDigits = 4,
 ): string {
   return formatAmount(Number(formatUnits(BigInt(wei), decimals)), maxDigits)
+}
+
+/** The unlimited sentinel belongs to the configured limit, even after some of it is used. */
+export function formatRemainingLimit(line: { amount: bigint; remaining: bigint }, decimals: number, unit: string, showUnlimitedUnit = false): string {
+  if (line.amount === maxUint224) return showUnlimitedUnit ? `Unlimited ${unit}` : 'Unlimited'
+  return `${formatTokenAmount(line.remaining, decimals)} ${unit}`
 }
 
 /** A compact lower bound. Truncate the exact decimal so rounding never promises extra tokens. */
