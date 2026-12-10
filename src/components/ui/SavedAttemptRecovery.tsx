@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { usePublicClient } from 'wagmi'
 import { SAVED_ATTEMPT_TAB_ONLY_LINE, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
 import { useHeldWrite, useSavedAttempt } from '@bananapus/nana-sdk-core/review/react'
 import { WriteHeldNotice } from '@/components/ui/WriteHeldNotice'
-import { publicClient } from '@/lib/wallet-core'
 import { savedAttempts, withUnreadableConsent, writeHolds } from '@/lib/write-holds'
 
 /**
@@ -25,7 +24,7 @@ export default function SavedAttemptRecovery({ attempt, checkNext, onRetired, on
   /** Recovery found it done (the flow resumes and follows it), or nothing left to recover (`none`). */
   onFollow: (status: 'done' | 'none') => void
 }) {
-  const client = publicClient(attempt.chainId as JBChainId) as unknown as WriteHoldClient
+  const client = usePublicClient({ chainId: attempt.chainId }) as WriteHoldClient | undefined
   const saved = useSavedAttempt({ recovery: savedAttempts, attempt, client, checkNext })
   const [tabOnly, setTabOnly] = useState(false)
   const [busy, setBusy] = useState(false)
