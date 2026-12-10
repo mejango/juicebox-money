@@ -294,7 +294,13 @@ describe('relayed ruleset queue', () => {
       }),
     )
 
-    const result = await runAuthorityCalls({ signal: flow, calls })
+    const progress: AuthorityProgress[] = []
+    const result = await runAuthorityCalls({ signal: flow, calls, onProgress: p => progress.push(p) })
+    expect(progress.filter(p => p.relayrProgress?.event.phase === 'signing').map(p =>
+      [p.index, p.relayrProgress?.callIndexes, p.relayrProgress?.event])).toEqual([
+      [0, [0, 1], { phase: 'signing', current: 1, total: 2, chainId: 1 }],
+      [1, [0, 1], { phase: 'signing', current: 2, total: 2, chainId: 10 }],
+    ])
 
     expect(result.relayrGroups).toBe(1)
     // Each chain's signed request queues its own project's rules on its own controller.
@@ -432,6 +438,21 @@ describe('Authority gas estimation reaches the signed Relayr request', () => {
     expect(result.safeResults).toEqual([safeResult])
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledOnce()
     expect(mocks.wallet.signTypedData).not.toHaveBeenCalled()
+  })
+
+  it('keeps a prior Safe proposal queued while another authority signs on two chains', async () => {
+    mocks.readAuthorityIdentity.mockImplementation(async (_client, authority) => authority === SAFE
+      ? { kind: 'safe', threshold: 2, owners: [ALICE] } : { kind: 'eoa' })
+    mocks.runSafeCalls.mockResolvedValueOnce([{ chainId: 8453, mode: 'service', status: 'queued', nonce: 0, safeTxHash: HASH }])
+    const progress: AuthorityProgress[] = []
+    await runAuthorityCalls({ signal: flow, onProgress: update => progress.push(update), calls: [
+      { chainId: 8453, authority: SAFE, target: TARGET, data: '0x5678' },
+      { chainId: 1, authority: ALICE, target: TARGET, data: '0x1234' },
+      { chainId: 10, authority: ALICE, target: TARGET, data: '0x1234' },
+    ] })
+    expect(progress.findLast(update => update.relayrProgress?.event.phase === 'signing')).toMatchObject({
+      index: 2, relayrProgress: { callIndexes: [1, 2], priorOutcomes: { 0: 'queued' }, event: { current: 2, chainId: 10 } },
+    })
   })
 
   it('names the call being sent by its index, never while only checking', async () => {
@@ -1386,6 +1407,7 @@ describe('One safety-check review per project batch', () => {
   it('pays a relayed round on the wallet\'s funding chain within the batch review', async () => {
     mocks.chainId = 8453
     mocks.paymentChain = 8453
+    mocks.chooseFunding.mockResolvedValue(8453)
     const batch = await run([
       batchCall(1, '0x1234', { relayr: undefined }),
       batchCall(10, '0x5678', { relayr: undefined }),
@@ -1393,7 +1415,7 @@ describe('One safety-check review per project batch', () => {
 
     expect(batch.status).toBe('complete')
     expect(mocks.requireReview.mock.calls.map(([review]) => review.title)).toEqual(['Review project actions'])
-    expect(mocks.chooseFunding).not.toHaveBeenCalled()
+    expect(mocks.chooseFunding).toHaveBeenCalledExactlyOnceWith(expect.any(Array), 8453)
     expect(mocks.wallet.sendTransaction.mock.calls.map(([tx]) => tx.chain.id)).toEqual([8453])
   })
 

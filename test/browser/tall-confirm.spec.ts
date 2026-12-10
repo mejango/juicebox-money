@@ -51,3 +51,13 @@ for (const viewport of [
     await expect(dialog.getByRole('button', { name: 'Try again' })).toBeInViewport()
   })
 }
+
+test('ERC-20 review shows the fourth signature and a separate pending payment', async ({ page }, testInfo) => {
+  await page.goto('/tall-confirm-proof?signing', { waitUntil: 'domcontentloaded' })
+  const dialog = page.getByRole('dialog', { name: 'Confirm ERC-20 deployment' })
+  await expect(dialog.locator('li[data-state="complete"]')).toHaveCount(3)
+  await expect(dialog.locator('li[aria-current="step"]')).toContainText('Optimism')
+  await expect(dialog.locator('li').last()).toContainText('Network payment')
+  await expect(dialog.getByRole('status')).toContainText('4/4')
+  await dialog.locator('section').screenshot({ path: testInfo.outputPath('four-chain-signing.png') })
+})

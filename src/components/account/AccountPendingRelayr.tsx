@@ -4,6 +4,7 @@ import { transactionMessage } from '@/lib/transaction-message'
 import { useCallback, useEffect, useState } from 'react'
 import { ChainIcon } from '@/components/ChainIcon'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
+import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { useWallet } from '@/hooks/useWallet'
 import {
   relayrDestinationHash,
@@ -83,7 +84,10 @@ export function AccountPendingRelayr({ address }: { address: string }) {
   const [notices, setNotices] = useState<Record<string, string>>({})
 
   const refresh = useCallback(async () => {
-    setBundles(isSelf ? await fetchRelayrBundlesByAccount(address) : [])
+    const saved = isSelf ? await fetchRelayrBundlesByAccount(address) : []
+    setBundles(saved.filter(({ session }) =>
+      session.safeLifecycle?.state !== 'complete' && session.safeLifecycle?.state !== 'released',
+    ))
   }, [address, isSelf])
 
   useEffect(() => {
@@ -169,7 +173,7 @@ export function AccountPendingRelayr({ address }: { address: string }) {
                 <span className="text-xs text-smoke-600">
                   {scope.startsWith('project-batch:')
                     ? 'Resume this bundle from the original project action to verify and save every completed call.'
-                    : <>Verify this paid bundle from the relevant project&apos;s Owner/Operator tab.</>}
+                    : <>Verify this bundle from the relevant project&apos;s Owner/Operator tab.</>}
                 </span>
               ) : check}
             </div>
@@ -224,6 +228,12 @@ export function AccountPendingRelayr({ address }: { address: string }) {
                 )
               })}
             </div>
+            {session.paymentHash && !session.paymentUnmatched ? <RelayrPaymentProgress
+              paymentHash={session.paymentHash}
+              paymentChainId={session.paymentChainId}
+              paymentStatus={session.paymentStatus}
+              stopped={busyScope !== scope}
+            /> : null}
             {notice}
           </div>
         )

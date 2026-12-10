@@ -3,10 +3,9 @@
 import { isAddressEqual, type Address, type Hex } from 'viem'
 import { writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
 import { recoverSaved, strictRetirable } from '@/lib/write-holds'
-import { requireFundingChainSelection } from '@/lib/transaction-review'
 import { fence, type TabLocks } from '@/lib/tab-locks'
-import { RelayrPaymentSubmittedError, RelayrQuoteTimeoutError, relayrChainClient, relayrPay, relayrPaymentLabel, relayrPoll, relayrPostBundle } from '@/lib/relayr'
-import { proveSavedRelayrPayment, relayrDeadlinePassed, relayrQuotedOptions, RelayrPaymentRevertedError, relayrPaymentOptions, relayrRetryOption, requireRelayrBundleUnpaid, revertedRelayrQuote, type RelayrEntry, type RelayrPayment, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
+import { RelayrPaymentSubmittedError, RelayrQuoteTimeoutError, relayrChainClient, relayrPay, chooseRelayrPayment, relayrPoll, relayrPostBundle, type RelayrProgress } from '@/lib/relayr'
+import { proveSavedRelayrPayment, relayrProgress, relayrDeadlinePassed, relayrQuotedOptions, RelayrPaymentRevertedError, relayrPaymentOptions, relayrRetryOption, requireRelayrBundleUnpaid, revertedRelayrQuote, type RelayrEntry, type RelayrPayment, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
 
 /** A raw Relayr session's phases, in order; `payment-reverted` follows `payment-sending` when its payment canonically reverted. */
 const RAW_RELAYR_PHASES = ['reviewed', 'publishing', 'quoted', 'payment-sending', 'payment-reverted', 'executing', 'complete'] as const
@@ -25,7 +24,22 @@ export type RawRelayrState = {
   payments?: RelayrSentPayment[]
   paymentHash?: Hex
   paymentChainId?: number
+  /** The locally submitted fee whose receipt was authenticated, independent of destination reports. */
+  feeReceipt?: { hash: Hex; status: 'confirmed' | 'reverted' }
   records: RelayrTransactionRecord[]
+}
+
+/** The funding transaction is separate from any reported or verified destination transaction. */
+export function rawRelayrFunding(session: RawRelayrState) {
+  const hash = session.paymentHash
+  const chain = session.paymentChainId
+  if (!hash || !/^0x[0-9a-f]{64}$/iu.test(hash) || !chain || !Number.isSafeInteger(chain) || chain < 1) return null
+  const last = session.payments?.at(-1)
+  if (last && (last.hash.toLowerCase() !== hash.toLowerCase() || last.chainId !== chain)) return null
+  const receipt = session.feeReceipt
+  const paymentStatus = session.phase === 'payment-reverted' ? 'reverted' as const :
+    receipt?.hash === hash && (receipt.status === 'confirmed' || receipt.status === 'reverted') ? receipt.status : 'submitted' as const
+  return { paymentStatus, paymentHash: hash, paymentChainId: chain }
 }
 
 /** Unsigned routing calls wait this long for a quote; a 14-call batch took about 154 s. */
@@ -85,7 +99,7 @@ function rawFundingAttempt(session: RawRelayrState, stillSaved: () => boolean): 
 }
 
 /** Shared raw-call funding lifecycle. Owners durably save every transition before external writes. */
-export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session, entries, saveState: save, assertAccount, reverify, preferredPaymentChainId, planned, changedCallMessage, lostQuoteMessage, releasable = false, signal, onQuoted, checked, locks }: {
+export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session, entries, saveState: save, assertAccount, reverify, preferredPaymentChainId, planned, changedCallMessage, lostQuoteMessage, releasable = false, signal, onQuoted, onProgress, checked, locks }: {
   session: S
   entries: RelayrEntry[]
   saveState: (session: S, beforeWrite?: boolean) => void | Promise<void>
@@ -108,6 +122,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
   signal?: AbortSignal
   /** The quote is saved and the next step is the fee payment. */
   onQuoted?: () => void
+  onProgress?: (event: RelayrProgress) => void
   /**
    * A funding payment that can't be authenticated gets the SDK's one check
    * (rawFundingAttempt) instead of a dead end; `retired` is the owner's end of
@@ -130,6 +145,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
       const requestQuote = async () => {
         await reverify()
         assertAccount()
+        onProgress?.({ phase: 'quoting' })
         session.phase = 'publishing'
         delete session.quote
         await persist(true)
@@ -153,6 +169,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
       // what Relayr ran is proven below, never paid again.
       let fundedElsewhere = false
       if (session.phase === 'payment-reverted' && session.quote) {
+        if (session.paymentHash) session.feeReceipt = { hash: session.paymentHash, status: 'reverted' }
         const reverted = await revertedRelayrQuote(relayrChainClient, { bundleUuid: session.quote.bundle_uuid, payments: session.payments ?? [],
           options: session.quote.payment_info, destinationChainIds: chains, account: session.account })
         if (reverted.records) {
@@ -166,6 +183,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
           delete session.payments
           delete session.paymentHash
           delete session.paymentChainId
+          delete session.feeReceipt
           await requestQuote()
         }
       }
@@ -183,21 +201,16 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
       onQuoted?.()
       let paidNow = false
       if ((session.phase === 'quoted' || session.phase === 'payment-reverted') && !fundedElsewhere) {
+        onProgress?.({ phase: 'choosing' })
         let payment: RelayrPayment | undefined
-        const plannedPayment = session.phase === 'quoted' && planned
-          ? relayrPaymentOptions(quote, chains).find(item => item.chain === planned.chainId)
-          : undefined
-        if (plannedPayment) payment = plannedPayment
-        else if (session.phase === 'payment-reverted') {
+        if (session.phase === 'payment-reverted') {
           // A quote that was paid before is paid again with exactly the option it
           // used, and only when the SDK's retry rule clears it.
           payment = relayrRetryOption(session.payments, quote.payment_info)
         } else {
           const payments = relayrPaymentOptions(quote, chains)
           if (!payments.length) throw new Error('No fee payment option is available in the destinations’ network family.')
-          const fundingChain = await requireFundingChainSelection(payments.map(payment => ({ chainId: payment.chain, label: relayrPaymentLabel(payment) })), preferredPaymentChainId)
-          payment = payments.find(item => item.chain === fundingChain)
-          if (!payment) throw new Error('Choose one of the quoted funding chains.')
+          payment = await chooseRelayrPayment(payments, planned?.chainId ?? preferredPaymentChainId)
         }
         const chosen = payment
         /** The wallet holds the payment and has returned no hash for it. */
@@ -210,15 +223,17 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
           const { hash } = await relayrPay({
             payment: chosen, account: session.account, bundleUuid: quote.bundle_uuid,
             destinationChainIds: chains, sent: session.payments ?? [], reverify: recheck,
-            ...(plannedPayment && planned ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
+            ...(session.phase === 'quoted' && planned?.chainId === chosen.chain ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
             locks,
             onSending: async () => {
               session.phase = 'payment-sending'
               session.paymentChainId = chosen.chain
               // The wallet's payment has no hash yet, even when an earlier one reverted.
               delete session.paymentHash
+              delete session.feeReceipt
               await persist(true)
               sending = true
+              onProgress?.({ phase: 'paying', payment: chosen })
             },
             // Nothing was sent after the marker was saved: the quote is unpaid again, or stays on its retry rule.
             onUnsent: async () => {
@@ -232,16 +247,20 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
               session.paymentHash = payments[payments.length - 1].hash
               session.phase = 'executing'
               await persist()
+              onProgress?.({ phase: 'payment-submitted', payment: chosen, paymentHash: session.paymentHash, bundleUuid: quote.bundle_uuid })
             },
           })
           session.paymentHash = hash
+          session.feeReceipt = { hash, status: 'confirmed' }
           session.phase = 'executing'
           await persist()
           paidNow = true
+          onProgress?.({ phase: 'payment-confirmed', payment: chosen, paymentHash: hash, bundleUuid: quote.bundle_uuid })
         } catch (error) {
           // A payment that reverted onchain; one nothing sent is `onUnsent`'s.
           if (error instanceof RelayrPaymentRevertedError) {
             session.phase = 'payment-reverted'
+            if (session.paymentHash) session.feeReceipt = { hash: session.paymentHash, status: 'reverted' }
             await persist()
           }
           const latest = session.payments?.at(-1)
@@ -258,6 +277,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
         // A send with no hash yet stays as it is, since it may still land.
         const confirmed = await proveSavedRelayrPayment(relayrChainClient, session.payments, session.account, () => {
           session.phase = 'payment-reverted'
+          if (session.paymentHash) session.feeReceipt = { hash: session.paymentHash, status: 'reverted' }
         }).catch(async (error: unknown) => {
           if (session.phase === 'payment-reverted') {
             await persist()
@@ -266,12 +286,27 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
           return check(error instanceof Error ? error.message : 'The fee payment cannot be confirmed yet. Do not pay again.')
         })
         if (!confirmed) await check('The fee payment cannot be confirmed yet. Do not pay again.')
+        const latest = session.payments?.at(-1)
+        if (latest && session.paymentHash === latest.hash && session.paymentChainId === latest.chainId) {
+          session.feeReceipt = { hash: latest.hash, status: 'confirmed' }
+          await persist()
+        }
       }
+      const executing = (records: RelayrTransactionRecord[]) => {
+        const counts = relayrProgress(records, entries.length)
+        const fee = rawRelayrFunding(session)
+        onProgress?.({ phase: 'executing', done: counts.confirmed, total: counts.total, records,
+          bundleUuid: quote.bundle_uuid, paymentHash: fee?.paymentHash ?? null,
+          paymentChainId: fee?.paymentChainId ?? null, paymentStatus: fee?.paymentStatus,
+          receiptConfirmed: fee?.paymentStatus === 'confirmed', signedCount: 0 })
+      }
+      executing(session.records)
       let pollError: unknown
       try {
         await relayrPoll(quote.bundle_uuid, entries.length, async records => {
           session.records = records
           await persist()
+          executing(records)
         }, 2_500, 60_000)
       } catch (error) { pollError = error }
   return pollError

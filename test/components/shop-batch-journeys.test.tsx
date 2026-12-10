@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ wallet: { address: '0x111111111111111111111111
 vi.mock('@/hooks/useWallet', () => ({ useWallet: () => mocks.wallet }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidate }) }))
 vi.mock('@/lib/authority', () => ({ clientFor: () => ({}) }))
-vi.mock('@/lib/project-batch', () => ({ loadProjectBatch: () => mocks.saved, projectBatchScope: (action: string, chain: number, project: number) => `${action}:${chain}:${project}`, runProjectBatch: mocks.run }))
+vi.mock('@/lib/project-batch', async original => ({ ...await original<typeof import('@/lib/project-batch')>(), loadProjectBatch: () => mocks.saved, projectBatchScope: (action: string, chain: number, project: number) => `${action}:${chain}:${project}`, runProjectBatch: mocks.run }))
 vi.mock('@/lib/store-items', async original => ({ ...await original(), pinStoreItemDrafts: mocks.pinItems }))
 vi.mock('@/lib/jbcenter-ipfs', () => ({ JBCENTER_MAX_IMAGE_BYTES: 1_000_000, JBCENTER_MAX_MEDIA_BYTES: 500_000_000, jbCenterIpfs: { pinImage: mocks.pinImage, pinMedia: mocks.pinImage, pinJson: mocks.pinJson } }))
 vi.mock('@/lib/shop-batch', async original => ({ ...await original(), pendingShopBatch: () => mocks.saved, readShopSnapshot: mocks.snapshot, reverifyShopCall: mocks.reverify, readOriginalShopMetadata: mocks.metadata, readShopTier: mocks.tier }))
@@ -122,6 +122,23 @@ describe('shop batch component journeys', () => {
     expect(renderer.root.findByType(TxProgress).props.complete).toBe(true)
     await act(async () => renderer.unmount())
   })
+  it('reopens a batch with separate links for each fee and only marks the verified destination', async () => {
+    const calls = buildShopAddCalls(targets.map(target => snapshot(target, 'shop-add-items')), ACCOUNT, [{ draft: { ...newDraftItem(), name: 'Original', price: '1' }, encodedIpfsUri: URI }])
+    const paid = `0x${'bc'.repeat(32)}` as Hex
+    const pending = `0x${'de'.repeat(32)}` as Hex
+    mocks.saved = { ...journal('shop-add-items', calls), rounds: calls.map(call => [call.id]), relayrRounds: [0, 1],
+      relayrFees: { 0: { paymentChainId: 8453, paymentHash: paid, paymentStatus: 'confirmed' },
+        1: { paymentChainId: 1, paymentHash: pending, paymentStatus: 'submitted' } },
+      relayrExecutions: { [calls[0].id]: URI } }
+    const renderer = await addModal()
+    const links = renderer.root.findAllByType('a').map(link => link.props.href)
+    expect(links).toEqual(expect.arrayContaining([`https://basescan.org/tx/${paid}`, `https://etherscan.io/tx/${pending}`, `https://etherscan.io/tx/${URI}`]))
+    expect(renderer.root.findAllByType('img').filter(img => img.props.src === '/assets/orange-juice-yoyo.webp')).toHaveLength(1)
+    expect(renderer.root.findByType(TxProgress).props.steps.map((step: { status?: string }) => step.status)).toEqual(['Confirmed', undefined])
+    expect(mocks.run).not.toHaveBeenCalled()
+    await act(async () => renderer.unmount())
+  })
+
   it('reopens a partially confirmed add batch without drafts, re-pinning or new calls', async () => {
     const calls = buildShopAddCalls(targets.map(target => snapshot(target, 'shop-add-items')), ACCOUNT, [{ draft: { ...newDraftItem(), name: 'Original', price: '1' }, encodedIpfsUri: URI }])
     mocks.saved = journal('shop-add-items', calls)

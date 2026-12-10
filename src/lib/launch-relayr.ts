@@ -35,7 +35,7 @@ import {
   readRelayrPendingSessionsForAuthorization,
   relayrChainClient,
   relayrPay,
-  relayrPaymentLabel,
+  chooseRelayrPayment,
   relayrPoll,
   RELAYR_REQUEST_REFRESH_SECONDS,
   relayrHeldMessage,
@@ -60,11 +60,11 @@ import {
   relayrPaymentChains,
   relayrPaymentDetails,
   relayrPaymentOptions,
+  relayrRetryOption,
   relayrProgress,
   relayrRequestStates,
   relayrRequestsDead,
   relayrRequestsVerdict,
-  relayrRetryOption,
   relayrSentPaymentsSnapshot,
   relayrSessionOutcome,
   relayrSupportsChains,
@@ -81,7 +81,6 @@ import { assertNoViewAs } from '@/lib/viewAs'
 import { publicClient } from '@/lib/wallet-core'
 import { chainName } from '@/lib/urn'
 import { withForwarderAuthorizationLock } from '@/lib/forwarder-authorization'
-import { requireFundingChainSelection } from '@/lib/transaction-review'
 import { FlowError } from '@/lib/errors'
 import {
   bundleLaunchMultisigs,
@@ -766,11 +765,8 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
         payments = relayrPaymentOptions(journal.quote!, destinations)
       }
       if (!payments.length) throw new Error('Relayr returned no usable payment options for this launch. Retry to request a new quote; nothing was paid.')
-      const plannedChain = planned && payments.some(option => option.chain === planned!.chainId) ? planned.chainId : undefined
-      if (plannedChain === undefined) onProgress('Choose where to pay for the launch.')
-      const selectedChainId = plannedChain ?? await requireFundingChainSelection(payments.map(option => ({ chainId: option.chain, label: relayrPaymentLabel(option) })), startChainId)
-      payment = payments.find(option => option.chain === selectedChainId)
-      if (!payment) throw new Error('The selected funding chain is not available in this quote. No payment was sent.')
+      onProgress('Choose where to pay for the launch.')
+      payment = await chooseRelayrPayment(payments, planned?.chainId ?? startChainId)
     }
     const paymentChainId = payment.chain
     requireAccount()
@@ -791,7 +787,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       ;({ hash: journal.paymentHash } = await relayrPay({
         payment, account, bundleUuid: journal.quote!.bundle_uuid, destinationChainIds: destinations,
         sent: journal.payments ?? [],
-        ...(planned && !journal.payments?.length ? { planned: { plan: planned.plan, round: planned.round, quote: journal.quote! } } : {}),
+        ...(planned?.chainId === paymentChainId && !journal.payments?.length ? { planned: { plan: planned.plan, round: planned.round, quote: journal.quote! } } : {}),
         reverify: verifySigned,
         locks,
         onSending: async () => {

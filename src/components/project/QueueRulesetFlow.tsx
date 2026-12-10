@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
+import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { rulesetExtraHook, rulesetShop } from "@/lib/ruleset-data-hook";
 import { missingFeedsLabel, probeFeedPairs } from "@/lib/feed-reachability";
 import { DurationSelect } from "@/components/create/DurationSelect";
@@ -54,7 +56,7 @@ import { FormCardSkeleton } from "@/components/LoadingSkeletons";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useWallet } from "@/hooks/useWallet";
 import { useViewedAccount } from "@/hooks/useViewedAccount";
-import { clientFor, runAuthorityCalls, safeOutcomeMessage, type AuthorityCall, type AuthorityResult } from "@/lib/authority";
+import { clientFor, runAuthorityCalls, safeOutcomeMessage, type AuthorityCall, type AuthorityProgress, type AuthorityResult } from "@/lib/authority";
 import { FlowError } from "@/lib/errors";
 import { readAuthorityIdentity } from "@bananapus/nana-sdk-core/safe";
 import { fence, type TabLocks } from "@/lib/tab-locks";
@@ -790,7 +792,7 @@ const keepQueueResult = async (locks: TabLocks, write: () => Promise<unknown>) =
  * `signal` is the flow's: when it aborts, a Safe app proposal's wait for its
  * execution ends.
  */
-export async function submitQueueReview(review: Reviewed, action: QueueAction, onProgress: (message: string) => void, signal: AbortSignal): Promise<AuthorityResult> {
+export async function submitQueueReview(review: Reviewed, action: QueueAction, onProgress: (progress: AuthorityProgress) => void, signal: AbortSignal): Promise<AuthorityResult> {
   const calls = reviewedQueueCalls(review, action);
   const journal = { scope: relayrCallsScope(calls), review, action };
   return withQueueDestinationLocks(review.destinations, async locks => {
@@ -803,7 +805,7 @@ export async function submitQueueReview(review: Reviewed, action: QueueAction, o
     if (calls.length > 1 || staged) await save(journal);
     let submitted = false;
     try {
-      const result = await runAuthorityCalls({ calls, onProgress: progress => onProgress(progress.message), signal, locks });
+      const result = await runAuthorityCalls({ calls, onProgress, signal, locks });
       submitted = true;
       if (staged) {
         // Keep execution hashes while verifying ancestry so a failed read
@@ -858,12 +860,13 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
   const flowSignal = useUnmountSignal();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const feedback = useAuthorityFeedback();
+  const status = feedback.message;
   const [, setDiscards] = useState(0);
-  const session = loadRelayrPendingSession(journal.scope);
+  const session = journal.result ? null : loadRelayrPendingSession(journal.scope);
   const resume = async () => {
     if (!address) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); feedback.setStatus(null);
     try {
       if (address.toLowerCase() !== journal.review.account.toLowerCase()) throw new Error("Connect the wallet that reviewed this ruleset update.");
       const result = await withQueueDestinationLocks(journal.review.destinations, async locks => {
@@ -872,7 +875,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
           if (alias?.scope !== journal.scope || alias.review.account.toLowerCase() !== journal.review.account.toLowerCase()) throw new Error("The saved ruleset review changed. Reopen its original action.");
         }
         // A paid bundle is proven before any recheck, and signed again only by its own calls (ruling R114).
-        const result = journal.result ?? await runAuthorityCalls({ calls: reviewedQueueCalls(journal.review, journal.action), onProgress: progress => setStatus(progress.message), signal: flowSignal(), locks });
+        const result = journal.result ?? await runAuthorityCalls({ calls: reviewedQueueCalls(journal.review, journal.action), onProgress: feedback.onProgress, signal: flowSignal(), locks });
         if (journal.review.destinations.some(destination => destination.configs.length > 1)) {
           await keepQueueResult(locks, () => fence(locks, saveQueueJournal)({ ...journal, result }));
           await verifyQueuedStageOrder(journal.review, result);
@@ -884,11 +887,13 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
     } catch (err) { onError?.(); setError(err instanceof Error ? err.message : "Could not resume the ruleset update."); }
     finally { setBusy(false); }
   };
+  const progress = <SavedAuthorityProgress session={session} progress={feedback.relayrProgress} stopped={!busy} steps={destinationSteps(journal.review.destinations, 'Queue new rules')} />;
   if (!journal.result && session?.discardable) {
     // Resuming stays beside Discard: a paid bundle that ran completes, and the recheck refuses calls that ran.
     return <div className="space-y-3">
-      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); onDiscard(); }} />
+      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); feedback.setStatus(null); onDiscard(); }} />
       {status ? <p className="text-sm text-smoke-700">{status}</p> : null}
+      {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
         {busy ? "Checking saved update…" : "Resume ruleset update"}
@@ -897,6 +902,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
   }
   return <div className="space-y-3">
     <p className="text-sm text-smoke-700">{status ?? (session ? "A ruleset update is awaiting confirmation. Resume its saved bundle before queueing more rules." : "A ruleset update is saved.")}</p>
+    {progress}
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
@@ -1229,7 +1235,8 @@ function RulesetEditorForm({
   const [review, setReview] = useState<Reviewed | null>(null);
   const [flowError, setFlowError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
+  const feedback = useAuthorityFeedback();
+  const { message: status, setStatus } = feedback;
   const [success, setSuccess] = useState(false);
   const [txHash, setTxHash] = useState<`0x${string}` | null>(null);
   const [scheduledStart, setScheduledStart] = useState("");
@@ -1429,14 +1436,14 @@ function RulesetEditorForm({
     const recoveryKey = queueRecoveryKey(chainId, projectId);
     try {
       if (pendingQueueScope(recoveryKey)) { onPending(); return; }
-      const result = await submitQueueReview(review, action, setStatus, flowSignal());
+      const result = await submitQueueReview(review, action, feedback.onProgress, flowSignal());
       invalidateConfirmedPreparation(queryClient, result, review.destinations.map(item => item.chainId), QUEUE_PREPARATION_KEYS);
       setTxHash(result.directResults[0] ?? null);
-      setStatus(safeOutcomeMessage(result, queueSuccessCopy(action, review.configs[0].mustStartAtOrAfter)));
+      feedback.finish(result, safeOutcomeMessage(result, queueSuccessCopy(action, review.configs[0].mustStartAtOrAfter)));
       setSuccess(true);
     } catch (err) {
       invalidateProjectPreparation(queryClient, review.destinations.map(item => item.chainId), QUEUE_PREPARATION_KEYS);
-      setStatus(null); setFlowError(err instanceof Error ? err.message : "Could not queue the rules.");
+      setFlowError(err instanceof Error ? err.message : "Could not queue the rules.");
       if (pendingQueueScope(recoveryKey)) onPending();
     } finally { setBusy(false); }
   };
@@ -1772,10 +1779,11 @@ function RulesetEditorForm({
       {review ? (
         <TxProgress
           open
-          title={success ? "Rules queued" : "Confirm new rules"}
+          title={success ? feedback.queued ? "Multisig action recorded" : "Rules queued" : "Confirm new rules"}
           rows={reviewRows}
-          steps={[{ title: "Queue new rules" }]}
-          activeIndex={busy ? 0 : -1}
+          steps={destinationSteps(review.destinations, "Queue new rules")}
+          relayrProgress={feedback.relayrProgress}
+          activeIndex={feedback.index ?? -1}
           status={status}
           error={flowError}
           busy={busy}

@@ -15,6 +15,13 @@ import { TxProgress } from '@/components/ui/TxProgress'
 export default function TallConfirmProofPage() {
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
+  if (ready && new URLSearchParams(window.location.search).has('signing')) {
+    return <TxProgress open busy onClose={() => {}} title="Confirm ERC-20 deployment"
+      rows={[{ label: 'Token name', value: 'Juicebox SOS' }, { label: 'Symbol', value: 'SOS' }]}
+      steps={['Ethereum', 'Base', 'Arbitrum', 'Optimism'].map(chain => ({ title: `Deploy the ERC-20 on ${chain}` }))}
+      activeIndex={3} relayrProgress={{ callIndexes: [0, 1, 2, 3], event: { phase: 'signing', current: 4, total: 4, chainId: 10 } }}
+      status="Review and sign 4/4 chain requests…" />
+  }
   return (
     <main data-ready={ready ? 'true' : 'false'}>
       {ready ? (

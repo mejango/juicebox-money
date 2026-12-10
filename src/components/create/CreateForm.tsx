@@ -160,7 +160,7 @@ import {
 } from "./ui";
 import { MultiChainSelect } from "@/components/ChainSelect";
 import { ChainIcon } from "@/components/ChainIcon";
-import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
+import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import {
@@ -2740,8 +2740,6 @@ export function CreateForm() {
   const journal = activeLaunchSession?.relayr;
   const relayrFundingStarted = journal && relayrLaunchInFlight(journal.phase);
   const waitingForLaunch = journal?.phase === "submitted" || journal?.phase === "executing";
-  const fundingName = journal?.paymentChainId ? chainName(journal.paymentChainId) : undefined;
-  const fundingUrl = journal?.paymentChainId && journal.paymentHash ? etherscanTxUrl(journal.paymentChainId, journal.paymentHash) : null;
   const showSignatures = usesRelayr && !relayrFundingStarted &&
     selected.every(id => !statuses[id] || ["pending", "signing"].includes(statuses[id].phase));
   const launchSteps = selected.map((chainId): TxStep => {
@@ -2913,14 +2911,8 @@ export function CreateForm() {
       }
       activeIndex={launchActiveIndex}
       status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : waitingForLaunch ? (
-        <>
-          <PaymentProcessingArtwork />
-          <span className="mt-2 block text-center">
-            {journal.phase === "executing" ? "Payment confirmed." : `Payment submitted${fundingName ? ` on ${fundingName}` : ""}.`}{" "}
-            {launchLocked ? (journal.phase === "executing" ? "Checking each launch onchain." : "Confirming onchain…") : "Check again for the latest status."}
-          </span>
-          {fundingUrl ? <a href={fundingUrl} target="_blank" rel="noreferrer" className="mt-1 block text-center underline">View payment{fundingName ? ` on ${fundingName}` : ""}</a> : null}
-        </>
+        <RelayrPaymentProgress receiptConfirmed={journal.phase === "executing"} paymentStatus={journal.phase === "executing" ? "confirmed" : "submitted"}
+          paymentChainId={journal.paymentChainId ?? null} paymentHash={journal.paymentHash ?? null} stopped={!launchLocked} />
       ) : relayrProgress}
       error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
       busy={launchLocked}

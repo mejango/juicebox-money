@@ -1,3 +1,7 @@
+import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
+import type { RelayrStepProgress } from '@/lib/relayr'
+import { RelayrPaymentProgress, type RelayrPaymentState } from './RelayrPaymentProgress'
+
 export type TxStep = {
   /** Stable list key; falls back to the title when it is a plain string. */
   key?: string
@@ -31,6 +35,54 @@ export function withUnconfirmedStep(steps: readonly TxStep[], index: number, unc
   )
 }
 
+/** A signature is a completed authorization. Only the action's verified result confirms execution. */
+function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorOutcomes }: RelayrStepProgress, stopped: boolean) {
+  const signing = event.phase === 'signing' || event.phase === 'signed'
+  const signedCount = signing ? event.current - (event.phase === 'signing' ? 1 : 0)
+    : event.phase === 'executing' ? event.signedCount ?? 0 : callIndexes.length
+  const requests = steps.map((step, index): TxStep => {
+    const position = callIndexes.indexOf(index)
+    if (position < 0) {
+      const prior = priorOutcomes?.[index]
+      if (!prior) return { ...step, state: step.state ?? 'pending' }
+      return { ...step, state: prior === 'confirmed' || prior === 'executed' ? 'complete' : 'pending',
+        status: prior[0].toUpperCase() + prior.slice(1) }
+    }
+    const destination = event.phase === 'executing' ? event.destinations?.[position] : null
+    if (destination?.hash) {
+      const url = explorerTxUrl(destination.chainId, destination.hash)
+      const status = url ? <a href={url} target="_blank" rel="noreferrer" className="underline"
+        aria-label={`View reported transaction on ${displayChainName(destination.chainId)}`}>Checking transaction</a> : 'Checking transaction'
+      return { ...step, state: 'pending', status }
+    }
+    if (position < signedCount) return { ...step, state: 'complete', status: 'Signed' }
+    if (event.phase === 'signing' && position === event.current - 1) {
+      return { ...step, state: stopped ? 'pending' : 'active', status: stopped ? 'Signature not confirmed' : 'Sign in wallet' }
+    }
+    return { ...step, state: 'pending' }
+  })
+
+  const funded: RelayrPaymentState | undefined =
+    event.phase === 'executing' ? {
+      paymentChainId: event.paymentChainId ?? null, paymentHash: event.paymentHash,
+      paymentStatus: event.paymentStatus ?? (event.paymentHash ? 'submitted' : 'unpaid'),
+    } : event.phase === 'payment-confirmed' || event.phase === 'payment-submitted' ? {
+      paymentChainId: event.payment.chain, paymentHash: event.paymentHash,
+      paymentStatus: event.phase === 'payment-confirmed' ? 'confirmed' : 'submitted',
+    } : undefined
+  const receiptConfirmed = event.phase === 'payment-confirmed' || (event.phase === 'executing' && event.receiptConfirmed === true)
+  const chain = event.phase === 'paying' ? event.payment.chain : funded?.paymentChainId
+  const payment: TxStep = {
+    key: 'relayr-funding',
+    title: chain == null ? 'Network payment' : `Network payment on ${displayChainName(chain)}`,
+    state: signing ? 'pending' : receiptConfirmed ? 'complete' : funded?.paymentStatus === 'reverted' ? 'failed' : stopped ? 'pending' : 'active',
+    status: signing ? undefined : event.phase === 'quoting' ? 'Getting quotes' : event.phase === 'choosing' ? 'Choose a network'
+      : event.phase === 'paying' ? (stopped ? 'Payment not confirmed' : 'Confirm in wallet')
+      : receiptConfirmed ? 'Paid' : funded?.paymentStatus === 'submitted' ? 'Submitted' : funded?.paymentStatus === 'reverted' ? 'Reverted' : 'Checking payment',
+  }
+  return { steps: [...requests, payment], funded, receiptConfirmed }
+}
+
 /**
  * The wallet-prompt queue for a multi-transaction flow, shown before the first
  * prompt so a signer knows how many are coming and why. Steps are strictly
@@ -38,22 +90,28 @@ export function withUnconfirmedStep(steps: readonly TxStep[], index: number, unc
  * finished passes `steps.length`. Pass -1 while nothing is running yet.
  */
 export function TxSteps({
-  steps,
+  steps: plannedSteps,
+  relayrProgress,
+  stopped = false,
   activeIndex,
   intro,
   ariaLabel,
   className = 'mt-3 rounded-xl border border-smoke-200 bg-white p-3',
 }: {
   steps: readonly TxStep[]
+  relayrProgress?: RelayrStepProgress
+  stopped?: boolean
   activeIndex: number
   intro?: string
   ariaLabel?: string
   className?: string
 }) {
+  const relay = relayrProgress ? relayWalletSteps(plannedSteps, relayrProgress, stopped) : null
+  const steps = relay?.steps ?? plannedSteps
   return (
     <div className={className} aria-label={ariaLabel}>
       <p className="text-xs leading-relaxed text-smoke-600">
-        {intro ??
+        {(relayrProgress?.callIndexes.length ? 'Sign each request, then choose where to pay the network fee.' : intro) ??
           (steps.length === 1
             ? 'Your wallet will ask for one action.'
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}
@@ -111,6 +169,7 @@ export function TxSteps({
           )
         })}
       </ol>
+      {relay?.funded ? <RelayrPaymentProgress {...relay.funded} stopped={stopped} receiptConfirmed={relay.receiptConfirmed} /> : null}
     </div>
   )
 }

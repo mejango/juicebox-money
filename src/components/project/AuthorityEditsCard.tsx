@@ -61,6 +61,8 @@ import {
 import { fence, type TabLocks } from '@/lib/tab-locks'
 import { loadRelayrPendingSession, relayrCallsScope } from '@/lib/relayr'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
+import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
+import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { useAuthorityRun } from '@/hooks/useAuthorityRun'
 import { connectAssetNames, connectChainCandidates, planChainConnection } from '@/lib/connect-chain'
 import { destinationJournal } from '@/lib/destination-journal'
@@ -718,7 +720,8 @@ export function MetadataEditor({
   const [autoStart, setAutoStart] = useState(!frozen)
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
+  const feedback = useAuthorityFeedback()
+  const { message: status, setStatus } = feedback
   const [error, setError] = useState<string | null>(null)
 
   // This first-chain read only prefills the optional custom-property replacement.
@@ -922,8 +925,8 @@ export function MetadataEditor({
         // A paid bundle is proven before any recheck, and signed again only by its own calls (ruling R114).
         await saveMetadataReview(frozen, locks)
         const calls = metadataReviewCalls(frozen)
-        const result = await runAuthorityCalls({ calls, onProgress: progress => setStatus(progress.message), signal: flowSignal(), locks })
-        setStatus(outcomeMessage(result, `Project metadata updated on ${calls.length} chain${calls.length === 1 ? '' : 's'}.`))
+        const result = await runAuthorityCalls({ calls, onProgress: feedback.onProgress, signal: flowSignal(), locks })
+        feedback.finish(result, outcomeMessage(result, `Project metadata updated on ${calls.length} chain${calls.length === 1 ? '' : 's'}.`))
         removeMetadataReview(frozen)
         setDone(true)
         // Display refresh failure cannot change the completed transaction outcome.
@@ -1142,13 +1145,11 @@ export function MetadataEditor({
       {reviewed ? (
         <TxProgress
           open
-          title={done ? 'Project metadata updated' : 'Confirm project metadata'}
+          title={done ? feedback.queued ? 'Multisig action recorded' : 'Project metadata updated' : 'Confirm project metadata'}
           rows={frozen?.rows ?? []}
-          steps={(frozen?.destinations ?? []).map(row => ({
-            key: String(row.chainId),
-            title: `Set project metadata on ${chainName(row.chainId)}`,
-          }))}
-          activeIndex={busy ? 0 : -1}
+          steps={destinationSteps(frozen?.destinations ?? [], 'Set project metadata')}
+          relayrProgress={feedback.relayrProgress}
+          activeIndex={feedback.index ?? -1}
           status={status}
           error={discardable ? null : error}
           busy={busy}
@@ -1157,6 +1158,7 @@ export function MetadataEditor({
           next={!busy && !done ? { label: error ? 'Retry' : autoStart ? 'Review again' : 'Continue saved update', onClick: () => void submit() } : null}
           onClose={closeReview}
         >
+          {!done && !feedback.relayrProgress ? <SavedAuthorityProgress session={discardSession} stopped={!busy} /> : null}
           {/* Its retry stays beside Discard: the recheck refuses calls that ran, and a paid bundle that ran completes. */}
           {discardable && frozen ? <RelayrDiscard scope={frozen.scope} reason={discardable} paymentUnmatched={discardSession?.paymentUnmatched} onDiscarded={discarded} /> : null}
         </TxProgress>

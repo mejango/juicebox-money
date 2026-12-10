@@ -14,6 +14,7 @@ import {
 import {
   decodeFunctionResult,
   encodeFunctionData,
+  formatEther,
   isAddress,
   isAddressEqual,
   isHash,
@@ -25,7 +26,7 @@ import {
   type TransactionReceipt,
 } from 'viem'
 import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
-import { fundingChainLabel, requireFundingChainSelection } from '@/lib/transaction-review'
+import { requireFundingChainSelection } from '@/lib/transaction-review'
 import { loadReviewEngine, loadReviewedSendDeps } from '@/lib/preload-review'
 import type { ReviewContextRow, ReviewedPlan } from '@bananapus/nana-sdk-core/review'
 import {
@@ -837,8 +838,8 @@ export function clearRelayrPendingSession(scope: string): void {
 }
 
 export type RelayrProgress =
-  | { phase: 'signing'; current: number; total: number; chainId: number }
-  | { phase: 'quoting' }
+  | { phase: 'signing' | 'signed'; current: number; total: number; chainId: number }
+  | { phase: 'quoting' | 'choosing' }
   | { phase: 'paying'; payment: RelayrPayment }
   | {
       phase: 'payment-submitted'
@@ -859,7 +860,19 @@ export type RelayrProgress =
       records: RelayrTransactionRecord[]
       bundleUuid: string
       paymentHash: Hex | null
+      paymentChainId?: number | null
+      paymentStatus?: RelayrPendingSession['paymentStatus']
+      receiptConfirmed?: boolean
+      signedCount?: number
+      destinations?: readonly { chainId: number; hash: Hex | null }[]
     }
+
+/** Positions of one relay group's requests in the action's displayed call list, in signing order. */
+export type RelayrStepProgress = {
+  event: RelayrProgress
+  callIndexes: readonly number[]
+  priorOutcomes?: Readonly<Record<number, 'confirmed' | import('@/lib/safe').SafeCallResult['status']>>
+}
 
 /** Relayr requires an ordinary wallet in the context captured before review. */
 function captureRelayrWallet(account: Address, chainId: JBChainId): () => void {
@@ -1063,7 +1076,18 @@ export async function relayrPostBundle(
 
 export function relayrPaymentLabel(payment: RelayrPayment): string {
   const chain = SUPPORTED_CHAINS.find(item => item.id === Number(payment.chain))
-  return fundingChainLabel(chain?.name ?? `Chain ${payment.chain}`, BigInt(payment.amount))
+  return `${chain?.name ?? `Chain ${payment.chain}`} (${formatEther(BigInt(payment.amount))} ETH)`
+}
+
+/** The reviewed chain is a preference. Only explicit confirmation selects an exact fresh offer. */
+export async function chooseRelayrPayment(options: readonly RelayrPayment[], preferredChainId?: number): Promise<RelayrPayment> {
+  const chainId = await requireFundingChainSelection(
+    options.map(option => ({ chainId: option.chain, label: relayrPaymentLabel(option) })),
+    preferredChainId,
+  )
+  const payment = options.find(option => option.chain === chainId)
+  if (!payment) throw new Error('Choose one of the quoted funding chains.')
+  return payment
 }
 
 /**
@@ -1159,6 +1183,15 @@ export async function relayrPay({
   const assertWallet = captureRelayrWallet(expectedAccount, chainId)
   const assertReadyToPay = () => {
     assertWallet()
+    readReviewed()
+  }
+  // A retry can only fund the same quote. Verify the earlier payments before offering it again.
+  if (sent.length) {
+    const assertRetryWallet = captureRelayrWallet(expectedAccount, (getAccount(wagmiConfig).chainId ?? chainId) as JBChainId)
+    await requireRelayrRetry(relayrChainClient, { payments: sent, from: expectedAccount, bundleUuid })
+    assertRetryWallet()
+    await chooseRelayrPayment([payment], chainId)
+    assertRetryWallet()
     readReviewed()
   }
   if (!reverifyBeforeSendOnly) await reverify?.()
@@ -1521,6 +1554,18 @@ async function verifySavedRelayrDestinations(
   })
 }
 
+/** Display only hashes reported for the quote's exact destination IDs, in request order. */
+function reportedDestinations(saved: RelayrPendingSession, records: RelayrTransactionRecord[]) {
+  const bindings = saved.expectedTransactions
+  if (!bindings || bindings.length !== saved.expectedCount || !bindings.every((binding, index) =>
+    binding && typeof binding.txUuid === 'string' && binding.chain === saved.chainIds[index])) return undefined
+  return bindings.map(({ chain, txUuid }) => {
+    const matches = records.filter(record => typeof record?.tx_uuid === 'string' && record.tx_uuid.toLowerCase() === txUuid.toLowerCase())
+    const record = matches.length === 1 && relayrRecordChain(matches[0]) === chain ? matches[0] : null
+    return { chainId: chain, hash: record ? relayrDestinationHash(record) : null }
+  })
+}
+
 /**
  * Resume a persisted payment attempt using only its original quote and exact
  * receipts. `reverted` is a read of a reverted session's bundle already made.
@@ -1549,7 +1594,8 @@ async function resumeSavedRelayrSession(
   const reportProgress = (records: RelayrTransactionRecord[]) => {
     const progress = relayrProgress(records, saved.expectedCount)
     onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-      records, bundleUuid: saved.bundleUuid, paymentHash: saved.paymentHash })
+      records, bundleUuid: saved.bundleUuid, paymentHash: saved.paymentHash, paymentChainId: saved.paymentChainId,
+      paymentStatus: saved.paymentStatus, signedCount: saved.publishedEntries?.length, destinations: reportedDestinations(saved, records) })
   }
   reportProgress(saved.records)
   if (saved.paymentStatus === 'unpaid') {
@@ -1875,6 +1921,7 @@ async function executeRelayrCalls({
       : await signForwardedRequest(calls[index], account, undefined, undefined, plan, locks)
     entries.push(signed.entry)
     nonces?.push(signed.nonce.toString())
+    onProgress?.({ phase: 'signed', current: index + 1, total: calls.length, chainId: calls[index].chainId })
     await reverify?.()
   }
   // Requests signed again need a new quote; the old one can no longer run.
@@ -1885,13 +1932,14 @@ async function executeRelayrCalls({
   if (repaying) {
     // A quote that was paid before is never replaced: it is paid again, with
     // exactly the option it used, and only when the SDK's retry rule clears it.
-    payment = relayrRetryOption(repaying.payments, repaying.paymentOptions)
     if (!repaying.paymentOptions || !repaying.expectedTransactions) {
       throw new Error('This Relayr quote cannot be paid again from its saved record. Keep it pending; do not pay again.')
     }
     session = repaying
     quote = { bundle_uuid: repaying.bundleUuid, payment_info: repaying.paymentOptions,
       transactions: repaying.records, expectedTransactions: repaying.expectedTransactions }
+    onProgress?.({ phase: 'choosing' })
+    payment = relayrRetryOption(repaying.payments, quote.payment_info)
   } else {
     session = {
       bundleUuid: 'publication-pending', paymentHash: null, paymentChainId: null, paymentStatus: 'unpaid',
@@ -1915,15 +1963,9 @@ async function executeRelayrCalls({
     if (unkept) throw new Error('Relayr offered more payment options than this action can keep. Nothing was paid; try again for a new quote.')
     const options = relayrPaymentOptions(quote, destinations)
     if (!options.length) throw new Error('Relayr returned no supported payment option in the destinations’ network family.')
-    const selectedChain = paymentChainId ?? (planned && options.some(option => option.chain === planned.chainId) ? planned.chainId : undefined) ?? await requireFundingChainSelection(
-      options.map(option => ({ chainId: option.chain, label: relayrPaymentLabel(option) })),
-      preferredPaymentChainId,
-    )
-    const selected = options.find(option => option.chain === selectedChain)
-    if (!selected) throw new Error('Relayr returned no payment option on your selected funding chain. Nothing was paid.')
-    payment = selected
+    onProgress?.({ phase: 'choosing' })
+    payment = await chooseRelayrPayment(options, paymentChainId ?? planned?.chainId ?? preferredPaymentChainId)
   }
-  onProgress?.({ phase: 'paying', payment })
   session = {
     ...session,
     bundleUuid: quote.bundle_uuid,
@@ -1952,10 +1994,11 @@ async function executeRelayrCalls({
       payment, account, bundleUuid: quote.bundle_uuid, destinationChainIds: destinations,
       sent: session.payments ?? [],
       note: paidBefore,
-      ...(planned && !repaying ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
+      ...(planned?.chainId === payment.chain && !repaying ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
       reverify: verifyBeforePayment,
       locks,
       onSending: async () => {
+        onProgress?.({ phase: 'paying', payment })
         const current = pendingScope ? loadRelayrPendingSession(pendingScope) : null
         if (current && (!relayrSessionAwaitsPayment(current) || current.bundleUuid !== quote.bundle_uuid)) {
           throw new Error('Another payment attempt is saved for this action. Check the original bundle before continuing.')
@@ -1995,7 +2038,8 @@ async function executeRelayrCalls({
       if (pendingScope) session = await save(pendingScope, session)
       const progress = relayrProgress(next, calls.length)
       onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-        records: next, bundleUuid: quote.bundle_uuid, paymentHash })
+        records: next, bundleUuid: quote.bundle_uuid, paymentHash, paymentChainId: payment.chain,
+        paymentStatus: 'confirmed', receiptConfirmed: true, signedCount: entries.length, destinations: reportedDestinations(session, next) })
     }, 2_500, 5 * 60_000)
   } catch (error) {
     if (error instanceof RelayrExecutionError && error.records.length) records = error.records

@@ -1,5 +1,7 @@
 'use client'
 
+import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
+import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { destinationJournal } from '@/lib/destination-journal'
 import {
   JBCoreContracts,
@@ -43,7 +45,7 @@ import { RelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { splitHookProblem } from '@/lib/split-hook-check'
-import { clientFor, runAuthorityCalls, safeOutcomeMessage, type AuthorityCall, type AuthorityResult } from '@/lib/authority'
+import { clientFor, runAuthorityCalls, safeOutcomeMessage, type AuthorityCall, type AuthorityProgress, type AuthorityResult } from '@/lib/authority'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
 import { fence, type TabLocks } from '@/lib/tab-locks'
 import { loadRelayrPendingSession, relayrCallsScope } from '@/lib/relayr'
@@ -406,7 +408,7 @@ const withSplitLocks = <T,>(destinations: SplitReview['destinations'], run: (loc
  * `signal` is the flow's: when it aborts, a Safe app proposal's wait for its
  * execution ends.
  */
-export async function submitSplitReview(plan: SplitReview, onProgress: (message: string) => void, signal: AbortSignal): Promise<AuthorityResult> {
+export async function submitSplitReview(plan: SplitReview, onProgress: (progress: AuthorityProgress) => void, signal: AbortSignal): Promise<AuthorityResult> {
   const journal = { scope: relayrCallsScope(reviewedSplitCalls(plan)), review: plan }
   return withSplitLocks(plan.destinations, async locks => {
     for (const destination of plan.destinations) {
@@ -414,7 +416,7 @@ export async function submitSplitReview(plan: SplitReview, onProgress: (message:
     }
     if (plan.destinations.length > 1) await fence(locks, saveSplitJournal)(journal)
     try {
-      const result = await runAuthorityCalls({ calls: reviewedSplitCalls(plan), onProgress: progress => onProgress(progress.message), signal, locks })
+      const result = await runAuthorityCalls({ calls: reviewedSplitCalls(plan), onProgress, signal, locks })
       clearSplitJournal(journal)
       return result
     } catch (error) {
@@ -437,12 +439,13 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
   const flowSignal = useUnmountSignal()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
+  const feedback = useAuthorityFeedback()
+  const status = feedback.message
   const [, setDiscards] = useState(0)
   const session = loadRelayrPendingSession(journal.scope)
   const resume = async () => {
     if (!address) return
-    setBusy(true); setError(null)
+    setBusy(true); setError(null); feedback.setStatus(null)
     try {
       if (address.toLowerCase() !== journal.review.account.toLowerCase()) throw new Error('Connect the wallet that reviewed this split update.')
       const result = await withSplitLocks(journal.review.destinations, async locks => {
@@ -451,7 +454,7 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
           if (alias?.scope !== journal.scope || alias.review.account.toLowerCase() !== journal.review.account.toLowerCase()) throw new Error('The saved split review changed. Reopen its original action.')
         }
         // A paid bundle is proven before any recheck, and signed again only by its own calls (ruling R114).
-        const result = await runAuthorityCalls({ calls: reviewedSplitCalls(journal.review), onProgress: progress => setStatus(progress.message), signal: flowSignal(), locks })
+        const result = await runAuthorityCalls({ calls: reviewedSplitCalls(journal.review), onProgress: feedback.onProgress, signal: flowSignal(), locks })
         clearSplitJournal(journal)
         return result
       })
@@ -459,11 +462,13 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
     } catch (err) { onError?.(); setError(err instanceof Error ? err.message : 'Could not resume the split update.') }
     finally { setBusy(false) }
   }
+  const progress = <SavedAuthorityProgress session={session} progress={feedback.relayrProgress} stopped={!busy} steps={destinationSteps(journal.review.destinations, `Edit ${journal.review.title}`)} />
   if (session?.discardable) {
     // Resuming stays beside Discard: a paid bundle that ran completes, and the recheck refuses calls that ran.
     return <div className="mt-3 space-y-3 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
-      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); onDiscard() }} />
+      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); feedback.setStatus(null); onDiscard() }} />
       {status ? <p className="text-sm text-smoke-700">{status}</p> : null}
+      {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
         {busy ? 'Checking saved update…' : 'Resume split update'}
@@ -472,6 +477,7 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
   }
   return <div className="mt-3 space-y-3 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
     <p className="text-sm text-smoke-700">{status ?? (session ? 'A split update is saved. Resume it before editing these recipients again.' : 'A split update is saved.')}</p>
+    {progress}
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
@@ -703,7 +709,8 @@ function EditSplitsModal({
   const [baseline, setBaseline] = useState<string | null>(null)
   const [flowError, setFlowError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
+  const feedback = useAuthorityFeedback()
+  const { message: status, setStatus } = feedback
   const [success, setSuccess] = useState(false)
   // The exact splits frozen at review, so what's confirmed is what's sent.
   const [plan, setPlan] = useState<SplitReview | null>(null)
@@ -920,9 +927,9 @@ function EditSplitsModal({
     }
     setFlowError(null); setBusy(true); setStatus('Rechecking the split recipients…')
     try {
-      const result = await submitSplitReview(plan, setStatus, flowSignal())
+      const result = await submitSplitReview(plan, feedback.onProgress, flowSignal())
       invalidateConfirmedPreparation(queryClient, result, plan.destinations.map(item => item.chainId), SPLIT_PREPARATION_KEYS)
-      setStatus(safeOutcomeMessage(result, `${title} updated. This page picks it up in about a minute.`))
+      feedback.finish(result, safeOutcomeMessage(result, `${title} updated. This page picks it up in about a minute.`))
       setSuccess(true)
     } catch (err) {
       invalidateProjectPreparation(queryClient, plan.destinations.map(item => item.chainId), SPLIT_PREPARATION_KEYS)
@@ -1091,10 +1098,11 @@ function EditSplitsModal({
             <TxProgress
               open
               preparing={!plan}
-              title={success ? 'Splits saved' : 'Confirm splits'}
+              title={success ? feedback.queued ? 'Multisig action recorded' : 'Splits saved' : 'Confirm splits'}
               rows={reviewRows}
-              steps={[{ title: `Edit ${title}` }]}
-              activeIndex={busy ? 0 : -1}
+              steps={destinationSteps(plan?.destinations ?? [], `Edit ${title}`)}
+              relayrProgress={feedback.relayrProgress}
+              activeIndex={feedback.index ?? -1}
               status={!plan ? 'Reading the live splits…' : status}
               error={flowError}
               busy={busy}

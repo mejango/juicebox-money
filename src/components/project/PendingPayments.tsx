@@ -6,8 +6,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { formatUnits, isAddressEqual, type Address } from 'viem'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
+import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { chainName } from '@/lib/urn'
 import { getProjectsByRefs } from '@/lib/bendystraw'
@@ -17,7 +17,7 @@ import { mapConcurrentChecks } from '@/lib/concurrent-checks'
 import type { RawAttempt } from '@/lib/raw-relayr'
 import { useLinkedDeployments } from '@/lib/sucker-group'
 import { fetchPendingPaymentsAcross, loadPendingPaymentBatch, PENDING_PAYMENT_ACTION, pendingPaymentCall, pendingPaymentId, pendingPaymentOutcome, reconcilePendingPayment, reviewPendingPayment, reverifyPendingPayment, type PendingPaymentPass, type ReviewedPayment } from '@/lib/pending-payments'
-import { isReplaceableProjectBatch, loadProjectBatch, projectBatchRecoveryReason, recheckProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
+import { isReplaceableProjectBatch, loadProjectBatch, projectBatchRecoveryReason, recheckProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 
 const subscribeHydration = () => () => {}
 const clientHydrated = () => true
@@ -36,7 +36,6 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
   const { deployments: chains, line } = useLinkedDeployments([chainId, projectId], listed)
   const { address, isConnected, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const queryClient = useQueryClient()
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated)
   const scope = projectBatchScope(PENDING_PAYMENT_ACTION, chainId, projectId)
@@ -47,6 +46,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
   const [complete, setComplete] = useState(false)
   const [calls, setCalls] = useState<ProjectBatchCall[] | null>(null)
   const [account, setAccount] = useState<Address | null>(null)
+  const batchRun = useProjectBatchRun()
   const [saved, setSaved] = useState<ProjectBatch | null>(null)
   const [savedSelection, setSavedSelection] = useState<ProjectBatch | null>(null)
   const [needsReview, setNeedsReview] = useState(false)
@@ -168,8 +168,8 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
     const cancel = new AbortController()
     cancelQuote.current = cancel
     try {
-      const result = await runProjectBatch({ scope: savedSelection?.scope ?? scope, action: savedSelection?.action ?? PENDING_PAYMENT_ACTION, account: address, calls, expectedBatchId: savedSelection?.id, replaceDraft,
-        title: 'Retry payments', reverify: reverifyPendingPayment, acceptRevertedTransactions: true, signal: AbortSignal.any([flowSignal(), cancel.signal]),
+      const result = await batchRun.run({ scope: savedSelection?.scope ?? scope, action: savedSelection?.action ?? PENDING_PAYMENT_ACTION, account: address, calls, expectedBatchId: savedSelection?.id, replaceDraft,
+        title: 'Retry payments', reverify: reverifyPendingPayment, acceptRevertedTransactions: true, signal: cancel.signal,
         onBeforePayment: () => { if (cancelQuote.current === cancel) setActivity('paying') },
         onAttempts: states => {
           setAttempts(states)
@@ -263,19 +263,20 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       </ul>
       {error && !open ? <p className="mt-2 text-sm text-red-600">{transactionMessage(error)}</p> : null}
     </details>
-    <TxProgress open={open} title={complete ? 'Payments finished' : 'Retry payments'} rows={reviewedRows}
+    <TxProgress relayrProgress={batchRun.progress} open={open} title={complete ? 'Payments finished' : 'Retry payments'} rows={reviewedRows}
       steps={(calls ?? []).map(call => {
         const attempt = attempts[call.id]
         return { key: call.id, title: `${chainName(call.chainId)}: ${call.label}`,
           ...(attempt ? { state: ATTEMPT_STATE[attempt], status: ATTEMPT_LABEL[attempt] } : {}) }
       })}
       stepsIntro="Pay network fees only. Each payment has its own result."
-      activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={status} error={discard.active ? null : error}
+      activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error}
       onCancel={activity === 'quoting' ? () => { cancelQuote.current?.abort(); setActivity('idle'); setStatus('Cancelled. Nothing was paid.') } : undefined}
       onClose={() => { if (!busy) { setOpen(false); discard.reset() } }}
       start={!needsReview && calls?.length ? () => void submit() : undefined}
       next={!complete && !busy ? { label: savedSelection ? 'Resume saved batch' : 'Retry', onClick: () => void submit(), disabled: needsReview || !calls?.length || discard.active } : null}>
       {needsReview && !complete && !busy ? <button type="button" className="btn-secondary min-h-[40px] px-3 text-sm" onClick={() => { setOpen(false); discard.reset(); begin(available) }}>Review again</button> : null}
+      <ProjectBatchTransactions active={!!batchRun.progress} batch={complete ? batchRun.finished : savedSelection} />
       {discard.element}
     </TxProgress>
   </section>

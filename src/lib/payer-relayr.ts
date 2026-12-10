@@ -15,10 +15,10 @@ import { reviewedSendDeps } from '@/lib/reviewed-send'
 import { isSafeConnection, SAFE_NONCE_GUIDANCE, waitForSafeExecutionHash } from '@/lib/safe-connector'
 import { SAFE_EXEC_ABI, safeExecutionResult } from '@/lib/safe-service-config'
 import { isSafeExecutionSuccessLog } from '@/lib/safe'
-import { withRelayrScopeLock } from '@/lib/relayr'
+import { withRelayrScopeLock, type RelayrProgress } from '@/lib/relayr'
 import { fence, type TabLocks } from '@/lib/tab-locks'
 import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSentPaymentsSnapshot, relayrSupportsChains, type RelayrEntry, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
-import { isRawRelayrPhase, runRawRelayrLifecycle, type RawRelayrPhase } from '@/lib/raw-relayr-lifecycle'
+import { isRawRelayrPhase, runRawRelayrLifecycle, type RawRelayrState, type RawRelayrPhase } from '@/lib/raw-relayr-lifecycle'
 
 const PREFIX = 'jb-payer-deploy-v1:'
 const MAX_JOURNAL_BYTES = 100_000
@@ -73,6 +73,7 @@ export type PayerDeploymentSession = {
   quote?: RelayrQuote
   paymentHash?: Hex
   paymentChainId?: number
+  feeReceipt?: RawRelayrState['feeReceipt']
   /** Every payment sent for the quote, as relayrPaymentDetails authenticated it, under the hash it was mined. */
   payments?: RelayrSentPayment[]
   records: RelayrTransactionRecord[]
@@ -436,7 +437,7 @@ const PAYER_SETTLED_CONFIRMING = 'The payer deployment went through. It is still
  * is uncertain. `signal` is the flow's: when it aborts, a wait for a Safe to
  * execute a deployment ends, and the deployment stays submitted.
  */
-export async function runPayerDeployments(review: PayerDeploymentSession, onUpdate: (session: PayerDeploymentSession) => void, signal: AbortSignal): Promise<PayerDeploymentSession> {
+export async function runPayerDeployments(review: PayerDeploymentSession, onUpdate: (session: PayerDeploymentSession) => void, signal: AbortSignal, onProgress?: (event: RelayrProgress) => void): Promise<PayerDeploymentSession> {
   const startChainId = getAccount(wagmiConfig).chainId
   const walletGuards = review.calls.map(call => captureWalletContext(wagmiConfig, { account: review.account, chainId: call.chainId }))
   return locked(aliases(review), async locks => {
@@ -483,7 +484,7 @@ export async function runPayerDeployments(review: PayerDeploymentSession, onUpda
     }
     if (session.transport === 'relayr') {
       const pollError = await runRawRelayrLifecycle({
-        session, entries: session.calls.map(entryOf), preferredPaymentChainId: startChainId,
+        session, entries: session.calls.map(entryOf), preferredPaymentChainId: startChainId, onProgress,
         ...(plan && payOn ? { planned: { plan, round: session.id, chainId: payOn } } : {}),
         checked: {
           stillSaved: () => { const now = readJournal(session.id); return !!now && !now.archived && now.phase !== 'complete' },

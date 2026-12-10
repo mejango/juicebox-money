@@ -9,15 +9,15 @@ import type { Address } from 'viem'
 import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
+import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { StoreEditor, itemOk, newDraftItem, type DraftItem, type StoreCategory } from '@/components/create/StoreEditor'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { shortError } from '@/lib/errors'
 import { pinStoreItemDrafts, type PinnedStoreItemDraft } from '@/lib/store-items'
 import { byChainOrder } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
-import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
+import { loadProjectBatch, projectBatchScope, type ProjectBatch } from '@/lib/project-batch'
 import { clientFor } from '@/lib/authority'
 import { splitHookProblem } from '@/lib/split-hook-check'
 import { buildShopAddCalls, shopAddReviewRows, distinctShopTargets, pendingShopBatch, readShopSnapshot, reverifyShopCall, type ShopCallContext, type ShopSnapshot, type ShopWriteTarget } from '@/lib/shop-batch'
@@ -36,12 +36,12 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
   const queryClient = useQueryClient()
   const { isConnected, address, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const compatibleTargets = useMemo(() => targets.filter(target => target.hook && target.pricing && !target.error && target.pricing.currency === activePricing.currency), [targets, activePricing.currency])
   const [selected, setSelected] = useState<JBChainId[]>(() => compatibleTargets.map(target => target.chainId))
   const [items, setItems] = useState<DraftItem[]>(() => [newDraftItem()])
   const [categories, setCategories] = useState<StoreCategory[]>(() => existingCategories.filter(category => category.id !== 0))
   const [freshReview, setReview] = useState<Review | null>(null)
+  const batchRun = useProjectBatchRun()
   const [batch, setBatch] = useState<ProjectBatch | null>(null)
   const [phase, setPhase] = useState<'form' | 'checking' | 'review' | 'pinning' | 'writing' | 'failed' | 'done'>('form')
   const [message, setMessage] = useState<string | null>(null)
@@ -117,7 +117,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
         scope = projectBatchScope('shop-add-items', calls[0].chainId, calls[0].projectId)
       }
       setPhase('writing')
-      const result = await runProjectBatch({ scope: scope!, action: 'shop-add-items', account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: 'Add shop items', reverify: call => reverifyShopCall(call, address, true), signal: flowSignal(), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
+      const result = await batchRun.run({ scope: scope!, action: 'shop-add-items', account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: 'Add shop items', reverify: call => reverifyShopCall(call, address, true), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
       setBatch(result)
       await Promise.allSettled([queryClient.invalidateQueries({ queryKey: SHOP_721_QUERY_PREFIX }), queryClient.invalidateQueries({ queryKey: ['shop721Media'] })])
       setPhase(result.status === 'complete' ? 'done' : 'failed')
@@ -245,7 +245,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
       ) : null}
 
       {review || phase === 'checking' ? (
-        <TxProgress
+        <TxProgress {...batchRun.txProgress}
           open
           preparing={!review}
           title={phase === 'done' ? 'Items added' : 'Confirm items'}
@@ -267,6 +267,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
             return {
               key: String(chainId),
               title: `Add items on ${chainName(chainId)}`,
+              ...(status?.phase === 'done' ? { state: 'complete' as const, status: 'Confirmed' } : {}),
               detail:
                 status?.phase === 'uncertain'
                   ? 'Submitted — status unknown'
@@ -299,7 +300,8 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
           start={() => void handleConfirm()}
           next={phase === 'failed' ? { label: hasUncertainTransactions ? 'Continue saved update' : 'Continue update', onClick: () => void handleConfirm(), disabled: discard.active } : null}
         >
-          {discard.element}
+          <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
+        {discard.element}
         </TxProgress>
       ) : null}
     </ModalShell>

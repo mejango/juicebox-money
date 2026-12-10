@@ -7,7 +7,7 @@ import {
   currentRulesetQuery,
   projectDisplayQuery,
 } from '@/lib/project-display-queries'
-import { contextRows, TxProgress, type TxConfirmRow } from "@/components/ui/TxProgress";
+import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import {
   JBCoreContracts,
   NATIVE_TOKEN,
@@ -119,6 +119,10 @@ import dynamic from 'next/dynamic'
 import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, knownPaymentRouterEntries, readPaymentRouterEntry, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
+
+const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
+  loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
+})
 
 const ReviewedPaymentReceipt = dynamic(() => import('./ReviewedPaymentReceipt').then(module => module.ReviewedPaymentReceipt), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Loading payment receipt…</p>,
@@ -1495,7 +1499,7 @@ export function PayPanel({
   const itemLines = reviewedItems.map(item => `${item.quantity} ${item.name}`);
   const itemImages = reviewedItems.map(item => item.image ?? null);
   const GET_LABEL = "You get at least";
-  const summaryRows = [
+  const summaryRows: ReviewContextRow[] = [
     {
       label: "Send",
       value: `${formatUnits(sequenceSummary?.amountRaw ?? amountRaw, decimals)} ${tokenLabels[tokenIndex] ?? symbol}`,
@@ -1515,7 +1519,7 @@ export function PayPanel({
     ? { ...row, value: <>{row.value}<ItemArtLines lines={itemLines} images={itemImages} /></> }
     : row);
   const sequenceContext: (ReviewContextRow & ItemArtRow)[] = [
-    ...contextRows(summaryRows).map(row => withItems(row.label) ? { ...row, lines: itemLines, lineImages: itemImages } : row),
+    ...summaryRows.map(row => withItems(row.label) ? { ...row, lines: itemLines, lineImages: itemImages } : row),
     ...(mode === "pay" && sequenceSummary?.quoteFailed ? [{ label: "Quote", value: PAY_QUOTE_FAILED_MESSAGE }] : []),
     ...(noticeView.notice ? [{ label: "Project notice", value: noticeView.notice, strong: true }] : []),
   ];

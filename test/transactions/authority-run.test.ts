@@ -66,6 +66,27 @@ describe('useAuthorityRun', () => {
     expect(run().state).toEqual({ status: 'idle' })
   })
 
+  it('passes each wallet request through to the dialog, including an interrupted fourth signature', async () => {
+    const { run } = await render()
+    const chainIds = [1, 8453, 42161, 10] as const
+    const callIndexes = [0, 1, 2, 3]
+    const four = { calls: chainIds.map(chainId => ({ ...plan.calls[0], chainId })) }
+    let report!: (progress: AuthorityProgress) => void
+    let reject!: (error: Error) => void
+    authority.run.mockImplementationOnce(({ onProgress }) => new Promise((_, fail) => { report = onProgress; reject = fail }))
+    await act(async () => { run().review(four) })
+    let pending!: Promise<void>
+    await act(async () => { pending = send(run()) })
+    for (const [index, chainId] of chainIds.entries()) {
+      const event = { phase: 'signing' as const, current: index + 1, total: 4, chainId }
+      await act(async () => { report({ kind: 'relayr', index, message: 'Sign in wallet', relayrProgress: { event, callIndexes } }) })
+      expect(run().progress(() => {})).toMatchObject({ busy: true, activeIndex: index, relayrProgress: { event, callIndexes } })
+    }
+    await act(async () => { reject(new Error('Wallet closed.')); await pending })
+    expect(run().progress(() => {})).toMatchObject({ busy: false, activeIndex: 3, error: 'Wallet closed.',
+      relayrProgress: { event: { phase: 'signing', chainId: 10 }, callIndexes } })
+  })
+
   it('sends nothing twice and cannot be closed or dismissed while running', async () => {
     const { run } = await render()
     await act(async () => { run().review(plan) })

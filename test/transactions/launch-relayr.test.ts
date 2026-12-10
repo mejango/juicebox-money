@@ -542,13 +542,14 @@ describe('relayed launch execution and recovery', () => {
     expect(m.projectId).not.toHaveBeenCalled()
   })
 
-  it('launches from one review and pays its fee bound on the wallet\'s chain, with no funding choice', async () => {
+  it('launches from one review and pays its fee bound on the wallet\'s chain, after confirming its quote', async () => {
     m.chainId = 1
+    m.funding.mockResolvedValueOnce(1)
     await run()
     expect(coreReviews.shown).toHaveLength(1)
     expect(coreReviews.shown[0].calls.map(call => call.chainId)).toEqual([1, 10])
     expect(m.forward.mock.calls.map(([call, , , , plan]) => [call.chainId, plan !== undefined])).toEqual([[1, true], [10, true]])
-    expect(m.funding).not.toHaveBeenCalled()
+    expect(m.funding).toHaveBeenCalledTimes(1)
     expect(m.pay).toHaveBeenCalledTimes(1)
     expect(m.pay.mock.calls[0][0]).toMatchObject({ payment: { chain: 1 }, planned: { round: `launch:${'0x' + 'cc'.repeat(32)}` } })
   })
@@ -632,9 +633,9 @@ describe('relayed launch execution and recovery', () => {
     })
     await run()
     expect(m.chainId).toBe(10)
-    // Its review bounded the fee on 8453, not a destination, so no funding choice is asked.
+    // Its review bounded the fee on 8453, not a destination, so that chain is preselected.
     expect(coreReviews.shown).toHaveLength(1)
-    expect(m.funding).not.toHaveBeenCalled()
+    expect(m.funding).toHaveBeenCalledTimes(1)
     expect(m.pay.mock.calls[0][0]).toMatchObject({ payment: { chain: 8453 }, planned: { round: expect.any(String) } })
   })
 
@@ -648,7 +649,7 @@ describe('relayed launch execution and recovery', () => {
 
   it('rejects a chain absent from the displayed quote without sending payment', async () => {
     m.funding.mockResolvedValue(42161)
-    await expect(run()).rejects.toThrow('selected funding chain is not available')
+    await expect(run()).rejects.toThrow('Choose one of the quoted funding chains')
     expect(m.pay).not.toHaveBeenCalled()
     expect(loadLaunchSession()?.relayr?.paymentChainId).toBeUndefined()
   })
@@ -1289,7 +1290,7 @@ describe('paying a reverted launch quote again', () => {
     return { hash: SECOND_PAYMENT, payments }
   }
 
-  it('pays the same quote again on the same chain, with no new quote or funding choice', async () => {
+  it('pays the same quote again on the same chain, after confirming the original quote again', async () => {
     m.pay.mockImplementationOnce(reverting)
     await expect(run()).rejects.toThrow('The Relayr funding transaction reverted onchain.')
     expect(loadLaunchSession()?.relayr).toMatchObject({ phase: 'payment-reverted', paymentChainId: 8453,

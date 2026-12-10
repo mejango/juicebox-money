@@ -17,7 +17,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/hooks/useWallet', () => ({ useWallet: () => mocks.wallet }))
-vi.mock('@/lib/authority', () => ({
+vi.mock('@/lib/authority', async original => ({
+  ...await original<typeof import('@/lib/authority')>(),
   clientFor: mocks.clientFor,
   runAuthorityCalls: mocks.runAuthorityCalls,
   safeOutcomeMessage: (_result: unknown, message: string) => message,
@@ -441,6 +442,38 @@ describe('split replacement recovery', () => {
 
   const labels = (renderer: ReactTestRenderer) => renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))
   const button = (renderer: ReactTestRenderer, label: string) => renderer.root.findAllByType('button').find(item => item.props.children === label)!
+
+  it('shows the saved funding transaction without requesting a second payment on mount', async () => {
+    const hash = `0x${'ab'.repeat(32)}`
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'submitted', paymentChainId: 8453, paymentHash: hash, records: [] })
+    const { renderer } = await mountSaved()
+    const links = renderer.root.findAllByType('a').map(link => link.props.href)
+    expect(links).toContain(`https://basescan.org/tx/${hash}`)
+    expect(renderer.root.findAllByType('img').some(img => img.props.src?.includes('orange-juice-yoyo'))).toBe(true)
+    expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
+    expect(button(renderer, 'Resume split update').props.disabled).toBe(false)
+  })
+
+  it('carries the resumed signature stage to its actual destination before reporting completion', async () => {
+    const { renderer, completed } = await mountSaved()
+    let finish!: () => void
+    mocks.runAuthorityCalls.mockImplementationOnce(async ({ onProgress }) => {
+      onProgress({
+        kind: 'relayr', message: 'Sign the second request.',
+        relayrProgress: { event: { phase: 'signing', current: 2, total: 2, chainId: 8453 }, callIndexes: [0, 1] },
+      })
+      await new Promise<void>(resolve => { finish = resolve })
+      return { directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] }
+    })
+    await act(async () => { void button(renderer, 'Resume split update').props.onClick() })
+    const steps = renderer.root.findAllByType('li')
+    expect(steps.map(step => step.props['data-state'])).toEqual(['complete', 'active', 'pending'])
+    expect(steps[0].findAllByType('span').some(span => span.props.children === 'Signed')).toBe(true)
+    expect(steps[1].findAllByType('span').some(span => span.props.children === 'Sign in wallet')).toBe(true)
+    expect(completed).not.toHaveBeenCalled()
+    await act(async () => finish())
+    expect(completed).toHaveBeenCalledOnce()
+  })
 
   it('notifies the query owner after a failed recovery without claiming completion or discarding it', async () => {
     const { renderer, completed, failed } = await mountSaved()

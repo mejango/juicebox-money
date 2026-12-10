@@ -1,0 +1,53 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { useUnmountSignal } from '@/hooks/useUnmountSignal'
+import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
+import { projectBatchFees, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
+import type { RelayrStepProgress } from '@/lib/relayr'
+import { explorerTxUrl } from '@/lib/chainDisplay'
+import { chainName } from '@/lib/urn'
+
+/** One user run owns its live signing and payment events. Saved batches render their own evidence after a wait ends. */
+export function useProjectBatchRun() {
+  const [progress, setProgress] = useState<RelayrStepProgress>()
+  const flowSignal = useUnmountSignal()
+  const [finished, setFinished] = useState<ProjectBatch>()
+  const activeRun = useRef(0)
+  const run = async (args: Omit<Parameters<typeof runProjectBatch>[0], 'signal'> & { signal?: AbortSignal }) => {
+    const signal = args.signal ? AbortSignal.any([flowSignal(), args.signal]) : flowSignal()
+    const generation = ++activeRun.current
+    setProgress(undefined)
+    setFinished(undefined)
+    try {
+      const result = await runProjectBatch({ ...args, signal, onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) } })
+      if (activeRun.current === generation && result.status === 'complete') setFinished(result)
+      return result
+    } finally { if (activeRun.current === generation) setProgress(undefined) }
+  }
+  const txProgress = { relayrProgress: progress,
+    stepsIntro: progress && !progress.callIndexes.length ? 'One network payment covers the relayed actions.' : undefined }
+  return { run, progress, finished, txProgress }
+}
+
+export function ProjectBatchTransactions({ batch, active = false }: { batch?: ProjectBatch | null; active?: boolean }) {
+  if (!batch || (!batch.relayrRounds?.length && !batch.relayrPublished?.length && !batch.relayrCallIds)) return null
+  const executions = batch.calls.flatMap(call => {
+    const hash = batch.relayrExecutions?.[call.id]
+    const url = hash && /^0x[0-9a-f]{64}$/iu.test(hash) && batch.completedIds.includes(call.id) && explorerTxUrl(call.chainId, hash)
+    return url ? [{ call, url }] : []
+  })
+  return <>
+    {projectBatchFees(batch).map(({ round, ...fee }) => {
+      const url = explorerTxUrl(fee.paymentChainId, fee.paymentHash)
+      const calls = batch.relayrCallIds?.[round] ?? batch.rounds[round]
+      const finished = batch.status === 'complete' || calls.every(id => batch.completedIds.includes(id))
+      if (active && !finished) return null
+      return finished && url
+        ? <a key={round} href={url} target="_blank" rel="noreferrer" className="block text-xs underline">{fee.paymentStatus === 'reverted' ? 'Reverted fee transaction' : 'Fee transaction'} on {chainName(fee.paymentChainId)}</a>
+        : <RelayrPaymentProgress key={round} {...fee} stopped />
+    })}
+    {executions.map(({ call, url }) => <a key={call.id} href={url} target="_blank" rel="noreferrer"
+      className="block text-xs underline">{call.label} on {chainName(call.chainId)}, view transaction</a>)}
+  </>
+}

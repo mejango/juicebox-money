@@ -494,6 +494,41 @@ describe('metadata editor per-chain review and recovery', () => {
     await act(async () => renderer.unmount())
   })
 
+  it('identifies the current wallet signature without reporting the destination as executed', async () => {
+    let finish!: () => void
+    mocks.runAuthorityCalls.mockImplementationOnce(async ({ onProgress }) => {
+      onProgress({
+        kind: 'relayr', message: 'Sign the second request.',
+        relayrProgress: { event: { phase: 'signing', current: 2, total: 2, chainId: 8453 }, callIndexes: [0, 1] },
+      })
+      await new Promise<void>(resolve => { finish = resolve })
+      return { directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] }
+    })
+    const renderer = await renderEditor([...ROWS, PEER])
+    await typeField(renderer, 'Name', 'Reviewed name')
+    expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
+    await saveAndReadPin(renderer)
+    const steps = renderer.root.findAllByType('li').filter(row => row.props['data-state'])
+    expect(steps.map(step => step.props['data-state'])).toEqual(['complete', 'active', 'pending'])
+    expect(renderedText(steps[0])).toContain('Set project metadata on EthereumSigned')
+    expect(renderedText(steps[1])).toContain('Set project metadata on BaseSign in wallet')
+    expect(renderedText(steps[2])).toContain('Network payment')
+    await act(async () => finish())
+    expect(renderer.root.findByType('h2').children).toEqual(['Project metadata updated'])
+    await act(async () => renderer.unmount())
+  })
+
+  it('labels a Safe proposal as a recorded multisig action', async () => {
+    mocks.runAuthorityCalls.mockResolvedValueOnce({
+      directResults: [], relayrGroups: 0, relayrResults: [],
+      safeResults: [{ chainId: 1, mode: 'service', status: 'queued', nonce: 7, safeTxHash: `0x${'ab'.repeat(32)}` }],
+    })
+    const renderer = await renderEditor(ROWS)
+    await saveAndReadPin(renderer)
+    expect(renderer.root.findByType('h2').children).toEqual(['Multisig action recorded'])
+    await act(async () => renderer.unmount())
+  })
+
   it('pins once when the resulting profiles are identical across chains', async () => {
     // Content identity is independent of JSON object insertion order.
     metadataByUri.set(PEER.uri!, Object.fromEntries(
@@ -619,6 +654,8 @@ describe('metadata editor per-chain review and recovery', () => {
     const renderer = await renderEditor([{ ...PEER, uri: 'ipfs://QmAlreadyExecuted' }], onDone)
     // The saved review opens as it was, and continues on its button.
     expect(renderedText(renderer.root)).toContain('Confirm project metadata')
+    const funding = renderer.root.findAllByType('a').map(link => link.props.href)
+    expect(funding).toContain(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
     await act(async () => buttonWith(renderer, 'Continue saved update').props.onClick())

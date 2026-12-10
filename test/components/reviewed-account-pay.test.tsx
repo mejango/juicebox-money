@@ -307,6 +307,7 @@ async function reviewPayment(amount = '1', payDisclosure?: string) {
   await enterAmount(amount, payDisclosure)
   if (payDisclosure) expect(host.textContent).not.toContain(payDisclosure)
   await click('Pay')
+  await waitUntil(() => !!host.querySelector('[data-tx-confirm]'))
   expect(host.querySelector('[data-tx-confirm]')).not.toBeNull()
 }
 

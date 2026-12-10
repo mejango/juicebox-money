@@ -204,7 +204,8 @@ beforeEach(() => {
   mocks.waitSafe.mockReset().mockImplementation(async (chain: number) => hashFor(chain))
   mocks.simulate.mockReset().mockResolvedValue(encodeAbiParameters([{ type: 'address' }], [PAYER]))
   mocks.review.mockReset().mockResolvedValue(undefined)
-  mocks.funding.mockReset().mockResolvedValue(10)
+  mocks.funding.mockReset().mockImplementation(async (offers: { chainId: number }[], preferred?: number) =>
+    offers.find(offer => offer.chainId === preferred)?.chainId ?? offers[0].chainId)
   mocks.send.mockReset().mockImplementation(async (chain: number) => mocks.safe ? SAFE_PROPOSAL : hashFor(chain))
   mocks.post.mockReset().mockImplementation(async (entries: RelayrEntry[]) => quoteFor(entries))
   mocks.pay.mockReset().mockImplementation(async ({ payment, bundleUuid, reverify, onSending, onSent }: Parameters<typeof relayrPay>[0]) => {
@@ -232,7 +233,7 @@ describe('payer deployment review and raw Relayr execution', () => {
     expect(result.phase).toBe('complete')
     expect(mocks.post).toHaveBeenCalledTimes(1)
     expect(mocks.post.mock.calls[0][0].map((entry: RelayrEntry) => entry.chain)).toEqual(testnets)
-    expect(mocks.funding).not.toHaveBeenCalled()
+    expect(mocks.funding).toHaveBeenCalledTimes(1)
     expect(mocks.pay.mock.calls[0][0].payment.chain).toBe(84532)
     expect(mocks.pay.mock.calls[0][0].planned).toMatchObject({ round: review.id })
     expect(mocks.pay.mock.calls[0][0].destinationChainIds).toEqual(testnets)
@@ -245,7 +246,7 @@ describe('payer deployment review and raw Relayr execution', () => {
     mocks.chainId = 8453
     const result = await runPayerDeployments(review, vi.fn(), flow)
     expect(result.phase).toBe('complete')
-    expect(mocks.funding).not.toHaveBeenCalled()
+    expect(mocks.funding).toHaveBeenCalledTimes(1)
     expect(mocks.pay.mock.calls[0][0]).toMatchObject({ payment: { chain: 8453 }, planned: { round: review.id } })
   })
 
@@ -330,8 +331,14 @@ describe('payer deployment review and raw Relayr execution', () => {
   })
 
   it('uses each linked project ID and the explicit admin/beneficiary in raw factory calls with one chosen funding payment', async () => {
-    const result = await runPayerDeployments(review, vi.fn(), flow)
+    const progress = vi.fn()
+    const result = await runPayerDeployments(review, vi.fn(), flow, progress)
     expect(result.phase).toBe('complete')
+    const events = progress.mock.calls.map(([event]) => event)
+    expect(events.slice(0, 5).map(event => event.phase)).toEqual(['quoting', 'choosing', 'paying', 'payment-submitted', 'payment-confirmed'])
+    expect(events.slice(5).every(event => event.phase === 'executing' && event.signedCount === 0)).toBe(true)
+    expect(events.at(-1)).toMatchObject({ paymentHash: PAYMENT_HASH, paymentChainId: 1, receiptConfirmed: true })
+    expect(result.feeReceipt).toEqual({ hash: PAYMENT_HASH, status: 'confirmed' })
     expect(result.outcomes.map(outcome => outcome.payer)).toEqual([PAYER, PAYER])
     const entries = mocks.post.mock.calls[0][0] as RelayrEntry[]
     expect(entries).toHaveLength(2)
@@ -340,7 +347,7 @@ describe('payer deployment review and raw Relayr execution', () => {
       const decoded = decodeFunctionData({ abi: jbProjectPayerDeployerAbi, data: entry.data })
       expect(decoded.args).toEqual([BigInt(projectId + index), BENEFICIARY, 'Treasury support', '0x', false, ADMIN])
     })
-    expect(mocks.funding).not.toHaveBeenCalled()
+    expect(mocks.funding).toHaveBeenCalledTimes(1)
     expect(mocks.pay.mock.calls[0][0].payment.chain).toBe(1)
     expect(mocks.paymentSent).toHaveBeenCalledTimes(1)
     expect(mocks.send).not.toHaveBeenCalled()
@@ -959,7 +966,7 @@ describe('paying a reverted payer quote again', () => {
     expect(held).toMatchObject({ phase: 'payment-sending', payments: [expect.objectContaining({ hash: PAYMENT_HASH })] })
     expect(held!.paymentHash).toBeUndefined()
     expect(mocks.post).toHaveBeenCalledTimes(1)
-    expect(mocks.funding).not.toHaveBeenCalled()
+    expect(mocks.funding).toHaveBeenCalledTimes(1)
     expect(mocks.pay).toHaveBeenCalledTimes(2)
     expect(mocks.pay.mock.calls[1][0]).toMatchObject({ payment: { chain: 1 }, bundleUuid: BUNDLE,
       sent: [expect.objectContaining({ hash: PAYMENT_HASH })] })
@@ -980,7 +987,13 @@ describe('paying a reverted payer quote again', () => {
     // Another payment funded the bundle, and Relayr ran it.
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ bundle_uuid: BUNDLE,
       payment_received: true, transactions: records() }), { status: 200 }))
-    await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow)).resolves.toMatchObject({ phase: 'complete' })
+    const progress = vi.fn()
+    await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow, progress)).resolves.toMatchObject({
+      phase: 'complete', feeReceipt: { hash: PAYMENT_HASH, status: 'reverted' },
+    })
+    expect(progress.mock.calls.map(([event]) => event)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ phase: 'executing', paymentStatus: 'reverted', receiptConfirmed: false, paymentHash: PAYMENT_HASH }),
+    ]))
     expect(mocks.pay).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(`https://api.relayr.ba5ed.com/v1/bundle/${BUNDLE}`, expect.objectContaining({ cache: 'no-store' }))
   })
@@ -1019,7 +1032,7 @@ describe('paying a reverted payer quote again', () => {
       await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow)).resolves.toMatchObject({ phase: 'complete' })
       expect(mocks.post).toHaveBeenCalledTimes(2)
       expect(mocks.post.mock.calls[1][0]).toEqual(mocks.post.mock.calls[0][0])
-      expect(mocks.funding).toHaveBeenCalledTimes(1)
+      expect(mocks.funding).toHaveBeenCalledTimes(2)
       expect(mocks.pay.mock.calls[1][0].sent).toEqual([])
     })
 
@@ -1054,7 +1067,7 @@ describe('paying a reverted payer quote again', () => {
     await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow)).rejects.toThrow('User rejected')
     expect(loadPayerDeployment(review.scope)).toMatchObject({ phase: 'payment-reverted',
       payments: [expect.objectContaining({ hash: PAYMENT_HASH })] })
-    expect(mocks.funding).not.toHaveBeenCalled()
+    expect(mocks.funding).toHaveBeenCalledTimes(1)
   })
 
   it('finds a payment that reverted while the app was away, and pays again only on the retry rule', async () => {

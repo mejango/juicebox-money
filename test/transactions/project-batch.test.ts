@@ -51,7 +51,7 @@ vi.mock('@/lib/raw-relayr', () => ({
 import { RawQuoteNotObtainedError } from '@/lib/raw-relayr-lifecycle'
 import { writeIntentKey } from '@bananapus/nana-sdk-core/review'
 import { savedAttempts, writeHolds } from '@/lib/write-holds'
-import { projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, runProjectBatch,
+import { projectBatchFees, projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, runProjectBatch,
   type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 
 /** A flow that never ends, for runs whose signal is not under test. */
@@ -193,6 +193,21 @@ describe('durable project batches', () => {
     expect(mocks.relayr).not.toHaveBeenCalled()
     expect(mocks.authority).not.toHaveBeenCalled()
     expect(mocks.identity).not.toHaveBeenCalled()
+  })
+
+  it('maps signed requests to their reviewed calls and retains the fee and verified destination identities', async () => {
+    const calls = [call(1, 'a'), call(10, 'b')]
+    const onRelayrProgress = vi.fn()
+    mocks.relayr.mockImplementationOnce(async options => {
+      mocks.pending.set(options.pendingScope, { paymentStatus: 'submitted', paymentChainId: 8453, paymentHash: BLOCK })
+      options.onProgress({ phase: 'signed', current: 1, total: 2, chainId: 1 })
+      await options.onComplete(calls.map(item => ({ chain: item.chainId, status: { state: 'success', data: { hash: HASH } } })))
+      mocks.pending.delete(options.pendingScope)
+    })
+    const batch = await run(calls, { onRelayrProgress })
+    expect(onRelayrProgress).toHaveBeenCalledWith({ callIndexes: [0, 1], event: { phase: 'signed', current: 1, total: 2, chainId: 1 } })
+    expect(projectBatchFees(batch)).toEqual([{ round: 0, paymentStatus: 'submitted', paymentChainId: 8453, paymentHash: BLOCK }])
+    expect(batch.relayrExecutions).toEqual(Object.fromEntries(calls.map(item => [item.id, HASH])))
   })
 
   it('shows a raw round in the batch review as one Relayr round paid on the wallet chain', async () => {
@@ -1107,15 +1122,18 @@ describe('routing attempts that must not strand the user', () => {
     const cancel = new AbortController()
     const beforePayment = vi.fn()
     const attempts = vi.fn()
+    const onRelayrProgress = vi.fn()
     mocks.rawRelayr.mockImplementation(async options => {
       expect(options.signal).toBe(cancel.signal)
       await options.reverify()
       options.onQuoted()
+      options.onRelayrProgress({ phase: 'choosing' })
       options.onAttempts(['checking', 'confirmed'])
       await options.onComplete(options.calls.map(() => ({ status: 'success', logs: [] })))
     })
-    await run([routing('a'), routing('b')], { signal: cancel.signal, onBeforePayment: beforePayment, onAttempts: attempts })
+    await run([routing('a'), routing('b')], { signal: cancel.signal, onRelayrProgress, onBeforePayment: beforePayment, onAttempts: attempts })
     expect(beforePayment).toHaveBeenCalledTimes(1)
+    expect(onRelayrProgress).toHaveBeenCalledWith({ callIndexes: [], event: { phase: 'choosing' } })
     expect(attempts).toHaveBeenCalledWith({ [routing('a').id]: 'checking', [routing('b').id]: 'confirmed' })
   })
 })

@@ -22,7 +22,7 @@ import {
 } from '@/lib/safe-connector'
 import {
   hasRelayrPendingEvidence, loadRelayrPendingSession, relayrForwardGas, relayrTargetSupportsForwarder,
-  runRelayrCalls, withRelayrScopeLock,
+  runRelayrCalls, withRelayrScopeLock, type RelayrPendingSession, type RelayrProgress, type RelayrStepProgress,
 } from '@/lib/relayr'
 import { isDefiniteWalletRejection, writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
 import { recoverSaved, safeHoldNamespace, safeProposalKey, strictRetirable } from '@/lib/write-holds'
@@ -31,7 +31,7 @@ import { reviewedSendDeps } from '@/lib/reviewed-send'
 import { assertNoViewAs } from '@/lib/viewAs'
 import { isRawRelayrSessionReleased, loadRawRelayrSession, runRawRelayrCalls, type RawAttempt } from '@/lib/raw-relayr'
 import { fence, type TabLocks } from '@/lib/tab-locks'
-import { RawQuoteNotObtainedError } from '@/lib/raw-relayr-lifecycle'
+import { rawRelayrFunding, RawQuoteNotObtainedError } from '@/lib/raw-relayr-lifecycle'
 import { mapConcurrentChecks } from '@/lib/concurrent-checks'
 import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSupportsChain } from '@bananapus/nana-sdk-core/review/relayr'
 
@@ -67,6 +67,9 @@ export type ProjectBatch = {
   submissions: Record<string, CallSubmission>
   relayrRounds: number[]
   relayrCallIds?: Record<string, string[]>
+  /** Receipt links kept after a finished round releases its transport journal. */
+  relayrFees?: Record<string, BatchFee>
+  relayrExecutions?: Record<string, Hex>
   /** Rounds whose Relayr session was published: its signed requests left this browser. */
   relayrPublished?: number[]
   /** Freeze chain eligibility; older journals retain their original mainnet-only routing. */
@@ -150,6 +153,33 @@ function batchCallAttempt(batch: ProjectBatch, call: ProjectBatchCall, kind: Cal
 }
 
 const relayrScopeOf = (batch: Pick<ProjectBatch, 'id'>, round: number) => `project-batch:${batch.id}:${round}`
+type BatchFee = Pick<RelayrPendingSession, 'paymentHash' | 'paymentChainId' | 'paymentStatus'> & { receiptConfirmed?: boolean }
+
+/** Read the round's own funding identity. A discarded or unrelated transaction is never a funding receipt. */
+function savedRoundFee(scope: string): BatchFee | null {
+  try {
+    const signed = loadRelayrPendingSession(scope)
+    if (signed) return signed.paymentUnmatched || signed.discardable || signed.paymentStatus === 'unpaid' ? null :
+      { paymentHash: signed.paymentHash, paymentChainId: signed.paymentChainId, paymentStatus: signed.paymentStatus }
+    const raw = loadRawRelayrSession(scope)
+    const fee = raw && rawRelayrFunding(raw)
+    return fee ? { ...fee, receiptConfirmed: fee.paymentStatus === 'confirmed' } : null
+  } catch {
+    // The transport owns recovery from unreadable storage. Receipt links are optional.
+    return null
+  }
+}
+
+/** A batch can pay multiple independent fees. Never borrow the fee from an earlier round. */
+export function projectBatchFees(batch: ProjectBatch) {
+  return batch.rounds.flatMap((_ids, round) => {
+    const fee = batch.relayrFees?.[round] ?? savedRoundFee(relayrScopeOf(batch, round))
+    return fee?.paymentHash && /^0x[0-9a-f]{64}$/iu.test(fee.paymentHash) && Number.isSafeInteger(fee.paymentChainId) &&
+      fee.paymentChainId && fee.paymentChainId > 0 && ['confirmed', 'reverted', 'submitted'].includes(fee.paymentStatus)
+      ? [{ ...fee, round, paymentChainId: fee.paymentChainId, paymentHash: fee.paymentHash }] : []
+  })
+}
+
 /** A round Relayr runs from its own account: every call permissionless, on chains it can be paid on, with no Safe connected. */
 const relayrRuns = (calls: ProjectBatchCall[]) => !isSafeConnection(wagmiConfig) &&
   calls.every(call => call.relayr === 'permissionless' && relayrSupportsChain(call.chainId)) && relayrPaymentChains(calls.map(call => call.chainId)).length > 0
@@ -427,7 +457,7 @@ async function safeExecution(
 }
 
 export async function runProjectBatch({
-  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onBeforePayment, onAttempts, signal,
+  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onRelayrProgress, onBeforePayment, onAttempts, signal,
 }: {
   scope: string
   action: string
@@ -452,6 +482,7 @@ export async function runProjectBatch({
   acceptRevertedTransactions?: boolean
   /** Application events may report a failed distribution despite a successful outer receipt. */
   verifyCompletion?: (call: ProjectBatchCall, receipt: TransactionReceipt) => Promise<void>
+  onRelayrProgress?: (progress: RelayrStepProgress | undefined) => void
   onProgress?: (progress: { message: string; completed: number; total: number; round: number; rounds: number }) => void
   /** Nothing left to cancel without cost: the fee quote is saved, or this run needs no quote. */
   onBeforePayment?: () => void
@@ -548,6 +579,13 @@ export async function runProjectBatch({
       reviewed = { plan, viaSafe, relayed }
     }
     const journal = batch
+    const reportRelayr = (event: RelayrProgress, signedCalls: ProjectBatchCall[]) =>
+      onRelayrProgress?.({ event, callIndexes: signedCalls.map(call => journal.calls.findIndex(item => item.id === call.id)) })
+    const rememberRound = (round: number, executions: [string, Hex][]) => {
+      const fee = savedRoundFee(relayrScopeOf(journal, round))
+      if (fee) (journal.relayrFees ??= {})[round] = fee
+      Object.assign(journal.relayrExecutions ??= {}, Object.fromEntries(executions))
+    }
     const complete = async (ids: string[]) => {
       journal.completedIds = [...new Set([...journal.completedIds, ...ids])]
       if (journal.completedIds.length === journal.calls.length) journal.status = 'complete'
@@ -574,6 +612,7 @@ export async function runProjectBatch({
       let pending = journal.rounds[round].filter(id => !journal.completedIds.includes(id))
         .map(id => journal.calls.find(call => call.id === id)!)
       if (!pending.length) continue
+      onRelayrProgress?.(undefined)
       checkAccount()
       const relayrScope = relayrScopeOf(journal, round)
       // This run's review showed this round as one Relayr round; a changed connection reviews it again.
@@ -598,6 +637,7 @@ export async function runProjectBatch({
           try {
             await runRawRelayrCalls({ calls: rawCalls, account, pendingScope: relayrScope,
               preferredPaymentChainId: startChainId, signal, onQuoted: onBeforePayment, ...(tag?.raw ? { planned: parent } : {}),
+              onRelayrProgress: event => reportRelayr(event, []),
               onAttempts: attempts => onAttempts?.(Object.fromEntries(rawCalls.map((item, index) => [item.id, attempts[index]]))),
               reverify: async () => { checkAccount(); await mapConcurrentChecks(rawCalls, async call => { await reverify?.(call) }); checkAccount() },
               // Best effort while it runs: the `finally` below records it for certain.
@@ -608,6 +648,7 @@ export async function runProjectBatch({
                   if (receipts[index].status === 'reverted' && !acceptRevertedTransactions) throw new Error('A relayed project action reverted.')
                   await verifyCompletion?.(rawCalls[index], receipts[index])
                 }
+                rememberRound(round, rawCalls.map((call, index) => [call.id, receipts[index].transactionHash]))
                 await complete(rawCalls.map(call => call.id))
               },
             })
@@ -642,16 +683,24 @@ export async function runProjectBatch({
           await runRelayrCalls({ calls: relayCalls, account, pendingScope: relayrScope, preferredPaymentChainId: startChainId,
             ...(tag && !tag.raw ? { parent } : {}),
             reverify: async () => { checkAccount(); for (const call of relayCalls) await reverify?.(call) },
-            onProgress: progress => report(progress.phase === 'executing'
+            onProgress: progress => {
+              reportRelayr(progress, relayCalls)
+              report(progress.phase === 'executing'
               ? `Reported status: ${progress.done}/${progress.total} destinations complete; verifying their transactions…`
-              : `Round ${round + 1}/${journal.rounds.length}: ${progress.phase.replaceAll('-', ' ')}…`, round),
+              : `Round ${round + 1}/${journal.rounds.length}: ${progress.phase.replaceAll('-', ' ')}…`, round)
+            },
             onComplete: async records => {
-              if (verifyCompletion) for (const call of relayCalls) {
+              const executions: [string, Hex][] = []
+              for (const call of relayCalls) {
                 const matching = records.filter(record => relayrRecordChain(record) === call.chainId)
                 const hash = matching.length === 1 ? relayrDestinationHash(matching[0]) : null
-                if (!hash) throw new Error('The original bundle has not identified an exact receipt for every project action.')
-                await verifyCompletion(call, await clientFor(call.chainId).getTransactionReceipt({ hash }))
+                if (hash) executions.push([call.id, hash])
+                if (verifyCompletion) {
+                  if (!hash) throw new Error('The original bundle has not identified an exact receipt for every project action.')
+                  await verifyCompletion(call, await clientFor(call.chainId).getTransactionReceipt({ hash }))
+                }
               }
+              rememberRound(round, executions)
               await complete(relayCalls.map(call => call.id))
             },
           })
@@ -661,6 +710,7 @@ export async function runProjectBatch({
         pending = pending.filter(call => !journal.completedIds.includes(call.id))
       }
       for (const call of pending) {
+        onRelayrProgress?.(undefined)
         checkAccount()
         let saved: CallSubmission | undefined = journal.submissions[call.id]
         if (saved && !saved.hash && saved.kind !== 'safe') {
