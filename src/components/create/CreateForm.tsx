@@ -2880,7 +2880,7 @@ export function CreateForm() {
   const launchDialog = confirmOpen ? (
     <TxProgress
       open
-      eyebrow="Launch"
+      eyebrow={null}
       title={phase === "done" ? `${name.trim()} is live`
         : restoredPlans || phase === "failed" ? "Confirm launch"
         : phase === "launching" ? "Launching" : "Preparing your launch"}
