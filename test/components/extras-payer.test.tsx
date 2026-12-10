@@ -372,6 +372,26 @@ describe('payer deployment recovery', () => {
     expect(renderer.root.findAllByType('a').some(link => link.props.href?.includes('etherscan.io/tx/0xabab'))).toBe(true)
   })
 
+  it.each(['direct', 'safe'] as const)('illustrates the live %s payer deployment only after its onchain hash', async transport => {
+    const proposal = `0x${'cd'.repeat(32)}` as const
+    const pending = { ...saved(false), transport }
+    if (transport === 'safe') pending.outcomes[0] = { chainId: 1, state: 'submitted', safeProposalHash: proposal }
+    mocks.loadPayerDeployment.mockReturnValue(pending)
+    let report!: (session: PayerDeploymentSession) => void
+    mocks.runPayerDeployments.mockImplementationOnce(async (_review, update) => { report = update; return new Promise(() => {}) })
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(ExtrasTab, props)) })
+    await act(async () => buttonWith(renderer, 'Resume payer deployment').props.onClick())
+    const pictures = () => renderer.root.findAllByType('picture')
+    expect(pictures()).toHaveLength(0)
+    await act(async () => buttonWith(renderer, 'Check deployment status').props.onClick())
+    expect(pictures()).toHaveLength(transport === 'direct' ? 1 : 0)
+    await act(async () => report({ ...pending, outcomes: [{ ...pending.outcomes[0], hash: `0x${'ab'.repeat(32)}` }] }))
+    expect(pictures()).toHaveLength(1)
+    await act(async () => report({ ...saved(true), transport }))
+    expect(pictures()).toHaveLength(0)
+  })
+
   it('keeps an unverified receipt in recovery without offering another deployment', async () => {
     mocks.loadPayerDeployment.mockReturnValue(saved(false))
     let renderer!: TestRenderer.ReactTestRenderer

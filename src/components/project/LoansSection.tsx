@@ -549,6 +549,7 @@ function RepayFlow({
 
   const dialog = plan || checking ? (
     <TxProgress
+      receiptPending={tx.receiptPending}
       open
       preparing={!plan}
       title={repaid ? 'Loan repaid' : 'Confirm repayment'}

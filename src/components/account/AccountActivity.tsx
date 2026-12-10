@@ -7,7 +7,7 @@ import {
   combinedActivityParts,
   feedAmountToken,
   groupSameTxEvents,
-} from '@/components/ActivityList'
+} from '@/components/activity-summary'
 import {
   ActivityAmountLine,
   ActivityOnChain,

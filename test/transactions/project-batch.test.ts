@@ -490,7 +490,9 @@ describe('durable project batches', () => {
     mocks.client.getTransactionReceipt.mockRejectedValueOnce(new Error('RPC unavailable'))
     await expect(run([call()])).rejects.toThrow('RPC unavailable')
     expect(loadProjectBatch(scope)?.submissions[call().id].hash).toBe(HASH)
-    expect((await run()).status).toBe('complete')
+    const onReceiptPending = vi.fn()
+    expect((await run(undefined, { onReceiptPending })).status).toBe('complete')
+    expect(onReceiptPending.mock.calls).toEqual([[true], [false]])
     expect(mocks.authority).toHaveBeenCalledTimes(1)
   })
 

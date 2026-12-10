@@ -1375,6 +1375,99 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(loadRelayrPendingSession(options.pendingScope)).toBeNull()
   })
 
+  it('yields while the submitted payment awaits its receipt, preserving the hash for all four destinations', async () => {
+    const storage = localStorageWindow()
+    vi.stubGlobal('window', storage.window)
+    const writes = vi.spyOn(storage.window.localStorage, 'setItem')
+    const posts = installSuccessfulBundle()
+    const waiting = deferred(), mined = deferred()
+    mocks.client.waitForTransactionReceipt.mockImplementationOnce(async () => {
+      waiting.resolve()
+      await mined.promise
+      return { transactionHash: HASH, status: 'success' }
+    })
+    const scope = 'four-destinations-waiting'
+    const progress = vi.fn()
+    const options = { calls: ([1, 10, 8453, 42161] as const).map(chainId => ({ ...calls[0], chainId })),
+      account: ALICE, pendingScope: scope, onProgress: progress }
+    const run = runRelayrCalls(options)
+    await waiting.promise
+    const journal = storage.values.get(`jb-relayr-pending-v1:${scope}`)!
+    expect(JSON.parse(journal)).toMatchObject({ paymentStatus: 'submitted', paymentHash: HASH, expectedCount: 4 })
+    const before = { writes: writes.mock.calls.length, progress: progress.mock.calls.length }
+    // Real event-loop turns remain available while the funding RPC has no receipt.
+    for (let tick = 0; tick < 3; tick++) await new Promise(resolve => setTimeout(resolve, 1))
+    expect(writes).toHaveBeenCalledTimes(before.writes)
+    expect(progress).toHaveBeenCalledTimes(before.progress)
+    expect(progress.mock.lastCall?.[0]).toMatchObject({ phase: 'payment-submitted', paymentHash: HASH })
+    mined.resolve()
+    await run
+    // Reopen the durable submitted checkpoint, as a new tab would after a closed wallet wait.
+    storage.values.set(`jb-relayr-pending-v1:${scope}`, journal)
+    await expect(resumeRelayrSession({ account: ALICE, scope })).resolves.toMatchObject({ paymentHash: HASH })
+    expect(posts).toHaveLength(1)
+    expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(4)
+    expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['fresh', 'reopened'])('%s four-chain progress proves each receipt, skips identical journal writes and rechecks the whole bundle', async mode => {
+    const storage = localStorageWindow()
+    vi.stubGlobal('window', storage.window)
+    const writes = vi.spyOn(storage.window.localStorage, 'setItem')
+    const posts = installSuccessfulBundle()
+    const scope = 'four-destination-proofs'
+    const options = { calls: ([1, 10, 8453, 42161] as const).map(chainId => ({ ...calls[0], chainId })),
+      account: ALICE, pendingScope: scope }
+    if (mode === 'reopened') {
+      await expect(runRelayrCalls({ ...options, onComplete: async () => { throw new Error('Interrupted') } })).rejects.toThrow('Interrupted')
+      const saved = loadRelayrPendingSession(scope)!
+      saveRelayrPendingSession(scope, { ...saved, records: [] })
+      mocks.client.getTransaction.mockClear()
+    }
+    const upstream = vi.mocked(fetch).getMockImplementation()!
+    const progress = vi.fn()
+    let reads = 0
+    const first = deferred()
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === 'POST') return upstream(url, init)
+      reads++
+      const records = successfulRecords(posts[0])
+      if (reads <= 3) {
+        // The first hash identifies the signed call. The second claims the right ID but another call.
+        const [one, two] = records
+        return response({ bundle_uuid: BUNDLE_UUID, transactions: [{ ...one, status: { ...one.status, state: 'included' } },
+          { ...two, request: { ...two.request, data: '0x1234' } }] })
+      }
+      return response({ bundle_uuid: BUNDLE_UUID, transactions: records })
+    })
+    vi.useFakeTimers()
+    try {
+      const onProgress: NonNullable<Parameters<typeof runRelayrCalls>[0]['onProgress']> = event => {
+        progress(event)
+        if (event.phase === 'executing' && event.done === 1) first.resolve()
+      }
+      const run = mode === 'fresh' ? runRelayrCalls({ ...options, onProgress }) : resumeRelayrSession({ scope, account: ALICE, onProgress })
+      await first.promise
+      expect(progress.mock.lastCall?.[0].destinations).toEqual([
+        { chainId: 1, hash: DESTINATION_HASHES[0], confirmed: true },
+        ...[10, 8453, 42161].map(chainId => ({ chainId, hash: null, confirmed: false })),
+      ])
+      const before = { writes: writes.mock.calls.length, progress: progress.mock.calls.length }
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(reads).toBe(3)
+      expect(writes).toHaveBeenCalledTimes(before.writes)
+      expect(progress).toHaveBeenCalledTimes(before.progress)
+      expect(mocks.client.getTransaction.mock.calls.filter(([arg]) => arg.hash === DESTINATION_HASHES[0])).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2_500)
+      await run
+      expect(progress.mock.lastCall?.[0]).toMatchObject({ phase: 'executing', done: 4, total: 4 })
+      expect(mocks.client.getTransaction.mock.calls.filter(([arg]) => arg.hash === DESTINATION_HASHES[0])).toHaveLength(2)
+      expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not sign when the requested funding chain belongs to another network family', async () => {
     await expect(runRelayrCalls({ calls: TESTNETS.map(chainId => ({ ...calls[0], chainId })),
       account: ALICE, paymentChainId: 1, pendingScope: 'wrong-family' })).rejects.toThrow(/same network family/)

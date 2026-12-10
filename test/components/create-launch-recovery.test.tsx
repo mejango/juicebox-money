@@ -433,7 +433,9 @@ describe('the normal path, click for click as main', () => {
   it('launches a chain with nothing out with one press: one review, one wallet prompt, and no hold or recovery notice', async () => {
     journal({ 1: { phase: 'pending' } })
     m.review.mockReset().mockResolvedValue(undefined)
-    m.writeContract.mockResolvedValue(HASH)
+    let submit!: (hash: Hex) => void
+    let confirm!: () => void
+    m.writeContract.mockImplementation(() => new Promise(resolve => { submit = resolve }))
     // The node shows the launch mined, so the hold verifies it before the launch reads done.
     m.client = minedNode(HASH)
     Object.assign(m.client, {
@@ -441,13 +443,23 @@ describe('the normal path, click for click as main', () => {
       request: async ({ method }: { method: string }) => method === 'eth_call' ? '0x' : null,
       estimateGas: async () => 100_000n,
       // Core's own receipt wait; the form's domain checks then wait on `m.waitReceipt`.
-      waitForTransactionReceipt: async () => ({ transactionHash: HASH, status: 'success', blockHash: BLOCK, blockNumber: 1n, transactionIndex: 0, from: ALICE, to: DEPLOYER, logs: [] }),
+      waitForTransactionReceipt: () => new Promise(resolve => {
+        confirm = () => resolve({ transactionHash: HASH, status: 'success', blockHash: BLOCK, blockNumber: 1n, transactionIndex: 0, from: ALICE, to: DEPLOYER, logs: [] })
+      }),
     })
     await mount()
     await resume()
     expect(m.review).toHaveBeenCalledOnce()
     expect(m.review.mock.calls[0][0].context).toContainEqual(expect.objectContaining({ label: 'Owner', value: ALICE }))
     expect(m.writeContract).toHaveBeenCalledOnce()
+    expect(host.querySelector('[data-receipt-pending]')).toBeNull()
+    await act(async () => submit(HASH))
+    await settle()
+    expect(host.querySelector('[data-receipt-pending]')).not.toBeNull()
+    await act(async () => confirm())
+    await settle()
+    expect(m.waitReceipt).toHaveBeenCalled()
+    expect(host.querySelector('[data-receipt-pending]')).toBeNull()
     for (const line of [EXIT, CHECK, 'This transaction may already be in your wallet', "This browser can't read its saved transactions", 'Confirming your transaction.']) {
       expect(host.textContent).not.toContain(line)
     }

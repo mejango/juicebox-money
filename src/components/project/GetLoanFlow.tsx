@@ -362,6 +362,7 @@ export function GetLoanFlow({
 
   const dialog = review || quoting ? (
     <TxProgress
+      receiptPending={borrowTx.receiptPending}
       open
       preparing={!review}
       title={opened ? 'Loan opened' : 'Confirm loan'}

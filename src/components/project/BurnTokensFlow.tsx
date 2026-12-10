@@ -239,6 +239,7 @@ export function BurnTokensFlow({
       </div>
       {plan || preparing ? (
         <TxProgress
+          receiptPending={tx.receiptPending}
           open
           preparing={!plan}
           onClose={closeReview}

@@ -1,6 +1,6 @@
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrStepProgress } from '@/lib/relayr'
-import { RelayrPaymentProgress, type RelayrPaymentState } from './RelayrPaymentProgress'
+import { RelayrPaymentProgress, showsRelayrPayment, type RelayrPaymentState } from './RelayrPaymentProgress'
 
 export type TxStep = {
   /** Stable list key; falls back to the title when it is a plain string. */
@@ -50,11 +50,14 @@ function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorO
     }
     const destination = event.phase === 'executing' ? event.destinations?.[position] : null
     if (destination?.hash) {
+      const confirmed = 'confirmed' in destination && destination.confirmed === true
+      const label = confirmed ? 'Confirmed' : 'Confirming'
       const url = explorerTxUrl(destination.chainId, destination.hash)
       const status = url ? <a href={url} target="_blank" rel="noreferrer" className="underline"
-        aria-label={`View reported transaction on ${displayChainName(destination.chainId)}`}>Checking transaction</a> : 'Checking transaction'
-      return { ...step, state: 'pending', status }
+        aria-label={`View ${confirmed ? 'confirmed' : 'reported'} transaction on ${displayChainName(destination.chainId)}`}>{label}</a> : label
+      return { ...step, state: confirmed ? 'complete' : 'pending', status }
     }
+    if (showsRelayrPayment(event)) return { ...step, state: 'pending', status: 'Pending' }
     if (position < signedCount) return { ...step, state: 'complete', status: 'Signed' }
     if (event.phase === 'signing' && position === event.current - 1) {
       return { ...step, state: stopped ? 'pending' : 'active', status: stopped ? 'Signature not confirmed' : 'Sign in wallet' }
@@ -110,12 +113,12 @@ export function TxSteps({
   const steps = relay?.steps ?? plannedSteps
   return (
     <div className={className} aria-label={ariaLabel}>
-      <p className="text-xs leading-relaxed text-smoke-600">
+      {!showsRelayrPayment(relayrProgress?.event) && <p className="text-xs leading-relaxed text-smoke-600">
         {(relayrProgress?.callIndexes.length ? 'Sign each request, then choose where to pay the network fee.' : intro) ??
           (steps.length === 1
             ? 'Your wallet will ask for one action.'
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}
-      </p>
+      </p>}
       <ol className="mt-3 space-y-2">
         {steps.map((step, index) => {
           const state = step.state ?? (activeIndex > index ? 'complete' : activeIndex === index ? 'active' : 'pending')
@@ -169,7 +172,7 @@ export function TxSteps({
           )
         })}
       </ol>
-      {relay?.funded ? <RelayrPaymentProgress {...relay.funded} stopped={stopped} receiptConfirmed={relay.receiptConfirmed} /> : null}
+      {relay?.funded ? <RelayrPaymentProgress {...relay.funded} stopped={stopped} receiptConfirmed={relay.receiptConfirmed} checkingDestinations={relayrProgress?.event.phase === 'executing' && showsRelayrPayment(relayrProgress.event)} /> : null}
     </div>
   )
 }

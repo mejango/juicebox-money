@@ -23,6 +23,7 @@ import {
 import { AddressLink } from "@/components/ui/AddressLink";
 import { ChainPicker } from "@/components/ui/ChainPicker";
 import { TxProgress } from "@/components/ui/TxProgress";
+import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
 import { ErrorNote } from "@/components/ui/TxError";
 import { useAuthorityRun } from "@/hooks/useAuthorityRun";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
@@ -490,6 +491,7 @@ function DeploySafeButtons({
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
+  const [receiptPending, setReceiptPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // Leaving ends a Safe app proposal's wait for its execution.
   const flowSignal = useUnmountSignal();
@@ -542,6 +544,7 @@ function DeploySafeButtons({
         throw new Error("Could not read the Safe’s creation config.");
       setMessage(`Deploying the same Safe address on ${row.name}…`);
       await deploySafeSameAddress(row.chainId, creation, safe, {
+        onReceiptPending: setReceiptPending,
         sourceChainId: source.chainId,
         reverifyAuthority,
         signal: flowSignal(),
@@ -576,6 +579,7 @@ function DeploySafeButtons({
           </button>
         ))}
       </div>
+      {receiptPending ? <PaymentProcessingArtwork /> : null}
       {message ? (
         <p className="mt-2 text-xs text-smoke-700">{message}</p>
       ) : null}
@@ -774,25 +778,25 @@ export function TransferAuthorityFlow({
             : "I verified the new project owner. Transferring the project NFT hands over every owner-only power."}
         </span>
       </label>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={review}
-          disabled={busy || !!plan || !ack || !destination.trim()}
-          className="btn-primary min-h-[42px] flex-1 text-sm"
-        >
-          {title}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {batch && isRevnet ? (
           <button
             type="button"
             onClick={addToBatch}
             disabled={busy || !!plan || !ack || !destination.trim()}
-            className="btn-secondary min-h-[42px] px-4 text-sm"
+            className="btn-secondary min-h-[44px] px-4 text-sm sm:min-h-9"
           >
             Add to batch
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={review}
+          disabled={busy || !!plan || !ack || !destination.trim()}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {title}
+        </button>
       </div>
       {error && !plan ? <ErrorNote message={error} /> : null}
       {dialog}
@@ -1343,16 +1347,18 @@ export function PermissionEditor({
         </span>
       </label>
 
-      <button
-        type="button"
-        onClick={() => void review()}
-        disabled={
-          checking || busy || !!plan || !ack || !operatorInput.trim() || !selectedChains.size
-        }
-        className="btn-primary mt-3 min-h-[44px] w-full text-sm"
-      >
-        {grant ? "Update permissions" : "Add operator"}
-      </button>
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={() => void review()}
+          disabled={
+            checking || busy || !!plan || !ack || !operatorInput.trim() || !selectedChains.size
+          }
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {grant ? "Update permissions" : "Add operator"}
+        </button>
+      </div>
       {error && !plan ? <ErrorNote message={error} /> : null}
       {dialog}
     </div>

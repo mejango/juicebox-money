@@ -13,7 +13,7 @@ import {
   combinedActivityParts,
   feedAmountToken,
   groupSameTxEvents,
-} from './ActivityList'
+} from './activity-summary'
 import { ActivityMeta } from './ActivityMeta'
 import { LoadMoreRow } from './LoadMoreRow'
 import { ProjectLogo } from './ProjectLogo'

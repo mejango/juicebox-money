@@ -263,7 +263,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       </ul>
       {error && !open ? <p className="mt-2 text-sm text-red-600">{transactionMessage(error)}</p> : null}
     </details>
-    <TxProgress relayrProgress={batchRun.progress} open={open} title={complete ? 'Payments finished' : 'Retry payments'} rows={reviewedRows}
+    <TxProgress {...batchRun.txProgress} open={open} title={complete ? 'Payments finished' : 'Retry payments'} rows={reviewedRows}
       steps={(calls ?? []).map(call => {
         const attempt = attempts[call.id]
         return { key: call.id, title: `${chainName(call.chainId)}: ${call.label}`,

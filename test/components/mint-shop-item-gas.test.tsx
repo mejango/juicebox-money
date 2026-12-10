@@ -68,6 +68,7 @@ vi.mock('@/lib/safe-connector', async importOriginal => ({
 }))
 
 import { sentHash, wallet } from '../support/fake-wallet'
+import { TxProgress } from '@/components/ui/TxProgress'
 import { MintShopItemModal } from '@/components/project/MintShopItemModal'
 
 let renderer: ReactTestRenderer
@@ -125,9 +126,11 @@ describe('a free mint through the reviewed run', () => {
     expect(wallet.requestReview).toHaveBeenCalledOnce()
     expect(wallet.writes()).toEqual([{ functionName: 'mintFor', account: ACCOUNT }])
     expect(text()).not.toContain('Items minted')
+    expect(renderer.root.findByType(TxProgress).props.receiptPending).toBe(true)
     await act(async () => wallet.confirm(sentHash(1)))
     await settle()
     expect(text()).toContain('Items minted')
+    expect(renderer.root.findByType(TxProgress).props.receiptPending).toBe(false)
   })
 
   it('wallet-action:mint-shop-tiers-without-payment proposes through a Safe app with the nonce guidance, and is never offered again while held', async () => {

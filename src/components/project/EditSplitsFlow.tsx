@@ -1,6 +1,8 @@
 'use client'
 
 import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
+import { showsRelayrPayment } from '@/components/ui/RelayrPaymentProgress'
+import { PaymentProcessingArtwork } from './PaymentProcessingArtwork'
 import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { destinationJournal } from '@/lib/destination-journal'
 import {
@@ -462,12 +464,14 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
     } catch (err) { onError?.(); setError(err instanceof Error ? err.message : 'Could not resume the split update.') }
     finally { setBusy(false) }
   }
+  const showStatus = !busy || !showsRelayrPayment(feedback.relayrProgress?.event)
   const progress = <SavedAuthorityProgress session={session} progress={feedback.relayrProgress} stopped={!busy} steps={destinationSteps(journal.review.destinations, `Edit ${journal.review.title}`)} />
   if (session?.discardable) {
     // Resuming stays beside Discard: a paid bundle that ran completes, and the recheck refuses calls that ran.
     return <div className="mt-3 space-y-3 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
       <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); feedback.setStatus(null); onDiscard() }} />
-      {status ? <p className="text-sm text-smoke-700">{status}</p> : null}
+      {busy && feedback.receiptPending ? <PaymentProcessingArtwork /> : null}
+      {showStatus && status ? <p className="text-sm text-smoke-700">{status}</p> : null}
       {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
@@ -476,7 +480,8 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
     </div>
   }
   return <div className="mt-3 space-y-3 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
-    <p className="text-sm text-smoke-700">{status ?? (session ? 'A split update is saved. Resume it before editing these recipients again.' : 'A split update is saved.')}</p>
+    {busy && feedback.receiptPending ? <PaymentProcessingArtwork /> : null}
+    {showStatus && <p className="text-sm text-smoke-700">{status ?? (session ? 'A split update is saved. Resume it before editing these recipients again.' : 'A split update is saved.')}</p>}
     {progress}
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
@@ -1101,6 +1106,7 @@ function EditSplitsModal({
               title={success ? feedback.queued ? 'Multisig action recorded' : 'Splits saved' : 'Confirm splits'}
               rows={reviewRows}
               steps={destinationSteps(plan?.destinations ?? [], `Edit ${title}`)}
+              receiptPending={busy && feedback.receiptPending}
               relayrProgress={feedback.relayrProgress}
               activeIndex={feedback.index ?? -1}
               status={!plan ? 'Reading the live splits…' : status}

@@ -879,7 +879,7 @@ describe('ProjectHandleCard', () => {
 
     expect(mocks.runAuthorityCalls).toHaveBeenCalledTimes(1)
     expect(
-      renderer.root.findAllByType('p').some(node =>
+      renderer.root.findAllByProps({ role: 'status' }).some(node =>
         textOf(node).includes('@banny was completed externally and is verified'),
       ),
     ).toBe(true)

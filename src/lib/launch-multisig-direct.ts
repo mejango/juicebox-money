@@ -41,6 +41,7 @@ type PrepareOptions = {
   plan: LaunchPlan
   account: Address
   onProgress: (message: string) => void
+  onReceiptPending?: (pending: boolean) => void
   onSetup?: (setup: Setup) => void | Promise<void>
   /** The launch lock the caller runs this under: every journal write and the send check it. */
   locks: TabLocks
@@ -230,12 +231,15 @@ export async function prepareLaunchMultisigs(options: PrepareOptions): Promise<v
       onSubmitted: async (_call, _step, submitted) => {
         hash = submitted
         if (/^0x[0-9a-fA-F]{64}$/u.test(submitted)) {
+          if (!safe) options.onReceiptPending?.(true)
           await persist({ phase: 'confirming', txHash: submitted, ...(safe ? { safe: true as const, safeProposalHash: submitted } : {}) })
         }
       },
     }).catch((error: unknown) => {
       // A mined revert is read from its receipt below; anything else stays as the hold left it.
       if (!(hash && revertedReceipt(error))) throw error
+    }).finally(() => {
+      if (!safe && hash) options.onReceiptPending?.(false)
     })
     if (!hash) throw new Error('The wallet returned no Safe setup hash. Check your wallet before trying again.')
     if (!/^0x[0-9a-fA-F]{64}$/u.test(hash)) {
@@ -249,7 +253,9 @@ export async function prepareLaunchMultisigs(options: PrepareOptions): Promise<v
     await persist({ phase: 'confirming', txHash: hash, safe: true, safeProposalHash: proposal })
   }
   onProgress('Confirming Safe creation')
+  if (proposal) options.onReceiptPending?.(true)
   const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: chainId as JBChainId, hash: hash! })
+    .finally(() => { if (proposal) options.onReceiptPending?.(false) })
   if (proposal) {
     const request = buildSafeDeploymentTx(chainId, plan.multisigs!)
     const { status } = await readSafeAppExecution({

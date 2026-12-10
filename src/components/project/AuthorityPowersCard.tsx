@@ -637,25 +637,25 @@ export function PowerActionForm({
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={buildReview}
-          disabled={busy || !selected.size}
-          className="btn-primary min-h-[44px] flex-1 text-sm"
-        >
-          {power.actionLabel}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {batch ? (
           <button
             type="button"
             onClick={addToBatch}
             disabled={busy || !selected.size}
-            className="btn-secondary min-h-[44px] px-4 text-sm"
+            className="btn-secondary min-h-[44px] px-4 text-sm sm:min-h-9"
           >
             Add to batch
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={buildReview}
+          disabled={busy || !selected.size}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {power.actionLabel}
+        </button>
       </div>
       {error && !review ? <ErrorNote message={error} /> : null}
 
