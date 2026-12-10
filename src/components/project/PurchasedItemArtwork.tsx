@@ -1,0 +1,31 @@
+import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
+
+export type PurchasedItem = { tierId: number; name: string; image?: string | null; quantity: number; href?: string }
+
+export function PurchasedItemArtwork({ items, compact = false }: { items: readonly PurchasedItem[]; compact?: boolean }) {
+  const multiple = items.length > 1
+  return (
+    <ul aria-label="Items received" tabIndex={multiple ? 0 : undefined}
+      className={compact ? 'mt-2 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain p-1' : multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5'}>
+      {items.map(item => {
+        const caption = `${item.quantity > 1 ? `${item.quantity} × ` : ''}${item.name}`
+        const figure = (
+          <figure className="flex flex-col items-center text-center">
+            <NftCheckoutImage image={item.image} name={item.name} imageAlt="" loading={compact ? 'lazy' : undefined}
+              className={compact ? 'mb-1 block h-auto max-h-20 w-auto max-w-full border border-smoke-400 object-contain'
+                : 'mb-2 block h-auto max-h-44 w-auto max-w-full border border-smoke-400 object-contain'}
+              fallback={compact ? <span aria-hidden="true" className="mb-1 grid h-16 w-16 place-items-center border border-smoke-300 text-sm text-smoke-500">#{item.tierId}</span> : null} />
+            <figcaption className={compact ? 'wrap-anywhere text-xs font-medium leading-snug text-ink' : 'wrap-anywhere text-sm font-medium leading-snug text-ink'}>
+              {caption}
+            </figcaption>
+          </figure>
+        )
+        return (
+          <li key={item.href ?? item.tierId} className={compact ? 'w-24 max-w-full shrink-0' : multiple ? 'w-44 max-w-full shrink-0' : undefined}>
+            {item.href ? <a href={item.href} className="block hover:underline focus-visible:underline">{figure}</a> : figure}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

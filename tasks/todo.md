@@ -1385,3 +1385,18 @@ The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects
 ### Combined release review
 
 All 3,911 deterministic tests passed with coverage. The sign, pay, and resume screens use the same review evidence across all supported entry points. Browser tests cover the fourth chain, saved launch with one verified destination, the funding hash and the full network name. The production build passed TypeScript and all existing size limits, including 348.1 KiB on the home page, 550.7 KiB on the project page and 1,994.6 KiB for all client scripts.
+
+## Plan refinement
+
+- **Objective:** Show the artwork, name, and quantity of shop items minted with a project payment in its Latest activity row. Keep distinct items compact and horizontally scrollable, preserve transaction, split, and item links, and verify the reported Juicebox SOS purchase on desktop and mobile.
+- **System fit:** Bendystraw indexes Mint and Pay events by chain, project and transaction. Mint exposes the emitting hook, tier, NFT ID and beneficiary. The project feed already groups the events and resolves the active shop and tier media. The homepage filters out Mint rows and uses its own compact summary; this request targets the project's Latest row.
+- **Reuse and simplicity:** Include the hook in the existing activity query, bind names and artwork to that collection, and deduplicate NFT IDs before counting. Reuse the checkout receipt artwork strip, media fallback, canonical item link, and cached shop reads. A historical or unavailable collection must never borrow art from a replacement shop.
+- **Evidence and unknowns:** The SOS receipt and index both identify tier 1 on Ethereum. A Base purchase has two copies of one tier and one of another. Bound purchase evidence to paid Mint events and the payment beneficiary to exclude owner mints or events from another project. Show the known tier name or number if media cannot load.
+- **Verification:** Run activity grouping, rendered row and receipt regressions, schema registry drift check, TypeScript and lint. Capture the SOS payment and a multi-item case at desktop/mobile widths. Check horizontal scrolling, fallback, quantity, item/transaction identity, and adjacent payments without purchases.
+- **Resource budget:** One existing activity query per page and cached shop/media reads per collection. Avoid per-item external calls, a separate preview backend, additional dependencies, or wallet writes. Coordinate with the Juicebox client release owner before shipping.
+
+- [x] Bind activity purchases to the emitting collection, render compact item frames, and verify the real SOS row and multi-item grouping.
+
+### Review
+
+Desktop and mobile Chromium rendered the 0.01 ETH Juicebox SOS purchase with its 1254-pixel pink poster and opened the correct item. A Base purchase combined two copies of one tier and one of another. A separate seven-tier payment scrolled horizontally by keyboard at 390 pixels. Account, receipt, grouping, media failure and collection identity checks passed alongside TypeScript, lint, and validation of all 45 GraphQL documents against both public indexer schemas.
