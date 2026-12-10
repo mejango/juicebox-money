@@ -16,7 +16,6 @@ import {
   type JBChainId,
 } from "@bananapus/nana-sdk-core";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { getAccount } from "@wagmi/core";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   decodeFunctionData,
@@ -77,6 +76,7 @@ import { useSafeConnection } from "@/lib/safe-connector";
 import { wagmiConfig } from "@/providers/Providers";
 import { AddressLink } from "@/components/ui/AddressLink";
 import { explorerTxUrl } from '@/lib/chainDisplay'
+import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { clientFor } from '@/lib/authority'
 import { safeAccountQueryOptions } from '@/lib/safe-account-query'
 import { safeQueueQueryOptions } from '@/lib/safe-queue-query'
@@ -793,13 +793,6 @@ function executionPlan(
   return { direct, batch, alternatives };
 }
 
-/** The connected chain when it is quoted, else a lone quote, else no choice yet. */
-function initialPaymentIndex(payments: readonly RelayrPayment[]): number {
-  const { chainId } = getAccount(wagmiConfig);
-  const connected = payments.findIndex((payment) => payment.chain === chainId);
-  return connected >= 0 ? connected : payments.length === 1 ? 0 : -1;
-}
-
 /** The footer line for a read-only phase that advances on its own: spinner and animated text, no button. */
 function LoadingStatus({ children }: { children: string }) {
   return (
@@ -1129,7 +1122,7 @@ export function SafeQueueCard({
     } else if (result.state === "ready") {
       setRecovery(null);
       setBatchReview({ session: result.session, payments: result.payments });
-      setPaymentIndex(initialPaymentIndex(result.payments));
+      setPaymentIndex(-1);
       setNotice(null);
     } else if (result.state === "released") {
       setPendingSession(null);
@@ -1405,6 +1398,7 @@ export function SafeQueueCard({
     } catch (batchError) {
       if (run.signal.aborted) return;
       setNotice(null);
+      setPaymentIndex(-1);
       if (batchError instanceof SafeRelayrRecoveryError) {
         setRecovery(batchError.session);
         setBatchReview(null);
@@ -1636,18 +1630,14 @@ export function SafeQueueCard({
           );
         })}
       </ul>
-      {pendingSession?.paymentHash &&
-      pendingSession.paymentChainId &&
-      explorerTxUrl(pendingSession.paymentChainId, pendingSession.paymentHash) ? (
-        <a
-          href={explorerTxUrl(pendingSession.paymentChainId, pendingSession.paymentHash)!}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-3 inline-flex text-xs text-bluebs-600 underline"
-        >
-          Payment on {chainName(pendingSession.paymentChainId)} ↗
-        </a>
-      ) : null}
+      {pendingSession?.paymentHash ? <RelayrPaymentProgress
+        paymentHash={pendingSession.paymentHash}
+        paymentChainId={pendingSession.paymentChainId}
+        paymentStatus={pendingSession.paymentStatus}
+        receiptConfirmed={pendingSession.safeLifecycle?.paymentStatus === 'confirmed' &&
+          !pendingSession.safeLifecycle.id.startsWith('legacy:') && pendingSession.safeLifecycle.payments.length === 1}
+        stopped={!busy && !watchingBundle}
+      /> : null}
       {notice && !preparingBatch ? <p className="mt-3 text-sm text-smoke-700">{transactionMessage(notice)}</p> : null}
       {recoveryResult?.recovery ? (
         <ul className="mt-3 space-y-1 text-sm">

@@ -648,6 +648,7 @@ describe('AccountPendingRelayr', () => {
     expect(text).toContain('1/2 reported; onchain proof pending')
     expect(text).toContain('Ethereum: Reported; verification pending')
     expect(text).toContain('Optimism: pending')
+    expect(renderer.root.findAllByType('picture')).toHaveLength(0)
 
     await act(async () => buttonWith(renderer, 'Check original bundle').props.onClick())
     expect(mocks.resumeRelayrSession).toHaveBeenCalledWith({
@@ -655,6 +656,34 @@ describe('AccountPendingRelayr', () => {
       account: ALICE,
     })
     expect(renderedText(renderer.root)).toContain('Completed on every chain.')
+  })
+
+  it.each(['submitted', 'confirmed'] as const)('shows the %s funding transaction while destination proof is pending', async paymentStatus => {
+    mocks.connectedAddress = ALICE
+    const hash = `0x${'ab'.repeat(32)}` as const
+    mocks.fetchRelayrBundlesByAccount.mockResolvedValue([{ scope: 'authority:0xaaa', session: pendingSession({
+      paymentStatus, paymentHash: hash, paymentChainId: 10,
+    }) }])
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(AccountPendingRelayr, { address: ALICE })) })
+    const link = renderer.root.findByProps({ href: `https://optimistic.etherscan.io/tx/${hash}` })
+    expect(renderedText(link)).toContain(hash)
+    expect(renderedText(renderer.root)).toContain('reported; onchain proof pending')
+    expect(renderedText(renderer.root)).toContain(paymentStatus === 'submitted' ? 'Payment submitted on Optimism.' : 'Funding transaction on Optimism.')
+    expect(renderedText(renderer.root)).not.toContain('Payment confirmed')
+    expect(renderer.root.findByType('picture').findByType('img').props.src).toBe('/assets/orange-juice-yoyo.webp')
+    expect(mocks.resumeRelayrSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['complete', 'released'] as const)('omits a persisted Safe journal already marked %s from pending actions', async state => {
+    mocks.connectedAddress = ALICE
+    mocks.fetchRelayrBundlesByAccount.mockResolvedValue([{ scope: `safe-queue:${SAFE}`, session: pendingSession({
+      safeLifecycle: { id: 'safe-bundle', account: ALICE, executions: [], state, paymentStatus: 'confirmed', payments: [], createdAt: Date.now() },
+    }) }])
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(AccountPendingRelayr, { address: ALICE })) })
+    expect(renderer.toJSON()).toBeNull()
+    expect(mocks.resumeRelayrSession).not.toHaveBeenCalled()
   })
 
   it('never labels an API-only SafeQueue success as confirmed', async () => {
