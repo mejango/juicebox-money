@@ -7,13 +7,14 @@ import { isAddressEqual, type Address } from 'viem'
 import { ChainPicker } from '@/components/ui/ChainPicker'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
+import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { formatTokenAmount } from '@/lib/format'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs, type ProjectPair } from '@/lib/sucker-group'
-import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
+import { loadProjectBatch, projectBatchScope, type ProjectBatchCall } from '@/lib/project-batch'
 import {
   readAutoIssueCalls, readAutoIssueAllocationCall, readClaimCalls, reverifyAutoIssueCall, reverifyClaimCall,
   type AutoIssueContext, type ClaimContext, type ProjectTokenDestination,
@@ -84,6 +85,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
   const [reviewBatchId, setReviewBatchId] = useState<string | undefined>(initial.batch?.id)
   const [open, setOpen] = useState(!!initial.batch && !allocation)
   const [selected, setSelected] = useState(() => new Set(chains.map(([chainId]) => chainId)))
+  const batchRun = useProjectBatchRun()
   const [busy, setBusy] = useState(false)
   const [complete, setComplete] = useState(false)
   const [error, setError] = useState<string | null>(initial.error)
@@ -143,7 +145,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
       }
       // The batch's last line says why it is still pending, such as a scan still reading.
       const reported = { line: null as string | null }
-      const result = await runProjectBatch({
+      const result = await batchRun.run({
         scope, action, account, title, calls: review,
         expectedBatchId: saved?.id ?? reviewBatchId,
         reverify: isClaim ? reverifyClaimCall : reverifyAutoIssueCall,
@@ -206,11 +208,12 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
         {savedForDisplay ? 'Resume saved batch' : title}
       </button>
       {!open ? <TxError error={error} className="mt-2 text-xs text-red-700" /> : null}
-      {open ? <TxProgress
+      {open ? <TxProgress {...batchRun.txProgress}
         open title={complete ? 'Completed' : review ? `Confirm ${isClaim ? 'claims' : allocation && review.length === 1 ? 'distribution' : 'auto issuance'}` : title}
         rows={confirmation}
-        steps={(review ?? []).map(call => ({ key: call.id, title: `${chainName(call.chainId)}, ${call.label}` }))}
-        activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={status} error={discard.active ? null : error}
+        steps={(review ?? []).map(call => ({ key: call.id, title: `${chainName(call.chainId)}, ${call.label}`,
+          ...(savedForDisplay?.completedIds?.includes(call.id) ? { state: 'complete' as const, status: 'Confirmed' } : {}) }))}
+        activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error}
         onClose={() => {
           if (busy) return
           setOpen(false)
@@ -233,6 +236,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
             : allocation && !savedForDisplay ? 'Distributes this stage’s unlocked allocation to its original beneficiary.'
               : 'Includes every unlocked stage and beneficiary allocation on the selected chains. Recipients remain unchanged.'}
         </p>
+        <ProjectBatchTransactions active={!!batchRun.progress} batch={complete ? batchRun.finished : savedForDisplay} />
         {discard.element}
       </TxProgress> : null}
     </div>

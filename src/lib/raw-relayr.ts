@@ -8,7 +8,7 @@ import { wagmiConfig } from '@/providers/Providers'
 import { publicClient } from '@/lib/wallet-core'
 import { assertNoViewAs } from '@/lib/viewAs'
 import { isSafeConnection } from '@/lib/safe-connector'
-import { withRelayrScopeLock } from '@/lib/relayr'
+import { withRelayrScopeLock, type RelayrProgress } from '@/lib/relayr'
 import { fence } from '@/lib/tab-locks'
 import { relayrBundleRequest, relayrDestinationHash, relayrRecordChain, relayrSentPaymentsSnapshot, relayrSupportsChains, type RelayrEntry } from '@bananapus/nana-sdk-core/review/relayr'
 import { assertRawQuoteBindings, isExpiredUnfundedRawQuote, isRawRelayrPhase, RawQuoteNotObtainedError, runRawRelayrLifecycle, type RawRelayrState } from '@/lib/raw-relayr-lifecycle'
@@ -22,6 +22,16 @@ const PREFIX = 'jb-raw-relayr-v1:'
 const memory = new Map<string, RawRelayrSession>()
 const authoritative = new Set<string>()
 const MAX_BYTES = 2_000_000
+
+const routingStatus: Record<RawRelayrState['phase'], string> = {
+  reviewed: 'Ready to request a fee quote.',
+  publishing: 'Getting the fee quote…',
+  quoted: 'Network fee quote ready.',
+  'payment-sending': 'Confirm the network payment in your wallet.',
+  'payment-reverted': 'The network payment reverted.',
+  executing: 'Checking the network payment and destination transactions…',
+  complete: 'Destination transactions checked.',
+}
 
 function snapshot(value: RawRelayrSession): RawRelayrSession {
   const saved = JSON.parse(JSON.stringify(value)) as RawRelayrSession
@@ -106,7 +116,7 @@ function attemptStates(session: RawRelayrSession, results: (TransactionReceipt['
 }
 
 /** Only permissionless, zero-value calls belong here. The owner reviews and validates their semantic eligibility. */
-export async function runRawRelayrCalls({ calls, account, pendingScope, preferredPaymentChainId, planned, reverify, signal, onQuoted, onAttempts, onProgress, onComplete }: {
+export async function runRawRelayrCalls({ calls, account, pendingScope, preferredPaymentChainId, planned, reverify, signal, onQuoted, onAttempts, onProgress, onRelayrProgress, onComplete }: {
   calls: RawRelayrCall[]
   account: Address
   pendingScope: string
@@ -121,6 +131,7 @@ export async function runRawRelayrCalls({ calls, account, pendingScope, preferre
   /** Display only: each attempt's progress in the reviewed order. */
   onAttempts?: (attempts: RawAttempt[]) => void
   onProgress?: (progress: { message: string }) => void
+  onRelayrProgress?: (event: RelayrProgress) => void
   onComplete: (receipts: TransactionReceipt[]) => Promise<void>
 }): Promise<void> {
   return withRelayrScopeLock(`raw:${pendingScope}`, async locks => {
@@ -172,7 +183,7 @@ export async function runRawRelayrCalls({ calls, account, pendingScope, preferre
     let pollError: unknown
     if (session.phase !== 'complete') {
       try {
-        pollError = await runRawRelayrLifecycle({ session, entries, preferredPaymentChainId, planned, assertAccount, releasable: true, signal, onQuoted, locks,
+        pollError = await runRawRelayrLifecycle({ session, entries, preferredPaymentChainId, planned, assertAccount, releasable: true, signal, onQuoted, onProgress: onRelayrProgress, locks,
           // A funding payment the app can't authenticate gets the SDK's one check; once the user checked it, the
           // bundle goes, and the owner reviews its calls again.
           checked: {
@@ -183,7 +194,7 @@ export async function runRawRelayrCalls({ calls, account, pendingScope, preferre
             },
           },
           reverify: async () => { assertAccount(); await reverify(); assertAccount() },
-          saveState: (next, beforeWrite) => { session = next; save(session, beforeWrite); onProgress?.({ message: session.phase === 'executing' ? 'Routing payments…' : 'Getting the fee quote…' }); report(); proveAvailable() },
+          saveState: (next, beforeWrite) => { session = next; save(session, beforeWrite); onProgress?.({ message: routingStatus[session.phase] }); report(); proveAvailable() },
         })
       } catch (error) {
         if (error instanceof RawQuoteNotObtainedError) forget(pendingScope)

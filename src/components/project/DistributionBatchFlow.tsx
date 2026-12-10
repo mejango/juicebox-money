@@ -8,6 +8,7 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
+import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
@@ -17,7 +18,7 @@ import { invalidateProjectDisplayQueries } from '@/lib/project-display-cache'
 import { isStickyHook, stickyRecipientLabel } from '@/lib/sticky'
 import { CALLER_LABEL, isCallerSplit } from '@/lib/splits-types'
 import { distributionCall, distributionProjects, matchingPayoutToken, readPayoutOptions, reviewPayout, reviewReserved, reverifyDistribution, verifyDistributionCompletion, type Distribution, type PayoutOptions } from '@/lib/project-distributions'
-import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
+import { loadProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 
 type Draft = { token: string; currency: string; amount: string }
 const emptyDraft: Draft = { token: '', currency: '', amount: '' }
@@ -78,6 +79,7 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
   const [review, setReview] = useState<Distribution[] | null>(null)
   const [reviewAccount, setReviewAccount] = useState<Address | null>(null)
   const [batch, setBatch] = useState<ProjectBatch | null>(null)
+  const batchRun = useProjectBatchRun()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
@@ -164,7 +166,7 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
     const sent: Record<number, bigint> = {}
     const verifiedChains = new Set<number>()
     try {
-      const result = await runProjectBatch({ scope, action, account: address,
+      const result = await batchRun.run({ scope, action, account: address,
         ...(batch ? { calls: batch.calls, expectedBatchId: batch.id } : { calls: distributionBatchCalls(review!), title: kind === 'payouts' ? 'Distribute payouts' : 'Distribute reserved tokens' }),
         reverify: call => reverifyDistribution(call.context as Distribution, address),
         verifyCompletion: async (call, receipt) => {
@@ -228,6 +230,10 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
       <TxError error={error} />
       <div className="flex flex-wrap gap-3"><button className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy || options.isLoading} onClick={() => void handleReview()}>{busy ? 'Reviewing…' : 'Review selected distributions'}</button><button className="btn-secondary min-h-[40px] px-4 text-sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
     </div> : null}
-    {open && reviewed ? <TxProgress open title={complete ? 'Distributions confirmed' : batch?.status === 'pending' ? 'Resume saved distributions' : 'Confirm distributions'} rows={distributionReviewRows(reviewed, complete ? distributed : {})} steps={[{ title }]} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Retry', onClick: () => void submit(), disabled: discard.active } : null}>{discard.element}</TxProgress> : null}
+    {open && reviewed ? <TxProgress {...batchRun.txProgress} open title={complete ? 'Distributions confirmed' : batch?.status === 'pending' ? 'Resume saved distributions' : 'Confirm distributions'} rows={distributionReviewRows(reviewed, complete ? distributed : {})} steps={reviewed.map((item, index) => ({
+      title: `${title} on ${chainName(item.chainId)}`,
+      ...(batch?.completedIds?.includes(batch.calls[index].id) ? { state: 'complete' as const, status: 'Confirmed' } : {}),
+    }))} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Retry', onClick: () => void submit(), disabled: discard.active } : null}><ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
+        {discard.element}</TxProgress> : null}
   </div>
 }

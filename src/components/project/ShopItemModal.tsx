@@ -11,13 +11,14 @@ import { ChainIcon } from '@/components/ChainIcon'
 import type { ShopWriteTarget } from '@/components/project/AddShopItemsModal'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
+import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { clientFor } from '@/lib/authority'
 import { shortError } from '@/lib/errors'
 import { JBCENTER_MAX_IMAGE_BYTES, JBCENTER_MAX_MEDIA_BYTES, jbCenterIpfs } from '@/lib/jbcenter-ipfs'
-import { loadProjectBatch, projectBatchScope, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
+import { loadProjectBatch, projectBatchScope, type ProjectBatch } from '@/lib/project-batch'
 import { discountUnits, itemDiscountOk } from '@/components/create/store-draft'
 import { buildShopItemCalls, distinctShopTargets, editShopMetadataDetails, pendingShopBatch, readOriginalShopMetadata, readShopSnapshot, readShopTier, replaceShopMetadataMedia, reverifyShopCall, SHOP_ITEM_DESCRIPTION_MAX, SHOP_ITEM_NAME_MAX, type ShopCallContext, type ShopItemChange, type ShopSnapshot } from '@/lib/shop-batch'
 import { chainName } from '@/lib/urn'
@@ -64,6 +65,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
   const [preview, setPreview] = useState<string | null>(null)
   const [selected, setSelected] = useState<number[]>([chainId])
   const [eligible, setEligible] = useState<Record<number, string | null> | null>(null)
+  const batchRun = useProjectBatchRun()
   const [batch, setBatch] = useState<ProjectBatch | null>(null)
   const [freshPlan, setPlan] = useState<ItemPlan | null>(null)
   const [phase, setPhase] = useState<'form' | 'checking' | 'pinning' | 'writing' | 'done'>('form')
@@ -188,7 +190,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         scope = projectBatchScope(action, calls[0].chainId, calls[0].projectId)
       }
       setPhase('writing')
-      const result = await runProjectBatch({ scope: scope!, action, account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: copy.runTitle, reverify: call => reverifyShopCall(call, address, true), signal: flowSignal(), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
+      const result = await batchRun.run({ scope: scope!, action, account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: copy.runTitle, reverify: call => reverifyShopCall(call, address, true), signal: flowSignal(), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
       setBatch(result)
       await Promise.allSettled([queryClient.invalidateQueries({ queryKey: SHOP_721_QUERY_PREFIX }), queryClient.invalidateQueries({ queryKey: ['shop721Media'] })])
       setPhase(result.status === 'complete' ? 'done' : 'form')
@@ -339,7 +341,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         </p>
       ) : null}
       {plan || phase === 'checking' ? (
-        <TxProgress
+        <TxProgress {...batchRun.txProgress}
           open
           preparing={!plan}
           title={phase === 'done' ? copy.doneTitle : copy.confirm}
@@ -358,6 +360,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
             return {
               key: String(id),
               title: `${copy.step} ${chainName(id)}`,
+              ...(status?.phase === 'done' ? { state: 'complete' as const, status: 'Confirmed' } : {}),
               detail:
                 status?.phase === 'uncertain'
                   ? 'Submitted, unconfirmed'
@@ -378,7 +381,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
                 ? 'Pinning the metadata…'
                 : phase === 'done'
                   ? `${itemName} ${copy.done}`
-                  : phase === 'writing' ? message : undefined
+                  : phase === 'writing' && !batchRun.progress ? message : undefined
           }
           error={busy || discard.active ? undefined : message}
           busy={busy}
@@ -388,7 +391,8 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
           start={() => void handleSubmit()}
           next={!busy && !!message && phase !== 'done' ? { label: started ? 'Continue saved update' : 'Try again', onClick: () => void handleSubmit(), disabled: discard.active } : null}
         >
-          {discard.element}
+          <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
+        {discard.element}
         </TxProgress>
       ) : null}
     </ModalShell>

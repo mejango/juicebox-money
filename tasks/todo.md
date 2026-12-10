@@ -1316,3 +1316,48 @@ The four-chain runner emits each signature request and its returned signature. T
 ### Review
 
 The actual funding dialog shows each network and its exact ETH fee together. A four-network fixture was captured in Chromium. All 536 focused checks passed, including selection on an alternative chain, the matching-chain approval cap, cancellation, expiry in the chooser, and original-quote recovery.
+
+- **Objective:** Require a deliberate funding choice for each Safe bundle, including a single quote and a retry. Show the funding transaction, its chain, and orange yo-yo while submitted work awaits proof, including saved account recovery.
+- **System fit:** SafeQueueCard already drives the SDK Safe lifecycle and checks destination executions. AccountPendingRelayr reads its saved funding and per-destination records and routes Safe proof back to the project. Use these owners as the evidence source.
+- **Reuse and simplicity:** Remove automatic selection. Reuse the existing quote option amounts, processing artwork, explorer links and shared funding status display. Continue to use canonical Safe proof for destination completion.
+- **Evidence and unknowns:** Current code preselects the connected chain or lone quote and retains that selection on rejection. Its modal links the chain without showing the payment hash, and the account view omits funding evidence. Check funding before submission, delayed receipts, mixed destination results and recovery.
+- **Verification:** Exercise quote preparation with one and multiple options, rejected funding, a saved submitted hash, confirmed funding with destinations pending and actual completion using the existing rendered queue/account tests and simulated wallet.
+- **Resource budget:** Limit changes to the Safe queue and saved-account surfaces and their targeted tests. Coordinate the shared status API and dependency tree with the parent. No real sends or concurrent build.
+
+- [x] Verify deliberate quote choice, proof-driven funding progress, and the saved account view.
+
+### Review
+
+All 141 Safe and account tests passed against the shared progress component, together with TypeScript and scoped ESLint. The queue requires a fresh selection for a lone quote, a connected chain, and a retry. A submitted hash exposes its real funding chain, transaction and reduced-motion artwork. A verified funding receipt with one destination still pending leaves that destination under review, including after reopening. Completion removes the artwork. The account view limits pending cards to open journals and distinguishes saved funding from execution proof. All wallet calls were simulated.
+
+## Plan refinement
+
+- **Objective:** Show the actual Relayr phase, fee chain and funding transaction while deploying payer addresses or running project batches, including the saved attempt when reopened.
+- **System fit:** The payer and batch journals bind immutable calls to a run. The signed transport emits reviewed signature and payment events. The raw transport runs independent service-submitted entries. Fee receipts and verified destination outcomes have separate owners.
+- **Reuse and simplicity:** Wire actual events to the shared Relayr progress and funding views. Use raw session and signed session evidence for reloads. Keep the existing direct and Safe paths and domain-specific postconditions.
+- **Evidence and unknowns:** PayerDeploymentSession and ProjectBatch expose outcome and round identity. A raw executing phase can mean a submitted fee with its receipt outstanding, and Relayr service reports require destination proof before UI completion.
+- **Verification:** Exercise quote, funding choice and hash, reload before fee confirmation, and verified destination completion using mocked transport and rendered consumers. Confirm raw requests never become wallet signature steps.
+- **Resource budget:** Reuse the common progress contract for all five project batch surfaces and payer deployment. Run focused tests and a typecheck; the integration owner runs the final production measurements.
+
+- [x] Expose raw progress, connect the signed and raw project-batch surfaces, and display the payer journal.
+- [x] Verify retained hashes, live phases, deployed addresses and fresh-attempt resets.
+
+### Review
+
+All 277 tests across ten payer, batch, shop, pending-payment and distribution suites passed with simulated transactions. Rendered recovery shows the fee on its original network, keeps completed rounds and destination links, and shows processing artwork only for the unfinished round. A reverted fee keeps its actual outcome when another payment funds the bundle. The raw payer requests skip destination signing. TypeScript and scoped ESLint passed.
+
+## Plan refinement
+
+- **Objective:** Align Relayr signing, funding, confirmation and recovery across project launch, forwarded management writes, raw and forwarded project batches, payer deployments, queued Safe execution and account recovery.
+- **System fit:** The shared lifecycle determines quote options, selected fee, funding transaction status, and proven destinations. Forwarded writes report wallet authorizations individually. Raw payer deployments and raw batch calls have no destination wallet signatures. Payable Safe execution is separate from proposing Safe transactions. Surface existing evidence at the actual consumers.
+- **Reuse and simplicity:** Use the shared authority progress event, TxProgress/TxSteps, and payment artwork/link owners. Preserve each parent's action summary and saved review. Carry typed progress through project metadata, split and ruleset handlers that currently reduce it to a string. Staged single-chain Safe batches and independent Ethereum handle calls use their current direct and Safe controls.
+- **Evidence and unknowns:** The three journaled management editors lose funding and per-call identity at their onProgress callbacks. Splits and rules display one generic step for multiple calls. Saved funding hashes, chain IDs and payment status are already bound to a session in storage. Unknown payment or reported execution alone cannot establish settlement.
+- **Verification:** Test fresh callbacks and resumed split/rules review, destination mapping, forwarded versus raw signing, pending mixed Safe outcomes, and survival of hash/chain/progress across failed reads. Replay no wallet calls on mount. Integrate with the owning adapter, run scoped suites, budgets and the combined release tests.
+- **Resource budget:** One release PR. Isolate source owners, share the read-only inventory and rendering contracts, use local deterministic fixtures and no real payments. Limit changes to routes which can actually use Relayr.
+
+- [x] Preserve typed evidence in each eligible custom management review and saved resume.
+- [x] Integrate independent Safe/account, payer and batch consumers with the shared view and complete bounded verification.
+
+### Review
+
+The three journaled management editors show the active chain and signed requests in their existing confirmation. Their saved views retain the original fee hash and chain. Queue review switches to verifying the original result after execution. All 118 management tests passed, including fresh metadata, resumed split signatures, idle recovery with no wallet calls, and a queued Safe proposal. The independent Safe and account suites passed 141 tests. Source, transaction inventory, wallet boundary, typed integration and unused-code checks passed. The batch and payer suites passed 277 tests covering unsigned raw calls, forwarded signatures, the original funding transaction and multiple rounds. Seven project-entry suites passed 139 tests, including pending payments, distribution, token and shop controls. These suite counts overlap. The release owner measures the final combined production build.

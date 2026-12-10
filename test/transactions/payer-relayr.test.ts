@@ -331,8 +331,14 @@ describe('payer deployment review and raw Relayr execution', () => {
   })
 
   it('uses each linked project ID and the explicit admin/beneficiary in raw factory calls with one chosen funding payment', async () => {
-    const result = await runPayerDeployments(review, vi.fn(), flow)
+    const progress = vi.fn()
+    const result = await runPayerDeployments(review, vi.fn(), flow, progress)
     expect(result.phase).toBe('complete')
+    const events = progress.mock.calls.map(([event]) => event)
+    expect(events.slice(0, 5).map(event => event.phase)).toEqual(['quoting', 'choosing', 'paying', 'payment-submitted', 'payment-confirmed'])
+    expect(events.slice(5).every(event => event.phase === 'executing' && event.signedCount === 0)).toBe(true)
+    expect(events.at(-1)).toMatchObject({ paymentHash: PAYMENT_HASH, paymentChainId: 1, receiptConfirmed: true })
+    expect(result.feeReceipt).toEqual({ hash: PAYMENT_HASH, status: 'confirmed' })
     expect(result.outcomes.map(outcome => outcome.payer)).toEqual([PAYER, PAYER])
     const entries = mocks.post.mock.calls[0][0] as RelayrEntry[]
     expect(entries).toHaveLength(2)
@@ -981,7 +987,13 @@ describe('paying a reverted payer quote again', () => {
     // Another payment funded the bundle, and Relayr ran it.
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ bundle_uuid: BUNDLE,
       payment_received: true, transactions: records() }), { status: 200 }))
-    await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow)).resolves.toMatchObject({ phase: 'complete' })
+    const progress = vi.fn()
+    await expect(runPayerDeployments(loadPayerDeployment(review.scope)!, vi.fn(), flow, progress)).resolves.toMatchObject({
+      phase: 'complete', feeReceipt: { hash: PAYMENT_HASH, status: 'reverted' },
+    })
+    expect(progress.mock.calls.map(([event]) => event)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ phase: 'executing', paymentStatus: 'reverted', receiptConfirmed: false, paymentHash: PAYMENT_HASH }),
+    ]))
     expect(mocks.pay).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(`https://api.relayr.ba5ed.com/v1/bundle/${BUNDLE}`, expect.objectContaining({ cache: 'no-store' }))
   })

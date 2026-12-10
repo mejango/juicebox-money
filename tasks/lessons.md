@@ -143,3 +143,7 @@ Let a payer acknowledge a completed attempt’s transient feedback in the panel.
 - For multichain wallet progress, carry the typed signing event and original call positions all the way to the visible rows. Verify the fourth signature, quote choice, separate funding chain and destination receipt evidence in the same view.
 
 A reviewed fee ceiling is separate from choosing where to pay a live multichain quote. Show each exact available offer and request confirmation before a fresh wallet payment. Bind any prior fee review to its original funding chain.
+
+- A Safe fee quote needs the payer's explicit selection even when only one network is available or the connected chain matches. Reset the choice on a fresh quote and after a definite rejection. Verify the submitted funding hash, chain, and processing artwork independently of each destination's execution proof, including after reopening the saved bundle.
+
+- Trace every Relayr entry to its real transport and saved journal when aligning progress. Map signed requests to their reviewed chains, show a submitted funding hash independently of destination execution, and distinguish a Safe proposal from a confirmed action. Exercise both a fresh review and a resumed review at their normal controls.

@@ -359,6 +359,19 @@ describe('payer deployment recovery', () => {
     expect(mocks.reset).toHaveBeenCalledTimes(1)
   })
 
+  it('shows a recovered fee on its funding chain while each payer address awaits its own proof', async () => {
+    const paymentHash = `0x${'fe'.repeat(32)}` as const
+    const recovered = { ...saved(false), transport: 'relayr', paymentHash, paymentChainId: 8453 }
+    mocks.loadPayerDeployment.mockReturnValue(recovered)
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => { renderer = TestRenderer.create(createElement(ExtrasTab, props)) })
+    await act(async () => buttonWith(renderer, 'Resume payer deployment').props.onClick())
+    expect(renderedText(renderer.root)).toContain('Payment submitted on Base.')
+    expect(renderedText(renderer.root)).not.toContain('Deploy another')
+    expect(renderer.root.findAllByType('a').map(link => link.props.href)).toContain(`https://basescan.org/tx/${paymentHash}`)
+    expect(renderer.root.findAllByType('a').some(link => link.props.href?.includes('etherscan.io/tx/0xabab'))).toBe(true)
+  })
+
   it('keeps an unverified receipt in recovery without offering another deployment', async () => {
     mocks.loadPayerDeployment.mockReturnValue(saved(false))
     let renderer!: TestRenderer.ReactTestRenderer

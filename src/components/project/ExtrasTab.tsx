@@ -28,6 +28,10 @@ import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
 import { useProjectTokenSymbol } from '@/hooks/useProjectTokenSymbol'
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/chainDisplay'
+import { TxSteps } from '@/components/ui/TxSteps'
+import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
+import { rawRelayrFunding } from '@/lib/raw-relayr-lifecycle'
+import type { RelayrProgress } from '@/lib/relayr'
 import { buildPayerDeploymentReview, finishPayerDeployment, loadPayerDeployment, payerDeploymentScope, runPayerDeployments, type PayerDeploymentSession } from '@/lib/payer-relayr'
 
 /**
@@ -233,6 +237,7 @@ function PayerAddressCard({ chainId, projectId, chains }: {
   const [savedShown, setSavedShown] = useState<unknown>(null)
   const [review, setReview] = useState<PayerDeploymentSession | null>(null)
   const [session, setSession] = useState<PayerDeploymentSession | null>(null)
+  const [relay, setRelay] = useState<{ id: string; event: RelayrProgress }>()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -278,8 +283,9 @@ function PayerAddressCard({ chainId, projectId, chains }: {
     }
     setBusy(true)
     setFlowError(null)
+    setRelay(undefined)
     try {
-      const result = await runPayerDeployments(frozen, update => { setSession(update); setReview(null) }, flowSignal())
+      const result = await runPayerDeployments(frozen, update => { setSession(update); setReview(null) }, flowSignal(), event => setRelay({ id: frozen.id, event }))
       setSession(result)
       setReview(null)
       await refetchPayers()
@@ -298,6 +304,8 @@ function PayerAddressCard({ chainId, projectId, chains }: {
     } catch (error) { setFlowError(error instanceof Error ? error.message : 'Resolve the existing deployments first.') }
   }
   const complete = session?.phase === 'complete'
+  const funding = session?.transport === 'relayr' ? rawRelayrFunding(session) : null
+  const liveRelay = busy && session?.id === relay?.id ? relay?.event : undefined
 
   return (
     <div className="card p-5">
@@ -320,6 +328,12 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                 <p className="text-sm text-smoke-700">Saved payer settings: {session.calls[0].addToBalance ? 'Add to balance' : 'Pay'}.
                   {' '}Admin: {session.calls[0].owner === zeroAddress ? 'None (immutable)' : session.calls[0].owner}.
                   {' '}Beneficiary: {session.calls[0].beneficiary === zeroAddress ? 'Whoever sends the ETH' : session.calls[0].beneficiary}.</p>
+                {liveRelay && !complete ? <TxSteps steps={[]} activeIndex={-1}
+                  relayrProgress={{ event: liveRelay, callIndexes: [] }} intro="One network payment covers these payer deployments." /> :
+                  funding && !complete ? <RelayrPaymentProgress {...funding} stopped={!busy} receiptConfirmed={funding.paymentStatus === 'confirmed'} /> : null}
+                {complete && funding && explorerTxUrl(funding.paymentChainId, funding.paymentHash) ? <a
+                  href={explorerTxUrl(funding.paymentChainId, funding.paymentHash)!} target="_blank" rel="noreferrer"
+                  className="mt-2 block text-xs underline">{funding.paymentStatus === 'reverted' ? 'Reverted fee transaction' : 'Fee transaction'} on {chainName(funding.paymentChainId)}</a> : null}
                 {session.outcomes.map((outcome, index) => (
                   <div key={outcome.chainId} className="mt-4 rounded-xl border border-smoke-200 p-3">
                     <p className="text-sm font-medium">{chainName(outcome.chainId)}, project #{session.calls[index].projectId}, {outcome.state}</p>
