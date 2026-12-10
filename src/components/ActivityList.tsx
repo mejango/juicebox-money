@@ -1439,7 +1439,7 @@ export function ActivityList({
         <ProjectTabIcon label="Activity" />
         Latest
       </h2>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
         {chains.length > 1 ? (
           <ActivityChainFilter chains={chains} selected={selectedChain} onChange={setSelectedChain} />
         ) : null}

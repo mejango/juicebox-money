@@ -1225,3 +1225,18 @@ Both focused tests passed for two copies of one tier, multiple tiers, and one re
 ### Review
 
 All 36 focused activity tests and 18 Chromium tests passed, including single selection, restoring every chain, keyboard navigation, focus return, Escape, outside dismissal, and network logo loading at 390 and 1280 pixels. The production build, TypeScript, scoped lint, source invariants, and every route budget passed. The project route measured 551.4 KiB against 552 KiB. The aggregate with SDK 6.11.1 measured 2001.4 KiB against 1999 KiB and will be remeasured in the combined client release.
+
+## Plan refinement
+
+- **Objective:** Keep the production CSS budget and align the pre-existing payment fixture snapshot with the newly approved ordinary payment review.
+- **System fit:** The deterministic build reports 20,486 CSS gzip bytes against a 20,480 byte cap. The optional fee return panel was intentionally removed by SDK 6.11.2 for project payments.
+- **Reuse and simplicity:** Preserve filter interactions, layout and keyboard focus using existing CSS utilities. Refresh only the payment snapshot whose visible behavior changed and keep the executable tutorial install command aligned with the new dependency pin.
+- **Evidence and unknowns:** Every JavaScript budget passes. The only failed review snapshot currently shows the former fee notice. Inspect the HTML diff and exact CSS measurements.
+- **Verification:** Confirm the removed notice and restored approval label, rerun review and activity regressions, fixture/production builds and unchanged budgets.
+- **Resource budget:** Limit the fix to the affected styles and one payment snapshot. Use existing Chromium tests and the running CI pipeline.
+
+- [x] Confirm the expected payment snapshot change and reuse the existing gap utility for the CSS budget.
+
+### Review
+
+The snapshot for Pay now removes the failed fee advisory and Retry action and restores its Pay button. All 14 review snapshots and six executable guide pin checks passed. Reusing the existing 4px gap for the chain and event filters also spaces wrapped rows. The deterministic budget and production checks run on the release PR.
