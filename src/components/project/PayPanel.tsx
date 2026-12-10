@@ -1060,6 +1060,7 @@ export function PayPanel({
     },
   });
   const preview = prepared?.preview;
+  const quotesTokens = (prepared?.simulatedTokenCount ?? preview?.beneficiaryTokenCount ?? 0n) > 0n;
   // Where this payment goes: the terminal its quote came from. Adding to the balance, and a
   // payment not quoted yet, use the token's own entry.
   const terminalAddress = (mode === "pay" ? prepared?.terminal : undefined) ?? entryTerminal;
@@ -1093,7 +1094,7 @@ export function PayPanel({
   const showReceipt =
     mode === "pay" &&
     amountRaw > 0n && !previewError &&
-    ((previewLoading && (!prepared || previewIsPrevious)) || (!!preview && preview.beneficiaryTokenCount > 0n));
+    ((previewLoading && (!prepared || previewIsPrevious)) || quotesTokens);
   // The payment whose quote the payer asked to read again, until that read settles.
   // A background refetch keeps the notice; only the payer's own retry says Refreshing.
   const [quoteRetryFor, setQuoteRetryFor] = useState<string | null>(null);
@@ -2105,7 +2106,7 @@ export function PayPanel({
       {showReceipt || (earnedCreditLabel && !offered.length) ? (
           <div className="mt-3">
             <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : tokenReturnLabel(prepared)}</p>
-            {(currentQuote || estimateKept) && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
+            {(currentQuote || estimateKept) && prepared && quotesTokens ? (
               <p
                 aria-live="polite"
                 aria-busy={receiptPending}

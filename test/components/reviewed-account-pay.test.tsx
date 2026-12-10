@@ -588,6 +588,21 @@ describe('a form that changes while its payment is prepared', () => {
     expect(request.args[4]).toBe(5n)
   })
 
+  it('shows the signed issuance from an executable route even when the terminal preview is zero', async () => {
+    const [router] = knownPaymentRouterEntries(1)
+    const amount = 100n * 10n ** 18n
+    m.symbol = 'GLAMSTERDAMNED'
+    m.prepareBestUserPay = vi.fn(async () => ({ ...PREPARED, minimumBasis: 'issuance', terminal: router, type: 'router',
+      preview: { beneficiaryTokenCount: 0n, reservedTokenCount: 0n }, simulatedTokenCount: amount, minReturnedTokens: amount }))
+    m.queries.paySurface = surfaceWith({ terminals: [TERMINAL, router] })
+    await renderPanel()
+    await typeAmount('0.01')
+    await vi.waitFor(() => expect(host.textContent).toContain('You get100 GLAMSTERDAMNED'))
+    const request = await confirmAndSend()
+    expect(request.args[4]).toBe(amount)
+    expect(request.address).toBe(router)
+  })
+
   it('refuses to pay when no listed entry can take the payment', async () => {
     const [router] = knownPaymentRouterEntries(1)
     m.queries.paySurface = surfaceWith({ terminals: [TERMINAL, router] })
