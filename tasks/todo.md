@@ -1566,4 +1566,8 @@ All 179 focused tests passed across eleven suites, including paid and unpaid NFT
 
 - [x] Render the SDK provenance throughout form, frozen review and retry.
 - [x] Update the guide and exercise actual review, calldata and shop behavior.
-- [ ] Pin the published version, verify checks and coordinate release.
+- [x] Confirm and pin the published SDK and coordinate the dependent release.
+
+### Review
+
+The version and SHA-512 in the lock match the public npm release of `@bananapus/nana-sdk-core@6.11.3`. Plain and shop payments of 0.01 ETH at a 10,000-token issuance rate showed 100 GLAMSTERDAMNED, signed 100 and displayed the amount from the mined receipt. A zero terminal preview with a positive executable quote also showed and signed 100. Confirmed buybacks retained their market-tolerance retry. Focused pre-release checks passed for the pay form and receipts, TypeScript, wallet and transaction boundaries, production build and bundle budgets.
