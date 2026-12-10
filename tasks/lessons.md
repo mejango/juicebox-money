@@ -169,3 +169,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - Drive the distribution receipt from verified chain outcomes. Give completed rows the app’s SVG check and leave wallet instructions and animation with the outstanding action. Test the final dialog, its transaction evidence and Done at phone and desktop widths.
 
 - Use the same lifetime payment label in the project summary and social image. Check the current versioned PNG alongside the page before attributing an older embed to missing chains.
+
+- A clipped final column in a screenshot can be the starting position of a horizontally scrollable table. Check the last cell with touch and keyboard before redesigning a responsive table.

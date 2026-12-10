@@ -1664,3 +1664,22 @@ The four focused suites passed 119 tests, including partial and reverted rows, a
 ### Review
 
 The project header and its card use one label. The existing group sum still treats an incomplete read as unknown. All 38 targeted header, image and link-preview tests passed. The design version changed to give social crawlers a fresh image URL.
+
+## Holder position reads
+
+## Plan refinement
+
+- **Objective:** On the Accounts card, display each verified holding and estimate independently, distinguish a failed read from zero and retain access to every column on narrow screens.
+- **System fit:** The You card consumes account-scoped onchain reads and independent LP evidence. The existing TanStack cache, SDK quote and live reads own those results. Wallet review and execution stay in their existing flows.
+- **Reuse and simplicity:** Reuse the actual cash-out flow's SDK preview, chain/project cache invalidation, JBTokens balance evidence and scrollable table. Reuse per-chain balances for action selection. Change layout only for demonstrated accessibility gaps.
+- **Evidence and unknowns:** At 6c5d763c a positive-only store quote can erase the complete row, while a known zero bypasses that call. The public Base participants endpoint identifies a 100-token holder for a read-only probe. The screenshot account is unknown.
+- **Verification:** Probe the positive public Base holder and a zero address at a pinned block, reproduce estimate failure and recovery, test loan and LP isolation, and measure keyboard and touch/scroll access on the rendered table. Check PR and deployment before live validation.
+- **Resource budget:** Use the lockfile-matched dependencies, existing test harness and one public project for end-to-end proof. Keep one UI change and check only the affected paths locally before CI. The combined CI run exposed an unmodelled, exact Safe nonce probe on the known no-code fixture owner. Model its real empty return and check that unrelated calldata still fails before rerunning CI.
+
+- [x] Check Base contract reads, then isolate balance, cash out, loan and LP evidence.
+- [x] Verify partial failure, recovery, zero, and responsive horizontal scrolling.
+- [ ] Release through PR and verify the production Accounts card.
+
+### Review
+
+At Base block 68,723,229, the indexed SOS holder owned 100 ERC-20s and 0 credits. Both the previous surplus read and the holder-specific cash-out preview reverted. The 390px production page reproduced the missing position. Touch and keyboard scrolling reached the last column, so the table layout is preserved. All 131 focused tests, TypeScript, touched-file lint and Knip pass. The mounted card tests cover mixed results, quote retry, failed total and loan reads, and a confirmed zero. With live reads at local widths of 390px and 1280px, the Base row showed 100 tokens, 0 credits, 100 ERC-20s, an unavailable cash-out estimate, and retry. All four rows rendered. The LP column was reachable at both widths.
