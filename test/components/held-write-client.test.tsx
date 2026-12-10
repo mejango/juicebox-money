@@ -6,7 +6,7 @@ import { WagmiProvider } from 'wagmi'
 import { custom, encodeFunctionData, parseAbi, parseEther, toHex, type Address, type Hash } from 'viem'
 import { mainnet, base } from 'viem/chains'
 import { expect, it, vi } from 'vitest'
-import { HELD_AWAY_SUCCESS_LINE, type SavedAttempt } from '@bananapus/nana-sdk-core/review'
+import { HELD_AWAY_SUCCESS_LINE, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
 import { jbMultiTerminalAbi } from '@bananapus/nana-sdk-core'
 import { writeHolds } from '@/lib/write-holds'
 import HeldWritesList from '@/components/ui/HeldWritesList'
@@ -56,7 +56,8 @@ it.each(payments)('keeps the stored $name responsive and follows its canonical r
   const namespace = `payment-${payment.chainId}`
   const call = { to: payment.to, data: payment.data, value: payment.value }
   const hold = writeHolds.open({ chainId: payment.chainId, account, safe: false, namespace, call })
-  await hold.send(getPublicClient(config, { chainId: payment.chainId })!, async gate => { await gate.beforeSend(); gate.afterSubmit(hash) })
+  const client = getPublicClient(config, { chainId: payment.chainId }) as WriteHoldClient
+  await hold.send(client, async gate => { await gate.beforeSend(); gate.afterSubmit(hash) })
   expect(Object.values(localStorage).some(raw => raw.includes(hash))).toBe(true)
   const host = document.createElement('div')
   const root = createRoot(host)
