@@ -61,6 +61,7 @@ afterEach(() => {
 vi.mock('next/link', async () => {
   const { createElement } = await import('react')
   return {
+    useLinkStatus: () => ({ pending: false }),
     default: ({ href, prefetch: _prefetch, ...rest }: { href: string; prefetch?: boolean } & Record<string, unknown>) =>
       createElement('a', { href, ...rest }),
   }

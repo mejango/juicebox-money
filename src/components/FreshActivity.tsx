@@ -1,5 +1,6 @@
 'use client'
 
+import { useLinkStatus } from 'next/link'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
 import { useProjectTokenUnit } from '@/hooks/useProjectTokenUnit'
@@ -68,6 +69,11 @@ export function FreshActivity({
   )
 }
 
+function ProjectName({ name }: { name: string }) {
+  const { pending } = useLinkStatus()
+  return <span aria-live="polite">{pending ? `Opening ${name}…` : name}</span>
+}
+
 function Row({
   group,
   eagerLogo,
@@ -97,23 +103,16 @@ function Row({
   const actorNode = <ActorLink actor={actor} />
 
   return (
-    <li className="min-h-28 overflow-hidden px-4 py-3 transition-colors hover:bg-smoke-25">
+    <li className="relative isolate min-h-28 overflow-hidden px-4 py-3 transition-colors hover:bg-smoke-25">
       <div className="flex items-start gap-3">
-        <ProjectLink
-          href={href}
-          projectHint={projectHint}
-          aria-label={`Open ${name} activity`}
-          className="shrink-0"
-        >
-          <ProjectLogo
-            name={name}
-            logoUri={event.project?.logoUri ?? null}
-            size={46}
-            eager={eagerLogo}
-          />
-        </ProjectLink>
+        <ProjectLogo
+          name={name}
+          logoUri={event.project?.logoUri ?? null}
+          size={46}
+          eager={eagerLogo}
+        />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2 text-xs text-smoke-500">
+          <div className="flex items-center justify-between gap-2 text-xs text-smoke-500 [&_a]:z-10">
             <span className="shrink-0 whitespace-nowrap" suppressHydrationWarning>
               {relativeTime === 'now' ? 'now' : `${relativeTime} ago`}
             </span>
@@ -128,14 +127,14 @@ function Row({
           <ProjectLink
             href={href}
             projectHint={projectHint}
-            className="mt-1 block min-w-0 truncate text-sm font-medium text-bluebs-600 hover:underline"
+            className="mt-1 block min-w-0 truncate text-sm font-medium text-bluebs-600 after:absolute after:inset-0 hover:underline focus-visible:after:ring-2 focus-visible:after:ring-inset"
           >
-            {name}
+            <ProjectName name={name} />
           </ProjectLink>
           {parts.attribution && (
-            <p className="mt-1 break-words text-[13px] leading-relaxed text-ink">{parts.attribution}</p>
+            <p className="mt-1 break-words text-[13px] leading-relaxed text-ink [&_a]:relative [&_a]:z-10">{parts.attribution}</p>
           )}
-          <p className="mt-1 line-clamp-2 break-words text-[13px] leading-relaxed text-ink">
+          <p className="mt-1 line-clamp-2 break-words text-[13px] leading-relaxed text-ink [&_a]:relative [&_a]:z-10">
             {parts.attribution === undefined && <>{actorNode} </>}{parts.action}
           </p>
         </div>

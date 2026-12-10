@@ -1077,3 +1077,18 @@ All 139 launch validation, recovery and execution tests passed. The production b
 ### Review
 
 The launch now shows its funding transaction as soon as the wallet returns a hash. The existing Juicebox yo-yo accompanies payment and destination confirmation. During polling, a project ID appears as soon as the exact destination receipt verifies, even when an earlier chain is still pending. All 370 focused launch and payment tests passed, including delayed funding and out-of-order completion. The production build, TypeScript, scoped lint and source invariants passed. Chromium verified the submitted and partially completed dialogs, their explorer links and the yo-yo.
+
+## Plan refinement
+
+- **Objective:** Make the highlighted Latest activity row open its project and show progress when a project title click waits on navigation.
+- **System fit:** Published feed data already contains four correct Juicebox SOS project routes. Use a single native project link in each row and retain independent account and transaction links.
+- **Reuse and simplicity:** Keep ProjectLink, its identity hint and its disabled prefetch. Use Next's link status for pending feedback without timers or custom routing.
+- **Evidence and unknowns:** A clean production browser opened the Ethereum title link in 424 ms. The original title failure is unconfirmed. The activity description is outside the current links and a cold dynamic navigation can wait for its response.
+- **Verification:** In a browser, delay the project response, click the activity row, observe feedback, release the response and verify navigation. Verify explorer/account hit targets, keyboard and modified clicks.
+- **Resource budget:** Scope changes to FreshActivity and its browser regression. Reuse deterministic fixture service, route and test tooling.
+
+- [x] Fix the row hit area and pending feedback and verify in Chromium.
+
+### Review
+
+Delaying only the production route response for four seconds kept the previous homepage visible with no status. A normal live title click opened the project in 424 ms. The deterministic Chromium regression verified the new pending label, row hit area, independent account/explorer targets, modifier handling, keyboard navigation and destination heading. The production browser build, six focused component tests and lint passed.
