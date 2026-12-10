@@ -3,9 +3,8 @@
 import { isAddressEqual, type Address, type Hex } from 'viem'
 import { writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
 import { recoverSaved, strictRetirable } from '@/lib/write-holds'
-import { requireFundingChainSelection } from '@/lib/transaction-review'
 import { fence, type TabLocks } from '@/lib/tab-locks'
-import { RelayrPaymentSubmittedError, RelayrQuoteTimeoutError, relayrChainClient, relayrPay, relayrPaymentLabel, relayrPoll, relayrPostBundle } from '@/lib/relayr'
+import { RelayrPaymentSubmittedError, RelayrQuoteTimeoutError, relayrChainClient, relayrPay, chooseRelayrPayment, relayrPoll, relayrPostBundle } from '@/lib/relayr'
 import { proveSavedRelayrPayment, relayrDeadlinePassed, relayrQuotedOptions, RelayrPaymentRevertedError, relayrPaymentOptions, relayrRetryOption, requireRelayrBundleUnpaid, revertedRelayrQuote, type RelayrEntry, type RelayrPayment, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
 
 /** A raw Relayr session's phases, in order; `payment-reverted` follows `payment-sending` when its payment canonically reverted. */
@@ -184,20 +183,14 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
       let paidNow = false
       if ((session.phase === 'quoted' || session.phase === 'payment-reverted') && !fundedElsewhere) {
         let payment: RelayrPayment | undefined
-        const plannedPayment = session.phase === 'quoted' && planned
-          ? relayrPaymentOptions(quote, chains).find(item => item.chain === planned.chainId)
-          : undefined
-        if (plannedPayment) payment = plannedPayment
-        else if (session.phase === 'payment-reverted') {
+        if (session.phase === 'payment-reverted') {
           // A quote that was paid before is paid again with exactly the option it
           // used, and only when the SDK's retry rule clears it.
           payment = relayrRetryOption(session.payments, quote.payment_info)
         } else {
           const payments = relayrPaymentOptions(quote, chains)
           if (!payments.length) throw new Error('No fee payment option is available in the destinations’ network family.')
-          const fundingChain = await requireFundingChainSelection(payments.map(payment => ({ chainId: payment.chain, label: relayrPaymentLabel(payment) })), preferredPaymentChainId)
-          payment = payments.find(item => item.chain === fundingChain)
-          if (!payment) throw new Error('Choose one of the quoted funding chains.')
+          payment = await chooseRelayrPayment(payments, planned?.chainId ?? preferredPaymentChainId)
         }
         const chosen = payment
         /** The wallet holds the payment and has returned no hash for it. */
@@ -210,7 +203,7 @@ export async function runRawRelayrLifecycle<S extends RawRelayrState>({ session,
           const { hash } = await relayrPay({
             payment: chosen, account: session.account, bundleUuid: quote.bundle_uuid,
             destinationChainIds: chains, sent: session.payments ?? [], reverify: recheck,
-            ...(plannedPayment && planned ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
+            ...(session.phase === 'quoted' && planned?.chainId === chosen.chain ? { planned: { plan: planned.plan, round: planned.round, quote } } : {}),
             locks,
             onSending: async () => {
               session.phase = 'payment-sending'

@@ -738,13 +738,10 @@ function FundingChainSelectionModal({
   pending: PendingFundingChainSelection
   onFinish: (chainId: number | null) => void
 }) {
-  const [selected, setSelected] = useState(String(pending.initialChainId ?? ''))
-  const selectedOption = pending.options.find(
-    option => String(option.chainId) === selected,
-  )
+  const [selected, setSelected] = useState(pending.initialChainId)
+  const selectedOption = pending.options.find(option => option.chainId === selected)
   const titleId = `funding-chain-title-${pending.id}`
   const descriptionId = `funding-chain-description-${pending.id}`
-  const selectId = `funding-chain-select-${pending.id}`
 
   return (
     <ModalDialog
@@ -766,27 +763,27 @@ function FundingChainSelectionModal({
         </header>
         <div className="px-5 py-5 sm:px-6">
           <p id={descriptionId} className="text-sm leading-relaxed text-smoke-700">
-            One payment covers every chain. You’ll review it before your wallet sends it.
+            One network fee covers every selected chain. Choose a quote to continue.
           </p>
-          <label
-            htmlFor={selectId}
-            className="mt-5 block text-sm font-medium text-ink"
-          >
-            Pay on
-          </label>
-          <select
-            id={selectId}
-            value={selected}
-            onChange={event => setSelected(event.target.value)}
-            className="select-caret mt-2 min-h-[44px] w-full rounded-lg border border-smoke-300 bg-white px-3 py-2 pr-9 text-sm text-ink"
-          >
-            <option value="" disabled>Choose a chain</option>
+          <fieldset className="mt-5 space-y-2">
+            <legend className="mb-2 text-sm font-medium text-ink">Pay on</legend>
             {pending.options.map(option => (
-              <option key={option.chainId} value={option.chainId}>
+              <label
+                key={option.chainId}
+                className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-smoke-200 px-3 py-2 text-sm text-ink has-checked:border-bluebs-500 has-checked:bg-bluebs-50"
+              >
+                <input
+                  type="radio"
+                  name={titleId}
+                  value={option.chainId}
+                  checked={option.chainId === selected}
+                  onChange={() => setSelected(option.chainId)}
+                  className="accent-bluebs-600"
+                />
                 {option.label}
-              </option>
+              </label>
             ))}
-          </select>
+          </fieldset>
         </div>
         <footer className="flex justify-end gap-2 border-t border-smoke-200 bg-white px-5 py-4 sm:px-6">
           <button
@@ -804,7 +801,7 @@ function FundingChainSelectionModal({
             }}
             className="btn-primary min-h-[44px] px-5 text-sm"
           >
-            {checkingProject ? 'Checking project link…' : 'Continue to payment review'}
+            {checkingProject ? 'Checking project link…' : 'Continue'}
           </button>
         </footer>
       </div>

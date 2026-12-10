@@ -318,7 +318,8 @@ beforeEach(() => {
     return { wallet: mocks.wallet, account: ALICE }
   })
   coreReviews.reset()
-  mocks.requireFundingChainSelection.mockResolvedValue(1)
+  mocks.requireFundingChainSelection.mockImplementation(async (offers: { chainId: number }[], preferred?: number) =>
+    offers.find(offer => offer.chainId === preferred)?.chainId ?? offers[0].chainId)
   mocks.isSafeConnection.mockReturnValue(false)
   mocks.waitForSafeExecutionHash.mockResolvedValue(HASH)
   mocks.client.readContract.mockImplementation(async input => {
@@ -1322,9 +1323,9 @@ describe('Relayr polling and resume semantics', () => {
     })
     expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
-    // One review of the request and its fee bound; the payment within it asks nothing more.
+    // One authorization review, followed by explicit confirmation of the live funding quote.
     expect(coreReviews.shown).toHaveLength(1)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(1)
     expect(posts[0][0].data).not.toBe('0x1234')
     expect(mocks.client.getTransaction).toHaveBeenCalledWith({ hash: DESTINATION_HASH })
     expect(reverify).toHaveBeenCalledTimes(4)
@@ -1332,6 +1333,7 @@ describe('Relayr polling and resume semantics', () => {
       'signing',
       'signed',
       'quoting',
+      'choosing',
       'paying',
       'payment-submitted',
       'payment-confirmed',
@@ -1362,7 +1364,7 @@ describe('Relayr funding choice and exact execution proof', () => {
       .toEqual(TESTNETS.flatMap((chainId, index) => ['signing', 'signed'].map(phase => ({ phase, current: index + 1, total: 4, chainId }))))
     expect(posts[0].map(entry => entry.chain)).toEqual(TESTNETS)
     expect(mocks.wallet.signTypedData.mock.calls.map(([request]) => Number(request.domain.chainId))).toEqual(TESTNETS)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(1)
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
     expect(loadRelayrPendingSession(options.pendingScope)).toMatchObject({ paymentChainId: 84532, paymentStatus: 'confirmed' })
     // A paid recovery is bound to the original payment even if the caller's UI
@@ -1572,13 +1574,14 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a missing selected funding chain without using another quoted option', async () => {
+  it('asks before using an offered chain when the preferred chain has no quote', async () => {
     const posts = installSuccessfulBundle()
+    mocks.requireFundingChainSelection.mockRejectedValueOnce(new Error('Funding choice cancelled'))
     await expect(runRelayrCalls({
       calls, account: ALICE, pendingScope: 'missing-funding', paymentChainId: 10,
-    })).rejects.toThrow(/no payment option on your selected funding chain/i)
+    })).rejects.toThrow('Funding choice cancelled')
     expect(posts).toHaveLength(1)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledWith([expect.objectContaining({ chainId: 1 })], 10)
     expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
     expect(loadRelayrPendingSession('missing-funding')).toMatchObject({
       paymentStatus: 'unpaid', paymentHash: null,
@@ -1600,12 +1603,21 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ value: 200n }))
   })
 
-  it('pays a fresh run on the chain its review bounded the fee on, with no funding choice', async () => {
+  it('waits for the live funding choice after signatures and reviews a different chosen chain independently', async () => {
     installSuccessfulBundle([payment, paymentFor({ chain: 10, amount: '200' })])
-    await expect(runRelayrCalls({ calls, account: ALICE, pendingScope: 'planned-funding' })).resolves.toMatchObject({ paymentHash: HASH })
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
-    expect(coreReviews.shown).toHaveLength(1)
-    expect(mocks.wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ chain: { id: 1 }, value: 100n }))
+    let choose!: (chain: number) => void
+    mocks.requireFundingChainSelection.mockImplementationOnce(() => new Promise<number>(resolve => { choose = resolve }))
+    const run = runRelayrCalls({ calls, account: ALICE, pendingScope: 'planned-funding' })
+    await vi.waitFor(() => expect(mocks.requireFundingChainSelection).toHaveBeenCalledWith([
+      { chainId: 1, label: 'Ethereum (0.0000000000000001 ETH)' },
+      { chainId: 10, label: 'Optimism (0.0000000000000002 ETH)' },
+    ], 1))
+    expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(calls.length)
+    expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
+    choose(10)
+    await expect(run).resolves.toMatchObject({ paymentHash: HASH })
+    expect(coreReviews.shown).toHaveLength(2)
+    expect(mocks.wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ chain: { id: 10 }, value: 200n }))
   })
 
   it('reports a planned payment that reverted onchain as reverted, not as uncertain', async () => {
@@ -1616,7 +1628,7 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(coreReviews.shown).toHaveLength(1)
   })
 
-  it('pays a fresh run on the wallet\'s funding chain when it is not a destination, with no funding choice', async () => {
+  it('pays a fresh run on the wallet\'s funding chain after confirming its quote, even when it is not a destination', async () => {
     installSuccessfulBundle([payment, paymentFor({ chain: 8453, amount: '200' })])
     let connectedChain = 8453
     mocks.getAccount.mockImplementation(() => ({ address: mocks.account, chainId: connectedChain }))
@@ -1626,7 +1638,7 @@ describe('Relayr funding choice and exact execution proof', () => {
     })
     await expect(runRelayrCalls({ calls, account: ALICE, pendingScope: 'funding-chain-round', preferredPaymentChainId: 8453 }))
       .resolves.toMatchObject({ paymentHash: HASH })
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledWith(expect.any(Array), 8453)
     expect(coreReviews.shown).toHaveLength(1)
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ chain: { id: 8453 }, value: 200n }))
   })
@@ -1674,7 +1686,7 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(loadRelayrPendingSession(options.pendingScope)).toMatchObject({ paymentStatus: 'unpaid', paymentHash: null })
 
     await expect(runRelayrCalls(options)).resolves.toMatchObject({ paymentHash: HASH })
-    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(1)
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(2)
     expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
     expect(posts).toHaveLength(2)
     expect(posts[1]).toEqual(posts[0])
@@ -1811,7 +1823,7 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(posts).toHaveLength(1)
     expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(1)
   })
 
   it.each<[string, RegExp]>([
@@ -1952,7 +1964,7 @@ describe('paying a reverted Relayr payment again', () => {
     await expect(runRelayrCalls(options)).resolves.toMatchObject({ paymentHash: SECOND_PAYMENT })
     expect(posts).toHaveLength(1)
     expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(2)
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(2)
     expect(mocks.wallet.sendTransaction.mock.calls[1][0]).toEqual(mocks.wallet.sendTransaction.mock.calls[0][0])
     expect(fetch).toHaveBeenCalledWith(`https://api.relayr.ba5ed.com/v1/bundle/${BUNDLE_UUID}`, expect.objectContaining({ cache: 'no-store' }))
@@ -2084,7 +2096,7 @@ describe('paying a reverted Relayr payment again', () => {
     await expect(runRelayrCalls(options)).rejects.toThrow(
       'This Relayr payment succeeded onchain, so its bundle is paid. Do not pay again.')
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(3)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(3)
   })
 
   it('finds a payment that reverted while the app was away, then pays the same quote again on the retry rule', async () => {
@@ -2195,7 +2207,7 @@ describe('paying a reverted Relayr payment again', () => {
       expect(posts).toHaveLength(2)
       expect(posts[1]).toEqual(posts[0])
       expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
-      expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(1)
+      expect(mocks.requireFundingChainSelection).toHaveBeenCalledTimes(2)
       expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(2)
       expect(loadRelayrPendingSession(options.pendingScope)).toBeNull()
     })

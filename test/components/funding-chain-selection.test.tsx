@@ -46,11 +46,7 @@ function button(label: string) {
 }
 
 function choose(chainId: number) {
-  const select = document.querySelector<HTMLSelectElement>('dialog select')!
-  act(() => {
-    select.value = String(chainId)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  act(() => document.querySelector<HTMLInputElement>(`dialog input[value="${chainId}"]`)!.click())
 }
 
 describe('funding chain selection modal', () => {
@@ -58,23 +54,21 @@ describe('funding chain selection modal', () => {
     let selection!: Promise<number>
     await act(async () => { selection = requireFundingChainSelection(OPTIONS) })
     await act(async () => { await vi.dynamicImportSettled() })
-    const select = document.querySelector<HTMLSelectElement>('dialog select')!
+    const group = document.querySelector('dialog fieldset')!
     const dialog = document.querySelector('dialog')!
-    expect(select.value).toBe('')
-    expect(select.options[select.selectedIndex].textContent).toBe('Choose a chain')
-    expect([...select.classList]).toEqual(expect.arrayContaining(['select-caret', 'pr-9']))
-    expect(button('Continue to payment review').disabled).toBe(true)
-    expect(document.querySelector(`label[for="${select.id}"]`)?.textContent).toBe('Pay on')
+    expect(group.querySelector('input:checked')).toBeNull()
+    expect(button('Continue').disabled).toBe(true)
+    expect(group.querySelector('legend')?.textContent).toBe('Pay on')
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Choose where to pay')
     expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toBe(
-      "One payment covers every chain. You’ll review it before your wallet sends it.",
+      "One network fee covers every selected chain. Choose a quote to continue.",
     )
-    expect(select.textContent).toContain(OPTIONS[0].label)
-    expect(select.textContent).toContain(OPTIONS[1].label)
+    expect(group.textContent).toContain(OPTIONS[0].label)
+    expect(group.textContent).toContain(OPTIONS[1].label)
 
     choose(8453)
-    expect(button('Continue to payment review').disabled).toBe(false)
-    await act(async () => { button('Continue to payment review').click() })
+    expect(button('Continue').disabled).toBe(false)
+    await act(async () => { button('Continue').click() })
     await expect(selection).resolves.toBe(8453)
     expect(document.querySelector('dialog')).toBeNull()
   })
@@ -83,9 +77,9 @@ describe('funding chain selection modal', () => {
     let selection!: Promise<number>
     await act(async () => { selection = requireFundingChainSelection(OPTIONS, 8453) })
     await act(async () => { await vi.dynamicImportSettled() })
-    expect(document.querySelector<HTMLSelectElement>('dialog select')!.value).toBe('8453')
-    expect(button('Continue to payment review').disabled).toBe(false)
-    await act(async () => { button('Continue to payment review').click() })
+    expect(document.querySelector<HTMLInputElement>('dialog input:checked')?.value).toBe('8453')
+    expect(button('Continue').disabled).toBe(false)
+    await act(async () => { button('Continue').click() })
     await expect(selection).resolves.toBe(8453)
   })
 
@@ -95,8 +89,8 @@ describe('funding chain selection modal', () => {
       selection = requireFundingChainSelection([OPTIONS[0]]).catch(error => error)
     })
     await act(async () => { await vi.dynamicImportSettled() })
-    expect(document.querySelector<HTMLSelectElement>('dialog select')!.value).toBe('1')
-    expect(button('Continue to payment review').disabled).toBe(false)
+    expect(document.querySelector<HTMLInputElement>('dialog input:checked')?.value).toBe('1')
+    expect(button('Continue').disabled).toBe(false)
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
@@ -129,16 +123,16 @@ describe('funding chain selection modal', () => {
     await act(async () => { await vi.dynamicImportSettled() })
     expect(document.querySelectorAll('dialog')).toHaveLength(1)
     choose(8453)
-    await act(async () => { button('Continue to payment review').click() })
+    await act(async () => { button('Continue').click() })
     await expect(first).resolves.toBe(8453)
     expect(document.querySelector('dialog')?.textContent).toContain('Review transaction')
     expect(document.querySelector('dialog select')).toBeNull()
     await act(async () => { button('Cancel').click() })
     expect(await review).toEqual(expect.objectContaining({ message: 'Review closed. Nothing was sent.' }))
-    expect(document.querySelector<HTMLSelectElement>('dialog select')!.value).toBe('')
-    expect(button('Continue to payment review').disabled).toBe(true)
+    expect(document.querySelector<HTMLInputElement>('dialog input:checked')?.value).toBeUndefined()
+    expect(button('Continue').disabled).toBe(true)
     choose(1)
-    await act(async () => { button('Continue to payment review').click() })
+    await act(async () => { button('Continue').click() })
     await expect(second).resolves.toBe(1)
   })
 
@@ -177,7 +171,7 @@ describe('Safe nonce selection modal', () => {
       '8, replaces what is queued there',
       '9, next available',
     ])
-    choose(7)
+    act(() => { select.value = '7'; select.dispatchEvent(new Event('change', { bubbles: true })) })
     await act(async () => { button('Continue to review').click() })
     await expect(choice).resolves.toBe(7)
   })

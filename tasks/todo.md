@@ -1302,3 +1302,17 @@ Direct multichain and executed single-chain Safe reviews show the executed chain
 ### Review
 
 The four-chain runner emits each signature request and its returned signature. The UI checks the signed rows, highlights the actual request and displays the separate network payment. The original signed call order identifies the destination, including mixed Safe and relayed groups. The initial five focused suites passed 307 tests. The new mixed Safe regression, deterministic browser build and scoped lint also passed.
+
+- **Objective:** Show the funding network and exact ETH quotes after signatures and require an explicit choice before opening a funding wallet.
+- **System fit:** The ERC-20 authority submission uses runRelayrCalls. Its prior plan bounds cost on one chain but does not establish a choice from the live quote. Creation and raw deployment use the same fresh-choice rule. Previously sent payments keep their saved-quote recovery rules.
+- **Reuse and simplicity:** Reuse the registered funding choice dialog and validated quote options. Consolidate fresh quote selection and keep the planned fee review only for its originally bounded chain.
+- **Evidence and unknowns:** A current-chain offer previously bypassed the chooser; a singleton gets preselected but still invokes the SDK picker. A wallet screenshot alone does not establish which other chains were quoted.
+- **Verification:** Test a preferred chain, a different chain with its independent review, cancellation, expiry during selection, a lone option, and resumption of a previously funded quote. Exercise the real dialog and preserve wallet call/amount and duplicate-payment protections.
+- **Resource budget:** Touch the three JBM quote callers that applied the same shortcut, the existing fee display, and targeted tests. No SDK release is needed.
+
+- [x] Route all fresh quotes through explicit selection.
+- [x] Run the deterministic review, funding and recovery tests.
+
+### Review
+
+The actual funding dialog shows each network and its exact ETH fee together. A four-network fixture was captured in Chromium. All 536 focused checks passed, including selection on an alternative chain, the matching-chain approval cap, cancellation, expiry in the chooser, and original-quote recovery.

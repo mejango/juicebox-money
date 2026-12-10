@@ -141,3 +141,5 @@ Let a payer acknowledge a completed attempt’s transient feedback in the panel.
 - An authority submission can contain pending Safe actions alongside confirmed executions. Use returned execution states for headings, and retain chain counts in completion status when changing the copy.
 
 - For multichain wallet progress, carry the typed signing event and original call positions all the way to the visible rows. Verify the fourth signature, quote choice, separate funding chain and destination receipt evidence in the same view.
+
+A reviewed fee ceiling is separate from choosing where to pay a live multichain quote. Show each exact available offer and request confirmation before a fresh wallet payment. Bind any prior fee review to its original funding chain.

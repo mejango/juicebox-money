@@ -84,7 +84,7 @@ describe('Relayr deterministic planning', () => {
         calldata: '0x',
         target: TARGET,
       }),
-    ).toBe('Chain 11155111 (~0.000123 ETH)')
+    ).toBe('Chain 11155111 (0.000123456789 ETH)')
   })
 })
 
