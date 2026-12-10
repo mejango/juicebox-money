@@ -25,7 +25,7 @@ vi.mock('@/components/ui/ModalShell', () => ({
   useEnclosingModalCard: () => null,
   useHoldEnclosingModal: () => {},
 }))
-vi.mock('@/lib/authority', () => ({ clientFor: mocks.clientFor, runAuthorityCalls: mocks.runAuthorityCalls, safeOutcomeMessage: (_result: unknown, message: string) => message }))
+vi.mock('@/lib/authority', async original => ({ ...await original<typeof import('@/lib/authority')>(), clientFor: mocks.clientFor, runAuthorityCalls: mocks.runAuthorityCalls, safeOutcomeMessage: (_result: unknown, message: string) => message }))
 vi.mock('@/lib/relayr', async original => ({ ...await original<typeof import('@/lib/relayr')>(), loadRelayrPendingSession: mocks.loadSession, resumeRelayrSession: mocks.resume, discardRelayrSession: mocks.discard }))
 vi.mock('@bananapus/nana-sdk-core/safe', async importOriginal => ({
   ...(await importOriginal<typeof import('@bananapus/nana-sdk-core/safe')>()),
@@ -307,6 +307,17 @@ describe('queue recovery after cancellation or partial execution', () => {
   }
   const labels = (renderer: ReactTestRenderer) => renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))
   const button = (renderer: ReactTestRenderer, label: string) => renderer.root.findAllByType('button').find(item => item.props.children === label)!
+  it('shows the saved funding transaction without requesting a second payment on mount', async () => {
+    const hash = `0x${'ab'.repeat(32)}`
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'submitted', paymentChainId: 8453, paymentHash: hash, records: [] })
+    const { renderer } = await mountSaved()
+    const links = renderer.root.findAllByType('a').map(link => link.props.href)
+    expect(links).toContain(`https://basescan.org/tx/${hash}`)
+    expect(renderer.root.findAllByType('img').some(img => img.props.src?.includes('orange-juice-yoyo'))).toBe(true)
+    expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
+    expect(button(renderer, 'Resume ruleset update').props.disabled).toBe(false)
+  })
+
   it('resumes only under the destinations\' locks: another tab holding one sends nothing', async () => {
     const { renderer, completed, failed } = await mountSaved()
     vi.stubGlobal('navigator', { locks: { request: async (_name: string, options: { ifAvailable?: boolean }, run: (lock: object | null) => Promise<unknown>) => run(options.ifAvailable ? null : {}) } })
