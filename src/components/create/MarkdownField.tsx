@@ -39,12 +39,15 @@ export function MarkdownField({
   const [preview, setPreview] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<[number, number] | null>(null);
+  const scrollTop = useRef(0);
 
   // A toolbar edit replaces the value; put the selection back once React has written it.
   useLayoutEffect(() => {
     if (!selection.current || !field.current) return;
     field.current.focus();
     field.current.setSelectionRange(...selection.current);
+    // Writing a new value scrolls a long textarea to its end; keep the writer where they were.
+    field.current.scrollTop = scrollTop.current;
     selection.current = null;
   }, [value]);
 
@@ -53,6 +56,7 @@ export function MarkdownField({
     if (!target) return;
     const edit = applyMarkdown(value, target.selectionStart, target.selectionEnd, tool);
     selection.current = [edit.start, edit.end];
+    scrollTop.current = target.scrollTop;
     onChange(edit.value);
   };
 
