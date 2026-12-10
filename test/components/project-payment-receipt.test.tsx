@@ -19,6 +19,9 @@ it('keeps a plain receipt compact and returns focus to the confirmation when the
   expect(host.textContent).toContain('You supported Banny Network')
   expect(host.textContent).toContain('1.2 ETH paid on Base')
   expect(document.activeElement).toBe(host.querySelector('h2'))
+  const carton = host.querySelector('[role="status"] img')!
+  expect(carton.getAttribute('width')).toBe('20')
+  expect(carton.getAttribute('alt')).toBe('')
   expect(host.querySelector('figure, dl, details, a')).toBeNull()
   await act(async () => host.querySelector('button')!.click())
   expect(done).toHaveBeenCalledOnce()

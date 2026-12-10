@@ -1717,9 +1717,10 @@ export function PayPanel({
   // ---- Success view ----
   if (finalHash && paymentContext && !paid) {
     const url = explorerTxUrl(paymentContext.chainId, finalHash);
+    const readingPayment = !receipt && recoveredReceipt?.hash !== finalHash && paymentContext.mode === "pay";
     return <div className="space-y-3 text-sm">
-      {!receipt && recoveredReceipt?.hash !== finalHash && paymentContext.mode === "pay" ? <PaymentProcessingArtwork /> : null}
-      <p role="status">{receipt?.status === "reverted" ? "Transaction reverted." :
+      {readingPayment ? <PaymentProcessingArtwork /> : null}
+      <p role="status" className={readingPayment ? "text-center" : undefined}>{receipt?.status === "reverted" ? "Transaction reverted." :
         recoveredReceipt?.hash === finalHash ? "The transaction receipt is unavailable." : "Reading the transaction receipt…"}</p>
       {url && <a className="underline" href={url} target="_blank" rel="noopener noreferrer">View transaction</a>}
       <button className="btn-secondary ml-3 min-h-11 px-4" onClick={reset}>Done</button>
@@ -2398,11 +2399,11 @@ export function PayPanel({
             setPayerSlippage(null);
           }}
         >
-          {confirmingPayment ? <PaymentProcessingArtwork /> : null}
           {retryBps !== null ? (
             <AllowedDecreaseField bps={retryBps} onChange={setRetrySlippageBps} maxBps={Number(PAY_MAX_SLIPPAGE_BPS)} />
           ) : null}
           {mode === "pay" ? <PayNoticeNote view={noticeView} retry={() => void noticeRead.refetch()} /> : null}
+          {confirmingPayment ? <PaymentProcessingArtwork /> : null}
         </TxProgress>
       ) : null}
     </div>

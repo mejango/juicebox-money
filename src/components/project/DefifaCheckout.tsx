@@ -353,9 +353,9 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       ...(review.approval ? [{ label: 'Payment approval spender', value: review.prepared.transaction.address, mono: true }] : []),
       ...review.prepared.effectiveDelegates.map(effect => ({ label: `Tier ${effect.tierId} voting delegate`, value: effect.delegate, mono: true })),
     ] : []} steps={[...(review?.approval ? [{ title: 'Approve Defifa mint payment' }] : []), { title: 'Mint Defifa NFTs' }]} activeIndex={liveStep(tx, review?.approval ? [0, 1] : [0], review?.approval && step !== 'mint' && approvalBlock === undefined ? 0 : review?.approval ? 1 : 0)} start={!submitted && !submissionUnknown && step !== 'failed' ? () => void confirm() : undefined} startKey={approvalBlock} next={step === 'failed' ? { label: 'Close review', onClick: closeReview } : submitted ? { label: 'Recheck confirmation', onClick: () => void verify(), disabled: submissionUnknown || !active.receipt } : (error || tx.error) && !submissionUnknown ? { label: 'Try again', onClick: () => void confirm() } : null} busy={busy} status={submissionUnknown ? 'The wallet submission is unconfirmed. Check your wallet before taking further action. This mint has not been verified.' : submitted ? active.notice ?? `${submitted.safe ? 'Safe proposal' : 'Submitted transaction'} ${active.hash ?? submitted.hash}` : approvalBlock !== undefined ? 'Payment approval verified. Confirm the NFT mint.' : undefined} error={error ?? tx.error}>
-      {confirmingPayment ? <PaymentProcessingArtwork /> : null}
       <p className="text-sm text-smoke-600">Minting to your account updates voting delegation for all your NFTs in each selected tier, including NFTs you already hold. A blank delegate preserves the native contract default.</p>
       <WriteRecoveryInTabNote />
+      {confirmingPayment ? <PaymentProcessingArtwork /> : null}
     </TxProgress>
   </div></DefifaRecovery>
 }

@@ -173,7 +173,7 @@ export function TxProgress({
                 intro={stepsIntro}
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
-              {status ? <p role="status" className="text-sm text-bluebs-700">{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</p> : null}
+              {status ? <p role="status" className={`text-sm text-bluebs-700${hideSteps ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</p> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}

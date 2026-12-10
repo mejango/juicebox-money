@@ -2237,7 +2237,7 @@ describe('NFT purchases and the active collection', () => {
     await act(async () => cart.setQuantity(2, 1, { tierId: 2, name: 'Scarf' }, COLLECTION))
     expect(cart.quantities).toEqual({ 1: 2, 2: 1 })
     expect(receipt?.querySelector('figcaption')?.textContent).toBe('Hat')
-    expect(receipt?.querySelector('img')?.getAttribute('src')).toBe('/hat.png')
+    expect(receipt?.querySelector('figure img')?.getAttribute('src')).toBe('/hat.png')
     expect(receipt?.textContent).toContain('Shop credits earned0.001 ETH')
     expect(wallet.writes().map(write => write.functionName)).toEqual(['pay'])
   })

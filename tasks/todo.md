@@ -910,3 +910,36 @@ The source PNG matches the legacy site byte for byte. An unmatched URL returned 
 ### Pending payment review
 
 The checkout, Defifa mint and progress-dialog suites pass. ERC-20 approval keeps the wallet instructions while a submitted final payment displays the yo-yo and confirmation status. Chromium confirmed the old wallet instructions are absent from the refreshed pending preview.
+
+## Confirmed receipt artwork and carton
+
+## Plan refinement
+
+- **Objective:** Set the Juicebox carton beside the confirmation text, align each received item's unframed artwork with its caption, and put the pending status immediately below the orange.
+- **System fit:** ProjectPaymentReceipt and its Artwork renderer own ordinary, native and resumed confirmations. TxProgress presents the submitted ordinary and native payment states. The existing receipt data, action authority and share control carry through.
+- **Reuse and simplicity:** Use the official logo-icon.svg already used by site navigation and keep the existing missing-image fallback, item grid and overflow disclosure.
+- **Evidence and unknowns:** The receipt currently uses a green round check and width-filling artwork, with single and multiple items using different image sizes.
+- **Verification:** Exercise receipt and native payment tests, check browser geometry for single and multiple aspect ratios and the status placement below the orange at phone and desktop widths, refresh the sample receipt screenshot, and run the production build and bundle budget.
+- **Resource budget:** Change one presentation component and its focused assertions, then verify through the existing screenshot harness and app build.
+- [x] Implement, verify and capture the receipt.
+
+### Receipt review
+
+The owned receipt and payment suites passed 184 cases. Chromium verified the 20 px carton, left-aligned unframed artwork and matching caption edges at 320 and 600 px widths. Square and portrait art reached the 176 px cap, wide art fit its column, and small art retained its native dimensions. Both updated screenshots came from the production component styles. The submitted status sits below the orange and retains its live-region semantics. TypeScript, scoped ESLint, the production build and existing bundle budgets passed.
+
+## Remove the oval behind the 404 orange
+
+## Plan refinement
+
+- **Objective:** Place the original grayscale orange, cup, falling pieces and foot shadow directly on the cream 404 page.
+- **System fit:** The not-found page already owns the correct image dimensions, responsive layout and return link. Only the illustration background changes.
+- **Reuse and simplicity:** The upstream tree contains two flattened theme PNGs with ovals. Preserve the existing image placement and use the existing neutral artwork as the edit reference.
+- **Evidence and unknowns:** The circle is baked into the PNG. Check the transparent result against the original face, cup, pupils, falling pieces, shoes and shadow.
+- **Verification:** Compare the original with the cutout and inspect desktop and phone screenshots from the real 404 route on the cream background.
+- **Resource budget:** One image edit, one visual comparison and the existing Chromium acceptance run. Prefer a lossless mask on the original shape if regeneration changes the design.
+
+- [x] Remove the oval and inspect both 404 previews.
+
+### Transparent 404 illustration review
+
+The cutout retains the original 396 × 396 canvas, character, falling pieces and black ground shadow. Chromium rendered the art directly on cream at both 320px and 260px wide, including the openings inside the arm and between the legs. Both screenshots came from HTTP 404 responses, and the home link worked at both widths.

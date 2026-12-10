@@ -1,5 +1,7 @@
 'use client'
 
+import Image from 'next/image'
+import logoIcon from '@/assets/brand/logo-icon.svg'
 import { useEffect, useRef, useState } from 'react'
 import type { Address, Hex } from 'viem'
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
@@ -46,7 +48,7 @@ function Artwork({ items, single }: { items: readonly ReceiptItem[]; single: boo
           <figure>
             {item.image ? (
               <NftCheckoutImage image={item.image} name={item.name} imageAlt=""
-                className={`mb-2 w-full rounded-lg border border-smoke-200 bg-white object-contain ${single ? 'h-44' : 'aspect-square'}`}
+                className="mb-2 block h-auto max-h-44 w-auto max-w-full object-contain"
                 fallback={null} />
             ) : null}
             <figcaption className="wrap-anywhere text-sm font-medium leading-snug text-ink">
@@ -73,12 +75,8 @@ export function ProjectPaymentReceipt({
   const post = `I supported ${projectName}${paidAmount ? ` with ${paidAmount}` : ''} on Juicebox.${purchase ? ` My payment included ${purchase}.` : ''}`
   return (
     <section aria-label="Payment receipt" className="min-w-0 text-left">
-      <p role="status" className="flex items-center gap-2 text-xs font-medium text-melon-700">
-        <span className="flex size-6 items-center justify-center rounded-full bg-melon-50">
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m4 10 4 4 8-8" />
-          </svg>
-        </span>
+      <p role="status" className="flex items-center gap-2 text-sm font-medium text-smoke-700">
+        <Image src={logoIcon} alt="" width={20} height={26} className="h-auto w-5 shrink-0" />
         Payment confirmed
       </p>
       <h2 ref={heading} tabIndex={-1} className="mt-5">
