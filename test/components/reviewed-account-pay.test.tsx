@@ -2248,11 +2248,10 @@ describe('NFT purchases and the active collection', () => {
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
   })
 
-  it.each(['I believe', 'Still believe'])('opens one fresh review for an intentional repeat shop purchase with memo "%s"', async memo => {
+  async function previousShopPayment() {
     const { payIntent } = await import('@bananapus/nana-sdk-core/review')
     const { writeHolds } = await import('@/lib/write-holds')
     const amount = 10n ** 16n
-    m.queries.nativeInventory = shopOf(COLLECTION, undefined, amount)
     const previous = buildPayTx({ chainId: 1, terminal: TERMINAL, projectId: 42n, token: NATIVE, amount,
       beneficiary: ALICE, memo: 'I believe', minReturnedTokens: PREPARED.minReturnedTokens, metadata: PREPARED.metadata })
     const call = { to: TERMINAL, data: encodeFunctionData(previous), value: amount }
@@ -2266,7 +2265,12 @@ describe('NFT purchases and the active collection', () => {
     wallet.confirm(hash)
     await held.onReceipt(await wallet.client.getTransactionReceipt({ hash }) as never, wallet.client as never)
     expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
+    return { held, hash, amount }
+  }
 
+  async function repeatShopPayment(memo: string) {
+    const { held, hash, amount } = await previousShopPayment()
+    m.queries.nativeInventory = shopOf(COLLECTION, undefined, amount)
     await mount()
     await chooseHat()
     await typeAmount('0.01')
@@ -2285,6 +2289,11 @@ describe('NFT purchases and the active collection', () => {
     expect(button('Try again', false)).toBeUndefined()
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
     expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
+    return { held, amount }
+  }
+
+  it.each(['I believe', 'Still believe'])('opens one fresh review for an intentional repeat shop purchase with memo "%s"', async memo => {
+    const { amount } = await repeatShopPayment(memo)
     const fresh = vi.spyOn(displayQueries, 'invalidateQueries').mockImplementationOnce(filters => prepareQueries.invalidateQueries(filters))
     const prepares = tierCalls().length
     const repeat = button('Start a new payment')
@@ -2297,6 +2306,51 @@ describe('NFT purchases and the active collection', () => {
     await confirmReview()
     await waitUntil(() => wallet.writeContract.mock.calls.length === 2)
     expect(wallet.writeContract.mock.calls[1]?.[0]).toMatchObject({ value: amount, args: [42n, NATIVE, amount, ALICE, PREPARED.minReturnedTokens, memo, PREPARED.metadata] })
+  })
+
+  it('keeps a purchase that settles elsewhere during an open review from sending another payment', async () => {
+    m.queries.nativeInventory = shopOf(COLLECTION, undefined, 10n ** 16n)
+    await mount()
+    await chooseHat()
+    await typeAmount('0.01')
+    await click('Pay')
+    await waitUntil(() => wallet.openReviews === 1)
+    const { held, hash } = await previousShopPayment()
+    await confirmReview()
+    await waitUntil(() => !!button('Start a new payment', false) || !!receipt())
+    expect(wallet.writeContract).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('Your previous payment was confirmed.')
+    expect(button('Try again', false)).toBeUndefined()
+    expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
+  })
+
+  it('leaves a previous purchase unacknowledged when checkout closes and opens no wallet request on review cancellation', async () => {
+    const { held } = await repeatShopPayment('I believe')
+    await click('Close review')
+    expect(held.unacknowledgedSuccess()?.hash).toBe(sentHash(1))
+    await click('Pay')
+    await waitUntil(() => !!button('Start a new payment', false) || wallet.openReviews > 0)
+    if (wallet.openReviews) await confirmReview()
+    await waitUntil(() => !!button('Start a new payment', false))
+    await click('Start a new payment')
+    await waitUntil(() => wallet.openReviews === 1)
+    await confirmReview(false)
+    expect(wallet.writeContract).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops repeat consent when the wallet switches while the fresh quote is loading', async () => {
+    await repeatShopPayment('Still believe')
+    let finish!: (result: typeof PREPARED) => void
+    vi.mocked(m.prepareUserPay).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const refresh = vi.spyOn(displayQueries, 'invalidateQueries').mockImplementationOnce(filters => prepareQueries.invalidateQueries(filters))
+    await click('Start a new payment')
+    await waitUntil(() => !!finish)
+    await act(async () => { wallet.connect(BOB); finish(PREPARED) })
+    await waitUntil(() => button('Pay', false)?.disabled === false)
+    expect(wallet.openReviews).toBe(0)
+    expect(host.querySelector('[data-tx-confirm]')).toBeNull()
+    expect(wallet.writeContract).toHaveBeenCalledTimes(1)
+    refresh.mockRestore()
   })
 
   it.each([false, true])('shows and signs 100 GLAMSTERDAMNED for 0.01 ETH at 10,000 per ETH, with shop item %s', async shop => {
