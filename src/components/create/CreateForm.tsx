@@ -122,7 +122,7 @@ import {
   type StoreItem,
   type TreasuryCurrency,
 } from "@/lib/launch";
-import { LaunchAudit, LaunchTerms } from "./LaunchAudit";
+import { LaunchTerms } from "./LaunchTerms";
 import { erc20Abi } from "viem";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
@@ -512,8 +512,8 @@ export function CreateForm() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const reviewFormatter = useQuery({
     queryKey: ["launchReviewFormatter"],
-    queryFn: () => import("@/lib/launch-review").then(({ launchReview, launchRawJson, launchAuditPrompt }) => ({ launchReview, launchRawJson, launchAuditPrompt })),
-    enabled: confirmOpen || step === wizardStepsOf(flavor).indexOf("Launch"),
+    queryFn: () => import("@/lib/launch-review").then(({ launchReview }) => ({ launchReview })),
+    enabled: confirmOpen,
     staleTime: Infinity,
     retry: false,
   });
@@ -2641,7 +2641,7 @@ export function CreateForm() {
   // ones pressing Launch would build from the form as it stands, chain overrides resolved.
   const frozenPlans = pinnedRef.current?.plans ?? restoredSessionRef.current?.plans;
   /** The plans and their review as the launch stands. Throws while the settings cannot be compiled. */
-  const compileLaunch = (review: Pick<typeof import("@/lib/launch-review"), "launchReview" | "launchRawJson" | "launchAuditPrompt">) => {
+  const compileLaunch = (review: Pick<typeof import("@/lib/launch-review"), "launchReview">) => {
     const launchItems = frozenPlans ? [] : items.filter((item) => itemOk(item, selected));
     const plans = frozenPlans ??
       buildPlans(toStore(launchItems.map((item) => toStoreItem(item, zeroHash))), address ?? zeroAddress);
@@ -2649,24 +2649,6 @@ export function CreateForm() {
     const pendingSafe = !frozenPlans && createsAuthoritySafe && !resolvedAuthoritySafe
       ? { threshold: authorityThreshold, signers: authoritySigners }
       : undefined;
-    const rawJson = review.launchRawJson(plans, chains, {
-      ...(pendingSafe
-        ? {
-            "New Safe created by this launch": {
-              ...pendingSafe,
-              note: "This Safe becomes the owner (or revnet operator) on every chain. The owner or operator address in the settings below is a placeholder until the Safe exists.",
-            },
-          }
-        : {}),
-      ...(!frozenPlans && launchItems.length > 0
-        ? {
-            "Shop item details, saved when the launch starts": {
-              note: "Each item's encodedIpfsUri below is a placeholder until its details are saved. These are the details that will be saved.",
-              items: launchItems.map((item) => ({ name: item.name.trim(), description: item.description.trim() })),
-            },
-          }
-        : {}),
-    });
     const sections = review.launchReview(plans, chains, {
       // Only fresh plans derive names from the draft. Saved tiers carry their pinned metadata digest.
       items: !frozenPlans ? launchItems.map((item) => item.name.trim()) : undefined,
@@ -2675,10 +2657,10 @@ export function CreateForm() {
         ? `a new ${authorityThreshold} of ${authoritySigners.length} Safe this launch creates, signers ${authoritySigners.join(", ")}`
         : undefined,
     });
-    return { rawJson, sections, prompt: review.launchAuditPrompt(sections, rawJson) };
+    return { sections };
   };
   const compiled = ((): ReturnType<typeof compileLaunch> | { error: string } | null => {
-    if (!(confirmOpen || step === launchStep) || !reviewFormatter.data) return null;
+    if (!confirmOpen || !reviewFormatter.data) return null;
     try {
       return compileLaunch(reviewFormatter.data);
     } catch (error) {
@@ -2880,7 +2862,6 @@ export function CreateForm() {
   const launchDialog = confirmOpen ? (
     <TxProgress
       open
-      eyebrow="Launch"
       title={phase === "done" ? `${name.trim()} is live`
         : restoredPlans || phase === "failed" ? "Confirm launch"
         : phase === "launching" ? "Launching" : "Preparing your launch"}
@@ -4399,8 +4380,6 @@ export function CreateForm() {
             <li>A launch can&apos;t be undone.</li>
           </ul>
         </div>
-
-        {restoredPlans ? null : <LaunchAudit compiled={compiled} />}
 
         {!canResume && launchIssues.length > 0 && (phase === "form" || phase === "failed") ? (
           <div role="status" aria-label="Launch requirements" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">

@@ -178,7 +178,7 @@ describe('decoded transaction review', () => {
 })
 
 
-it('keeps the audit action inside the first transaction card and copies the complete review', async () => {
+it('keeps one audit action above the transaction cards and copies the complete review', async () => {
   const request: TransactionReviewRequest = {
     kind: 'transaction',
     calls: [
@@ -195,9 +195,8 @@ it('keeps the audit action inside the first transaction card and copies the comp
     expect(dialog.querySelector('header')?.textContent).not.toContain('Client safety check')
     expect(dialog.querySelector('h2')?.textContent).toBe('Review transaction')
     const button = [...dialog.querySelectorAll('button')].find(item => item.textContent === '[copy tx audit prompt]')!
-    const card = button.closest('section')!
-    expect(card.querySelector('h3')?.textContent).toBe('First payment')
-    expect(button.parentElement?.textContent).toContain('chain 1')
+    // One prompt for the whole review, above its cards rather than inside the first one.
+    expect(button.closest('section')).toBeNull()
     expect(dialog.querySelectorAll('section')).toHaveLength(2)
     expect([...dialog.querySelectorAll('button')].filter(item => item.textContent === '[copy tx audit prompt]')).toHaveLength(1)
     await act(async () => button.click())
