@@ -178,7 +178,22 @@ describe('original native action recovery', () => {
   })
 
   it('keeps proposal and actual execution identities separate for Safe recovery', async () => {
-    await save(true, true); m.receipt.mockResolvedValue({ transactionHash: EXECUTION, blockNumber: 50n }); await render(); await click()
+    await save(true, true)
+    let execute!: (hash: typeof EXECUTION) => void
+    let mine!: (receipt: { transactionHash: typeof EXECUTION; blockNumber: bigint }) => void
+    m.safe.mockImplementationOnce(() => new Promise(resolve => { execute = resolve }))
+    const executionReceipt = new Promise(resolve => { mine = resolve })
+    m.receipt.mockImplementation(async ({ hash }) => {
+      if (hash === EXECUTION) return executionReceipt
+      throw new Error('The proposal has no onchain receipt.')
+    })
+    await render(); await click()
+    expect(host.querySelector('picture')).toBeNull()
+    await act(async () => execute(EXECUTION))
+    expect(host.querySelector('picture')?.nextElementSibling?.textContent).toContain('Checking the original transaction onchain')
+    await act(async () => mine({ transactionHash: EXECUTION, blockNumber: 50n }))
+    await settle()
+    expect(host.querySelector('picture')).toBeNull()
     expect(m.safe.mock.calls[0].slice(0, 2)).toEqual([8453, HASH])
     expect(m.receipt).toHaveBeenCalledWith({ hash: EXECUTION })
     expect(m.restore.mock.calls[0][1].record.hash).toBe(HASH)

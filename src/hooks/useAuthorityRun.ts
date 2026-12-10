@@ -16,7 +16,7 @@ type RelayrRunProgress = Pick<AuthorityProgress, 'relayrProgress'>
 export type AuthorityRunState<P> =
   | { status: 'idle' }
   | { status: 'review'; plan: P }
-  | ({ status: 'running'; plan: P; step: number; line: string | null } & RelayrRunProgress)
+  | ({ status: 'running'; plan: P; step: number; line: string | null; receiptPending?: boolean } & RelayrRunProgress)
   | { status: 'done'; plan: P; step: number; line: string; result: AuthorityResult }
   | ({ status: 'failed'; plan: P; step: number; line: string | null; error: string } & RelayrRunProgress)
 
@@ -64,7 +64,7 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
           line = progress.message
           relayrProgress = progress.relayrProgress
           if (progress.index !== undefined) step = progress.index
-          setState({ status: 'running', plan: current, step, line, relayrProgress })
+          setState({ status: 'running', plan: current, step, line, relayrProgress, receiptPending: progress.receiptPending })
         },
       })
       onSuccess?.(result)
@@ -95,6 +95,7 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
     /** TxProgress's run props; `retryable` false disables Retry. */
     progress: (start: () => void, { retryable = true }: { retryable?: boolean } = {}) => ({
       relayrProgress: state.status === 'running' || state.status === 'failed' ? state.relayrProgress : undefined,
+      receiptPending: state.status === 'running' && state.receiptPending,
       activeIndex: state.status === 'idle' || state.status === 'review' ? -1 : state.step,
       status: state.status === 'idle' || state.status === 'review' ? null : state.line,
       error: discard.active || state.status !== 'failed' ? null : state.error,

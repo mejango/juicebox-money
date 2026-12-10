@@ -469,8 +469,8 @@ describe('Authority gas estimation reaches the signed Relayr request', () => {
       { chainId: 1, authority: ALICE, target: TARGET, data: '0x1234' },
     ] })
     expect(progress.filter(update => update.kind === 'checking').every(update => update.index === undefined)).toBe(true)
-    expect(progress.filter(update => update.kind !== 'checking').map(update => [update.kind, update.index]))
-      .toEqual([['safe', 0], ['direct', 1]])
+    expect(progress.filter(update => update.kind !== 'checking').map(update => [update.kind, update.index, !!update.receiptPending]))
+      .toEqual([['safe', 0, false], ['direct', 1, false], ['direct', 1, true], ['direct', 1, false]])
   })
 
   it('recovers a submitted bundle before callbacks inspect already changed project state', async () => {
@@ -1475,7 +1475,7 @@ describe('authority final wallet context', () => {
     } finally {
       spy.mockRestore()
     }
-    expect(onProgress).toHaveBeenCalledWith({ kind: 'direct', message: engine.HELD_CONFIRMING_LINE, index: 0 })
+    expect(onProgress).toHaveBeenCalledWith({ kind: 'direct', receiptPending: true, message: engine.HELD_CONFIRMING_LINE, index: 0 })
     expect(mocks.wallet.sendTransaction.mock.calls.map(([tx]) => tx.data)).toEqual(['0x1234'])
     expect(mocks.runSafeCalls).toHaveBeenCalledOnce()
   })

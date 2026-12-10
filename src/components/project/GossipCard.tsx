@@ -915,6 +915,7 @@ function GossipRow({
           </div>
         ) : null}
         <TxProgress
+          receiptPending={tx.receiptPending}
           open={open}
           onClose={() => {
             setOpen(false)

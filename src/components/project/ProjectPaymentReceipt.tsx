@@ -4,7 +4,7 @@ import Image from 'next/image'
 import logoIcon from '@/assets/brand/logo-icon.svg'
 import { useEffect, useRef, useState } from 'react'
 import type { Address, Hex } from 'viem'
-import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
+import { PurchasedItemArtwork, type PurchasedItem } from '@/components/project/PurchasedItemArtwork'
 import { createPortal } from 'react-dom'
 import { ShareActions } from '@/components/ShareActions'
 import { ModalShell } from '@/components/ui/ModalShell'
@@ -12,14 +12,12 @@ import { AddressLink } from '@/components/ui/AddressLink'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
 
-type ReceiptItem = { tierId: number; name: string; image?: string | null; quantity: number }
-
 export type ProjectPaymentReceiptProps = {
   projectName: string
   chainId: number
   paidAmount?: string
   projectReceivedAmount?: string
-  items?: readonly ReceiptItem[]
+  items?: readonly PurchasedItem[]
   tokens?: string
   credits?: string
   /** Included only when the recipient differs from the payer. */
@@ -42,30 +40,7 @@ function ReceiptAmount({ value }: { value: string }) {
   )
 }
 
-function Artwork({ items }: { items: readonly ReceiptItem[] }) {
-  const multiple = items.length > 1
-  return (
-    <ul aria-label="Items received" tabIndex={multiple ? 0 : undefined}
-      className={multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5'}>
-      {items.map(item => (
-        <li key={item.tierId} className={multiple ? 'w-44 max-w-full shrink-0' : undefined}>
-          <figure className="flex flex-col items-center text-center">
-            {item.image ? (
-              <NftCheckoutImage image={item.image} name={item.name} imageAlt=""
-                className="mb-2 block h-auto max-h-44 w-auto max-w-full border border-smoke-400 object-contain"
-                fallback={null} />
-            ) : null}
-            <figcaption className="wrap-anywhere text-sm font-medium leading-snug text-ink">
-              {item.quantity > 1 ? `${item.quantity} × ` : ''}{item.name}
-            </figcaption>
-          </figure>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function purchasedItem({ name, quantity }: ReceiptItem) {
+function purchasedItem({ name, quantity }: PurchasedItem) {
   if (quantity > 1) return `${quantity} × ${name}`
   if (/^(a|an|the)\s/i.test(name)) return name
   const initialism = /^[A-Z]{2,}\b/.test(name)
@@ -96,7 +71,7 @@ export function ProjectPaymentReceipt({
   const purchase = new Intl.ListFormat('en').format(items.map(purchasedItem))
   const outcome = purchase ? (beneficiary ? ` and gifted ${purchase}` : ` and got ${purchase}`) : ''
   const post = `Just paid ${projectName}${paidAmount ? ` ${paidAmount}` : ''}${outcome} on Juicebox 🧃${projectReceivedAmount ? `. The project received ${projectReceivedAmount}.` : ''}`
-  const artwork = items.length > 0 ? <Artwork items={items} /> : null
+  const artwork = items.length > 0 ? <PurchasedItemArtwork items={items} /> : null
   const transaction = url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-smoke-700 underline decoration-smoke-300 underline-offset-4 hover:text-ink">View transaction</a>
   return (
     <section aria-label="Payment receipt" className="min-w-0 text-left">

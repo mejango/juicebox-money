@@ -11,6 +11,7 @@ import {
   decodeFunctionResult,
   encodeFunctionData,
   isAddressEqual,
+  isHash,
   zeroAddress,
   type Abi,
   type Address,
@@ -559,6 +560,7 @@ async function sendContractAndConfirm({
   reverifyAuthority,
   expectedAccount,
   signal,
+  onReceiptPending,
 }: {
   chainId: JBChainId
   address: Address
@@ -569,6 +571,7 @@ async function sendContractAndConfirm({
   safeContext?: SafeWriteContext
   reverifyAuthority?: () => Promise<void>
   expectedAccount: Address
+  onReceiptPending?: (pending: boolean) => void
   /** The flow's: when it aborts, a Safe app's wait for its proposal's execution ends, and the proposal stays submitted. */
   signal: AbortSignal
 }): Promise<ConfirmedContractWrite> {
@@ -646,7 +649,10 @@ async function sendContractAndConfirm({
           throw new Error('Connected wallet changed. Review the transaction again.')
         }
       },
-      onSubmitted: (_call, _step, hash) => { sent = hash },
+      onSubmitted: (_call, _step, hash) => {
+        sent = hash
+        if (!viaSafe && isHash(hash)) onReceiptPending?.(true)
+      },
       // A receipt still confirming is followed before this resolves.
       follow: { signal },
     }, reviewedSendDeps)
@@ -654,16 +660,21 @@ async function sendContractAndConfirm({
     // A sent transaction whose receipt its hold has not verified is submitted, never rejected.
     if (sent && error instanceof ReviewedReceiptUnverifiedError) return { hash: sent, status: 'submitted' }
     throw error
+  } finally {
+    if (sent && !viaSafe) onReceiptPending?.(false)
   }
   let hash: Hex
   if (result.status === 'proposed') {
     // A Safe app replies with its proposal; its execution is what lands.
     hash = await waitForSafeExecutionHash(chainId, result.safeTxHash, { signal })
     let receipt
+    onReceiptPending?.(true)
     try {
       receipt = await client.waitForTransactionReceipt({ hash })
     } catch {
       return { hash, status: 'submitted' }
+    } finally {
+      onReceiptPending?.(false)
     }
     if (receipt.status !== 'success') {
       throw new Error(`${functionName} reverted onchain (tx ${hash}).`)
@@ -698,9 +709,11 @@ export async function executeSafeTx(
   tx: SafeQueuedTransaction,
   {
     reverifyAuthority,
+    onReceiptPending,
     signal,
   }: {
     reverifyAuthority?: () => Promise<void>
+    onReceiptPending?: (pending: boolean) => void
     /** The flow's: when it aborts, a Safe app's wait for its proposal's execution ends. */
     signal: AbortSignal
   },
@@ -759,6 +772,7 @@ export async function executeSafeTx(
     safeContext: { mode: 'execute', tx: verifiedTx },
     reverifyAuthority,
     expectedAccount,
+    onReceiptPending,
     signal,
   })
 }
@@ -820,6 +834,7 @@ async function approveSafeHashOnChain(
   tx: SafeQueuedTransaction,
   signal: AbortSignal,
   reverifyAuthority?: () => Promise<void>,
+  onReceiptPending?: (pending: boolean) => void,
 ): Promise<ConfirmedContractWrite> {
   const expectedAccount = getAccount(wagmiConfig).address
   if (!expectedAccount) throw new Error('Sign in first.')
@@ -859,6 +874,7 @@ async function approveSafeHashOnChain(
     safeContext: { mode: 'approve', tx, hash },
     reverifyAuthority,
     expectedAccount,
+    onReceiptPending,
     signal,
   })
 }
@@ -868,12 +884,14 @@ export async function runSafeCalls({
   calls,
   signer,
   onProgress,
+  onReceiptPending,
   signal,
 }: {
   calls: SafeCall[]
   signer: Address
   /** `index` is the call in `calls` the message is about. */
   onProgress?: (message: string, index: number) => void
+  onReceiptPending?: (pending: boolean) => void
   /** The flow's: when it aborts, a Safe app's wait for a proposal's execution ends. */
   signal: AbortSignal
 }): Promise<SafeCallResult[]> {
@@ -1012,6 +1030,7 @@ export async function runSafeCalls({
         queued,
         signal,
         call.reverifyAuthority,
+        onReceiptPending,
       )
       results.push({
         chainId: call.chainId,
@@ -1038,7 +1057,7 @@ export async function runSafeCalls({
     const execution = await executeSafeTx(call.chainId, call.safe, {
       ...queued,
       confirmations: step.signers.map(owner => ({ owner })),
-    }, { reverifyAuthority: call.reverifyAuthority, signal })
+    }, { reverifyAuthority: call.reverifyAuthority, onReceiptPending, signal })
     results.push({
       chainId: call.chainId,
       mode: 'onchain',
@@ -1123,10 +1142,12 @@ export async function deploySafeSameAddress(
   {
     sourceChainId,
     reverifyAuthority,
+    onReceiptPending,
     signal,
   }: {
     sourceChainId: JBChainId
     reverifyAuthority: () => Promise<void>
+    onReceiptPending?: (pending: boolean) => void
     /** The flow's: when it aborts, a Safe app's wait for its proposal's execution ends. */
     signal: AbortSignal
   },
@@ -1173,6 +1194,7 @@ export async function deploySafeSameAddress(
       assertSafeStateUnchanged(before.state, (await prepare()).state)
     },
     expectedAccount: signer,
+    onReceiptPending,
     signal,
   })
   for (let attempt = 0; attempt < 6; attempt++) {

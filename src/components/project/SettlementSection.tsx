@@ -811,6 +811,7 @@ function MovementGroup({
       ) : null}
 
       <TxProgress
+        receiptPending={tx.receiptPending}
         open={open}
         onClose={() => {
           setOpen(false)
@@ -969,6 +970,7 @@ function ClaimButton({
         />
       ) : null}
       <TxProgress
+        receiptPending={tx.receiptPending}
         open={open}
         onClose={() => {
           setOpen(false)

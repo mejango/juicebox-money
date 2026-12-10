@@ -59,12 +59,22 @@ it('shows funding on its actual network and separates reported destination trans
     signedCount: 4, paymentHash: hash, paymentChainId: 8453, paymentStatus: 'confirmed', receiptConfirmed: true,
     destinations: [{ chainId: 1, hash: null }, { chainId: 8453, hash }],
   })
-  expect(items[0]).toContain('Signed')
-  expect(items[1]).toContain('Checking transaction')
+  expect(items[0]).toContain('Pending')
+  expect(items[1]).toContain('Confirming')
   expect(items[1]).toContain(`https://basescan.org/tx/${hash}`)
   expect(items[1]).toContain('data-state="pending"')
   expect(items[4]).toContain('Network payment on Base')
   expect(items[4]).toContain('Paid')
   expect(rows({ phase: 'executing', done: 0, total: 4, records: [], bundleUuid: 'legacy', paymentHash: null })
     .every(row => !row.includes('Signed') && !row.includes('Paid'))).toBe(true)
+})
+
+it('shows the orange while checking externally funded destinations without claiming a local payment', () => {
+  const html = renderToStaticMarkup(createElement(TxSteps, {
+    steps, activeIndex: -1, relayrProgress: { callIndexes: [], event: { phase: 'executing',
+      done: 0, total: 4, records: [], bundleUuid: 'fixture', paymentHash: null, signedCount: 0 } },
+  }))
+  expect(html).toContain('orange-juice-yoyo.webp')
+  expect(html).toContain('Checking destination transactions.')
+  expect(html).not.toContain('Payment confirmed')
 })

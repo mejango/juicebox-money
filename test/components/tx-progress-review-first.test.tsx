@@ -36,11 +36,23 @@ describe('progress waits behind the review', () => {
   })
 
   it('keeps the submitted payment status and hides instructions to send it', async () => {
-    await draw(null, { hideSteps: true, children: <picture />, status: 'Submitted. Confirming onchain…' })
+    await draw(null, { hideSteps: true, receiptPending: true, status: 'Submitted. Confirming onchain…' })
     expect(host.querySelector('picture')?.nextElementSibling?.getAttribute('role')).toBe('status')
     expect(text()).toContain('Confirming onchain')
     expect(text()).not.toContain('Your wallet will ask')
     expect(text()).not.toContain('Execute the payment')
+  })
+
+  it('illustrates an active receipt with its status below the artwork and clears it at each boundary', async () => {
+    const artwork = () => host.querySelector('img[src="/assets/orange-juice-yoyo.webp"]')
+    await draw(null, { status: 'Confirm in your wallet' })
+    expect(artwork()).toBeNull()
+    await draw(false, { receiptPending: true })
+    expect(artwork()?.closest('picture')?.nextElementSibling?.textContent).toContain('Waiting for onchain confirmation')
+    for (const settled of [{ complete: true }, { error: 'Transaction reverted.' }, { preparing: true }]) {
+      await draw(null, { receiptPending: true, ...settled })
+      expect(artwork()).toBeNull()
+    }
   })
 
   it('shows everything when there is an error to read, a choice to make, or no review surface', async () => {

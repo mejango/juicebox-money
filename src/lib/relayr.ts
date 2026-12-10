@@ -1,7 +1,7 @@
 'use client'
 
 import { fence, withTabLocks, type TabLocks } from '@/lib/tab-locks'
-import { keepOutcome, LockLostError } from '@bananapus/nana-sdk-core/review/locks'
+import { assertLocksHeld, keepOutcome, LockLostError } from '@bananapus/nana-sdk-core/review/locks'
 import { relayrPaymentReview } from '@/lib/relayr-payment-review'
 
 import { getAccount } from '@wagmi/core'
@@ -55,6 +55,7 @@ import {
   proveSavedRelayrPayment,
   relayrBundleRequest,
   relayrDestinationHash,
+  relayrDestinationHashes,
   relayrForwardRequest,
   relayrForwarderDeadline,
   relayrPaymentChains,
@@ -79,6 +80,7 @@ import {
   sentRelayrPayment,
   simulateRelayrPayment,
   verifyRelayrDestinations,
+  verifyRelayrDestination,
   verifyRelayrPayment,
   type RelayrDiscardReason,
   type RelayrEntry,
@@ -864,7 +866,7 @@ export type RelayrProgress =
       paymentStatus?: RelayrPendingSession['paymentStatus']
       receiptConfirmed?: boolean
       signedCount?: number
-      destinations?: readonly { chainId: number; hash: Hex | null }[]
+      destinations?: readonly { chainId: number; hash: Hex | null; confirmed?: boolean }[]
     }
 
 /** Positions of one relay group's requests in the action's displayed call list, in signing order. */
@@ -1554,16 +1556,75 @@ async function verifySavedRelayrDestinations(
   })
 }
 
-/** Display only hashes reported for the quote's exact destination IDs, in request order. */
-function reportedDestinations(saved: RelayrPendingSession, records: RelayrTransactionRecord[]) {
-  const bindings = saved.expectedTransactions
-  if (!bindings || bindings.length !== saved.expectedCount || !bindings.every((binding, index) =>
-    binding && typeof binding.txUuid === 'string' && binding.chain === saved.chainIds[index])) return undefined
-  return bindings.map(({ chain, txUuid }) => {
-    const matches = records.filter(record => typeof record?.tx_uuid === 'string' && record.tx_uuid.toLowerCase() === txUuid.toLowerCase())
-    const record = matches.length === 1 && relayrRecordChain(matches[0]) === chain ? matches[0] : null
-    return { chainId: chain, hash: record ? relayrDestinationHash(record) : null }
+/** Candidate hashes must identify the quote's exact signed request and account, even for a partial report. */
+function forwardedDestinations(session: RelayrPendingSession, records: RelayrTransactionRecord[], proofs: Map<number, Hex>) {
+  const bindings = session.expectedTransactions
+  const account = session.account
+  if (!bindings || bindings.length !== session.expectedCount || !account || !isAddress(account) ||
+      new Set(bindings.map(binding => binding.chain)).size !== bindings.length ||
+      new Set(bindings.map(binding => binding.txUuid.toLowerCase())).size !== bindings.length ||
+      !bindings.every((binding, index) => binding.chain === session.chainIds[index])) return undefined
+  return bindings.map(binding => {
+    const matches = records.filter(record => typeof record?.tx_uuid === 'string' && record.tx_uuid.toLowerCase() === binding.txUuid.toLowerCase())
+    const candidate = matches.length === 1 ? relayrDestinationHash(matches[0]) : null
+    let hash: Hex | null = null
+    if (candidate && records.filter(record => relayrDestinationHash(record)?.toLowerCase() === candidate.toLowerCase()).length === 1) {
+      try {
+        hash = relayrDestinationHashes({ bindings: [binding], records: matches, account })[0]
+      } catch { /* A contradictory report cannot identify this signed request. */ }
+    }
+    return { chainId: binding.chain, hash, confirmed: !!hash && proofs.get(binding.chain) === hash }
   })
+}
+
+/** Track one forwarded bundle. The final full-bundle verifier rechecks every receipt. */
+function forwardedBundleProgress(
+  locks: TabLocks, scope: string | undefined, initial: RelayrPendingSession,
+  onProgress?: (progress: RelayrProgress) => void,
+) {
+  let savedRecords = JSON.stringify(initial.records)
+  let observedRecords: string | undefined
+  let reportedStatus: RelayrPendingSession['paymentStatus']
+  let destinations: ReturnType<typeof forwardedDestinations>
+  const proofs = new Map<number, Hex>()
+  return async (session: RelayrPendingSession, records: RelayrTransactionRecord[], poll = false, receiptConfirmed = false) => {
+    const snapshot = JSON.stringify(records)
+    if (poll && scope) {
+      await assertLocksHeld(locks)
+      if (snapshot !== savedRecords) {
+        saveRelayrPendingSession(scope, { ...session, records })
+        savedRecords = snapshot
+      }
+    }
+    if (!onProgress) return
+    const changed = observedRecords !== snapshot
+    if (changed) {
+      destinations = forwardedDestinations(session, records, proofs)
+      observedRecords = snapshot
+    }
+    const report = () => onProgress({
+      phase: 'executing', done: destinations?.filter(item => item.confirmed).length ?? 0,
+      total: session.expectedCount, records, bundleUuid: session.bundleUuid, paymentHash: session.paymentHash,
+      paymentChainId: session.paymentChainId, paymentStatus: session.paymentStatus, receiptConfirmed,
+      signedCount: session.publishedEntries?.length, destinations: destinations?.map(item => ({ ...item })),
+    })
+    if (changed || session.paymentStatus !== reportedStatus) {
+      reportedStatus = session.paymentStatus
+      report()
+    }
+    // A single already-completed call goes straight to the final canonical check.
+    const bindings = session.expectedTransactions
+    if (!poll || !destinations || !bindings || (destinations.length === 1 && relayrSessionFinished(records, 1))) return
+    await Promise.all(destinations.map(async (item, index) => {
+      if (!item.hash || item.confirmed) return
+      try { await verifyRelayrDestination(publicClient(item.chainId as JBChainId), { entry: bindings[index].entry, hash: item.hash }) }
+      catch { return } // Pending RPCs, reverts and mismatches never confirm a row.
+      proofs.set(item.chainId, item.hash)
+      item.confirmed = true
+      report()
+    }))
+    return destinations.length === records.length && destinations.every(item => item.confirmed)
+  }
 }
 
 /**
@@ -1591,13 +1652,8 @@ async function resumeSavedRelayrSession(
       'Resume this paid Safe bundle from the project Owner/Operator queue so its exact onchain executions can be verified.',
     )
   }
-  const reportProgress = (records: RelayrTransactionRecord[]) => {
-    const progress = relayrProgress(records, saved.expectedCount)
-    onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-      records, bundleUuid: saved.bundleUuid, paymentHash: saved.paymentHash, paymentChainId: saved.paymentChainId,
-      paymentStatus: saved.paymentStatus, signedCount: saved.publishedEntries?.length, destinations: reportedDestinations(saved, records) })
-  }
-  reportProgress(saved.records)
+  const observe = forwardedBundleProgress(locks, pendingScope, saved, onProgress)
+  await observe(saved, saved.records)
   if (saved.paymentStatus === 'unpaid') {
     await liveSessionVerdict(locks, pendingScope, saved)
     throw new Error('The original signatures are saved and no payment was attempted. Reopen the original action to continue with those exact authorizations.')
@@ -1606,14 +1662,14 @@ async function resumeSavedRelayrSession(
   if (!expectedTransactions) {
     throw new Error('This saved Relayr bundle lacks exact destination proof. Keep it pending and verify the original transactions; do not pay again.')
   }
+  let fundingConfirmed = false
   if (saved.paymentStatus === 'submitted') {
     const submitted = saved
     // A success confirms the payment; a canonical revert leaves the quote to
     // the retry rule; while the proof is unavailable it stays submitted.
-    let confirmed = false
     let reverted = false
     try {
-      confirmed = await proveSavedRelayrPayment(relayrChainClient, submitted.payments, submitted.account, () => { reverted = true })
+      fundingConfirmed = await proveSavedRelayrPayment(relayrChainClient, submitted.payments, submitted.account, () => { reverted = true })
     } catch (error) {
       if (reverted) await save(pendingScope, { ...submitted, paymentStatus: 'reverted' })
       if (!(error instanceof RelayrProofError) || error instanceof RelayrPaymentRevertedError) throw error
@@ -1623,7 +1679,7 @@ async function resumeSavedRelayrSession(
       await liveSessionVerdict(locks, pendingScope, await save(pendingScope, { ...submitted, paymentUnmatched: true }), error)
       throw error
     }
-    if (confirmed) saved = await save(pendingScope, { ...submitted, paymentStatus: 'confirmed' })
+    if (fundingConfirmed) saved = await save(pendingScope, { ...submitted, paymentStatus: 'confirmed' })
   }
   let records = saved.records
   let verified = false
@@ -1644,7 +1700,7 @@ async function resumeSavedRelayrSession(
     if (read.records) {
       records = read.records
       saved = await save(pendingScope, { ...saved, records, ...(read.state === 'released' ? { released: true } : {}) })
-      reportProgress(records)
+      await observe(saved, records)
     }
     if (read.state !== 'funded') {
       // Relayr reports nothing funded it; its own requests may still have run outside Relayr.
@@ -1665,10 +1721,10 @@ async function resumeSavedRelayrSession(
     try {
       records = await relayrPoll(saved.bundleUuid, saved.expectedCount, async next => {
         records = next
-        await save(pendingScope, { ...saved, records: next })
-        reportProgress(next)
+        return observe(saved, next, true, fundingConfirmed)
       }, 2_500, 15_000)
     } catch (error) {
+      if (error instanceof LockLostError) throw error
       if (error instanceof RelayrExecutionError && error.records.length) records = error.records
       // A provider failure or missing bundle never proves that signed calls cannot execute.
       // Receipts can nevertheless prove completion even if the provider's label is wrong.
@@ -2031,17 +2087,15 @@ async function executeRelayrCalls({
   if (pendingScope) session = await save(pendingScope, session)
   onProgress?.({ phase: 'payment-confirmed', payment, paymentHash, bundleUuid: quote.bundle_uuid })
   let records: RelayrTransactionRecord[] = []
+  const observe = forwardedBundleProgress(locks, pendingScope, session, onProgress)
   try {
     records = await relayrPoll(quote.bundle_uuid, calls.length, async next => {
       records = next
       session = { ...session, records: next }
-      if (pendingScope) session = await save(pendingScope, session)
-      const progress = relayrProgress(next, calls.length)
-      onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-        records: next, bundleUuid: quote.bundle_uuid, paymentHash, paymentChainId: payment.chain,
-        paymentStatus: 'confirmed', receiptConfirmed: true, signedCount: entries.length, destinations: reportedDestinations(session, next) })
+      return observe(session, next, true, true)
     }, 2_500, 5 * 60_000)
   } catch (error) {
+    if (error instanceof LockLostError) throw error
     if (error instanceof RelayrExecutionError && error.records.length) records = error.records
   }
   try {

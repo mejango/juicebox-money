@@ -1386,6 +1386,173 @@ The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects
 
 All 3,911 deterministic tests passed with coverage. The sign, pay, and resume screens use the same review evidence across all supported entry points. Browser tests cover the fourth chain, saved launch with one verified destination, the funding hash and the full network name. The production build passed TypeScript and all existing size limits, including 348.1 KiB on the home page, 550.7 KiB on the project page and 1,994.6 KiB for all client scripts.
 
+## Plan refinement
+
+- **Objective:** Give the Back Office project-detail, token and sibling form submit buttons a compact width and a right-aligned position at desktop and phone widths.
+- **System fit:** The Back Office tab mounts metadata, token, chain connection, permissions, authority, buyback and Safe batch editors. Their existing handlers prepare the review, which owns wallet confirmation and recovery. Only style the form action rows.
+- **Reuse and simplicity:** Reuse existing primary/secondary buttons, the handle form's right-justified and wrapping footer, and label-sized padding. Preserve native buttons, field dimensions and the existing checkboxes and error feedback.
+- **Evidence and unknowns:** Five standalone submits use w-full, three primary actions share a growing flex row, and the Safe tray has its own review button. The project edits expand under their matching setting, before the separate transaction review dialog.
+- **Verification:** Inspect the actual metadata and token editors in Chromium at desktop and phone sizes with a long symbol. Measure right edges and touch targets, run sibling component tests, source lint, the production build and asset budgets. No wallet writes.
+- **Resource budget:** Limit source changes to Back Office form action rows. Use a deterministic local fixture for authority, reuse the pinned dependencies and hand one reviewed web-client PR to the release owner.
+
+- [x] Right-align the Back Office form actions, verify the two reported examples, and record results.
+
+### Review
+
+The new Chromium regression opens the actual two editors on the project’s Operator tab. At 1280 and 390 pixels, the metadata action was 179 pixels wide and the token action 189 pixels wide. Both buttons lined up with the right edge of the adjacent field, with heights of 36 and 44 pixels respectively. The previous metadata button spanned 604 pixels on desktop and 316 pixels on mobile. Both baseline cases failed the new check. All 94 focused component tests and scoped ESLint passed. The entered symbol GLAMSTERDAMNED was preserved. No wallet calls were submitted.
+
+## Plan refinement
+
+- **Objective:** Release the Back Office form update together with the requested clearer Relayr wait, per-destination ERC-20 confirmations and direct onchain wait artwork. The global readback observer fix has a separate release owner.
+- **System fit:** Integrate the changes from the owners of Relayr lifecycle data, reviewed wallet interactions and shared wait components. Preserve submitted funding identity and keep receipt verification behind every destination confirmation.
+- **Reuse and simplicity:** Use the reviewed changes from each owning branch and the existing orange artwork. Run the normal TypeScript, component, browser and client-budget gates on the combined head.
+- **Evidence and unknowns:** Local form measurements prove the compact phone and desktop footer. Independent owners are checking the responsive ERC-20 view, redundant progress messages and direct waiting surfaces. The release branch must include verified fixes and any clean conflict resolution.
+- **Verification:** Inspect the combined diff, preserve each focused regression, check browser interaction and actual rendering, run the combined production build and budgets, and report the precise PR head for the release owner.
+- **Resource budget:** Reuse one pull request and its hosted checks. Use bounded tests and fixtures with no live wallet writes. Limit integration edits to overlapping source, tests and shared task records.
+
+- [x] Integrate the submitted receipts, independent destination proofs, and direct wait artwork, and run the combined client checks.
+
+### Release review
+
+The combined candidate with the preceding funding-monitor and activity changes passed all 107 production Chromium cases and all client size limits. Home loaded 279.9 KiB gzip, Account 421.4 KiB, Create 413.2 KiB, and the project route 549.7 KiB. Total client JavaScript was 1,991.4 KiB. The focused integration run passed 724 cases. The held-wallet fix, activity feature and this client release retain separate pull requests and the merge owner verifies the exact release head in CI.
+
+## Plan refinement
+
+- **Objective:** Show one plain-language funding status with the orange while a payment is pending, and show what each destination actually did as receipts arrive.
+- **System fit:** The Relayr runner supplies exact funding and destination evidence, the authority adapter maps reviewed call positions, and TxSteps projects that evidence into the shared transaction dialog and inline reviews. Preserve canonical final verification, wallet authorization, saved recovery and error handling.
+- **Reuse and simplicity:** Reuse the existing payment panel, explorer URL builder, typed progress and per-destination SDK proof already used for launches. Use the existing poll and the existing receipt art. Keep an unknown explorer's hash accessible in a native disclosure.
+- **Evidence and unknowns:** The screenshot's former raw status producer disappeared in #260, but duplicate pending lines and a full visible hash remain. Current generic authority receipt verification occurs only once all destinations finish. A reported transaction and a verified receipt provide different evidence.
+- **Verification:** Render the actual token editor with its wallet/receipt results deferred. Check artwork, a single status, exact explorer links and independently confirmed and pending chains. Cover stopped sessions with recovery guidance and reuse a deterministic browser fixture for the screenshot.
+- **Resource budget:** Split runner proof from UI work, avoid background polling loops, strip duplicate text at the shared render boundary, and hand one verified set of client changes to the release owner.
+
+- [x] Simplify normal pending and retain actionable recovery.
+- [x] Render each returned receipt in the ERC-20 progress dialog and verify the production path on fixture evidence.
+
+### Review
+
+The real ERC-20 editor with a saved payment reproduced an empty progress display when no fresh review was needed. The repaired editor shows all four destinations, distinguishes reported from verified receipts and keeps one payment status with the original orange and a named explorer link. The focused UI tests passed 279 checks. TypeScript and scoped ESLint passed. The browser preview exercises the same dialog without sending a wallet transaction.
+
+## Plan refinement
+
+- **Objective:** Verify what the ERC-20 deployment review shows when the fee is submitted and four destinations finish at different times. Capture the production panel in Chromium.
+- **System fit:** TokenEditor and its real authority hook own the reviewed calls. The simulated runner supplies typed progress, and the existing TxProgress, TxSteps and payment artwork render their evidence.
+- **Reuse and simplicity:** Extend the deterministic tall confirmation browser route and use the existing editor journey fixtures. Keep network and wallet boundaries simulated.
+- **Evidence and unknowns:** A destination hash identifies a reported request. Only its verified receipt may show Confirmed. The funding link independently identifies the Ethereum payment.
+- **Verification:** Enter the review through TokenEditor. Check four pending, reported and individually confirmed destinations, single payment status, real artwork and concise explorer link, then exercise the same production panel in Chromium.
+- **Resource budget:** One component regression and one browser route/spec case, a single browser worker, one reusable screenshot.
+
+- [x] Verify the submitted payment and staggered destination receipts in the actual editor and capture the browser panel.
+
+### Review
+
+The actual editor reproduced the stalled preparing view on f3fb4e54. With the pending-payment UI update, the unobserved global review transition clears when the original run supplies structured evidence. Sixteen focused component tests and all six Chromium modal cases passed, along with TypeScript, scoped ESLint and source invariants. The 512-by-660 Chromium screenshot shows one paid Ethereum fee, one confirmed Base deployment, one Arbitrum transaction awaiting its receipt and two pending chains. In the pending state, Tab reached the funding transaction, three distinct animation frames rendered, and a timer ran. Chromium recorded zero long tasks during that sample. Wallet progress and receipts were simulated.
+
+## Submitted funding responsiveness and destination receipts
+
+## Plan refinement
+
+- **Objective:** Keep the four-chain token deployment responsive while funding or destination receipts are pending, and show each independently verified chain.
+- **System fit:** The forwarded runner retains the exact journal and funding identity. The SDK proves mined calls, the progress consumer displays each observation, and the final full-bundle verifier owns completion.
+- **Reuse and simplicity:** Reuse the existing poll timer, destination bindings and SDK receipt verifier for active and resumed sessions. Compare saved status snapshots to avoid repeated synchronous journal writes.
+- **Evidence and unknowns:** The runner writes full payment journals on repeated status observations. Capture the actual operation counts with delayed mocked receipts. The reported device has no available performance trace.
+- **Verification:** Exercise partial and contradictory records, pending proofs, unchanged polls, exact saved-payment recovery, and final verification through the existing orchestration fixture. Inspect UI recovery and distinguish a blocked UI from an unresponsive renderer.
+- **Resource budget:** Bound investigation to the forwarded runner, the normal token review and their existing tests. Use deterministic wallet and RPC fixtures without broadcasts.
+
+- [x] Measure progress and synchronous storage work, including while the submitted payment waits.
+- [x] Implement partial receipt reporting and avoid duplicate work.
+- [x] Verify successful and interrupted sessions, then integrate with the UI owner.
+
+### Review
+
+With four real signed-call shapes and a mocked wallet, a held funding receipt allowed three real timer turns with no additional progress events or journal writes. Reopening that submitted checkpoint completed all four calls using the original hash, with one payment and four signatures across both runs.
+
+Two unchanged status responses previously rewrote the journal twice and sent two UI updates on both fresh and reopened runs. Each count is now zero. A mismatched record stays unresolved, completed rows are reported independently, and final completion rechecks all four receipts. This isolates measurable repeated work. The user's original browser has no performance recording that attributes the reported hang to these writes.
+
+The eight targeted transaction suites passed all 398 cases. TypeScript, the focused ESLint check, the plan checker and whitespace checks passed.
+
+## Direct transaction waiting artwork
+
+## Plan refinement
+
+- **Objective:** Show Orange with the yo-yo while Juicebox Money is following an actual onchain transaction on every active form. Keep the current step and its status visible below the illustration.
+- **System fit:** Reviewed writes, management authority runs, batched project writes and custom launch/Safe paths already have typed wallet and receipt boundaries. Carry their receipt evidence to the existing progress view. Keep Relayr's payment panel as the owner of its artwork.
+- **Reuse and simplicity:** Use PaymentProcessingArtwork and its reduced-motion asset. Share the presentation in TxProgress, and use the same art in inline waits. Avoid inferring submission from button, step number, busy flag or localized messages.
+- **Evidence and unknowns:** Check transaction-sites and wallet-boundary inventory, active TxProgress callers, inline submission handlers, Safe execution hashes and restored flows. Verify that a Safe proposal alone cannot show the artwork.
+- **Verification:** Exercise direct approval, payment/funding, owner and sequential management calls, launch, Safe execution and held/final states in focused tests. Check the real progress view at desktop and mobile sizes, TypeScript, inventory and diff. The release owner runs the combined client build and size checks.
+- **Resource budget:** One isolated checkout and scoped tests with bounded workers, plus a browser fixture with no network writes. Send the reviewed commit to the existing release branch owner.
+
+- [x] Trace review, receipt and recovery evidence across all form owners.
+- [x] Display the shared artwork and correct status during active receipt waits.
+- [x] Verify the active entry points and leave the release owner a mergeable change.
+
+### Review
+
+The transaction inventory maps 22 reviewed sends, 16 authority entry points and two custom direct-write entry points. The direct progress view now follows submitted hashes for approvals, payment, funding, transfers, cash out, loans, position changes, settlement, mint and redemption. The same signal reaches authority edits, project batches, handles, Safe execution and creation, launch, payer deployment and native NFT recovery. Relayr retains its own funding and execution presentation. Quoting, signing, queued Safe proposals, completed receipts and idle recovery reads stay separate.
+
+Nine direct/management suites passed 377 tests. The Safe and launch suites passed 256 tests, the payer form passed 16 and native NFT recovery passed 14. Browser tests checked actual in-viewport artwork, reduced-motion image selection and status placement at 320px and 1280px. TypeScript, lint, source, transaction and wallet-boundary checks ran locally. The combined release owner measures the production build.
+
+## Plan refinement
+
+- **Objective:** Keep the payment and funding UI responsive and tracking canonical settlement while the connected account has a stored transaction.
+- **System fit:** The app-wide held-write notice consumes SDK journal snapshots with a chain client alongside the active wallet flow. The SDK owns evidence, storage and release rules.
+- **Reuse and simplicity:** Reproduce with the real hook and journal and compare observers across renders. Use the existing wagmi chain client subscription if renderer-created client identities cause repetition.
+- **Evidence and unknowns:** The imperative public client extension allocates a fresh wrapper on render. A held entry starts a new observer when that identity changes. Measure behavior with persisted direct and funding writes before assigning causality.
+- **Verification:** Exercise persisted writes, deferred canonical RPCs, account and chain changes, interactive dismissal and event-loop progress. Run the existing direct checkout and Relayr suites with bounded workers.
+- **Resource budget:** One local client branch, one worker per run and a bounded reproduction. Use fixtures, with no wallet writes.
+
+- [x] Reproduce, measure and locate the repeating work.
+- [x] Fix the responsible owner and verify direct checkout, Relayr funding and wallet switches.
+
+### Review
+
+The original global notice reached 26 commits before a single timer fired for a direct ETH payment. The saved-attempt screen separately reached the same cutoff for Relayr funding. Both now consume wagmi’s chain-scoped client subscription. Six regression and notice tests passed, including account switches, disconnects, release, and canonical receipt recovery. Chromium replayed the reported Ethereum payment using its captured RPC response and fetched the canonical block. Both that replay and a simulated Base funding payment accepted input while pending and settled without a reload.
+
+## Plan refinement
+
+- **Objective:** Show the artwork, name, and quantity of shop items minted with a project payment in its Latest activity row. Keep distinct items compact and horizontally scrollable, preserve transaction, split, and item links, and verify the reported Juicebox SOS purchase on desktop and mobile.
+- **System fit:** Bendystraw indexes Mint and Pay events by chain, project and transaction. Mint exposes the emitting hook, tier, NFT ID and beneficiary. The project feed already groups the events and resolves the active shop and tier media. The homepage filters out Mint rows and uses its own compact summary; this request targets the project's Latest row.
+- **Reuse and simplicity:** Include the hook in the existing activity query, bind names and artwork to that collection, and deduplicate NFT IDs before counting. Reuse the checkout receipt artwork strip, media fallback, canonical item link, and cached shop reads. A historical or unavailable collection must never borrow art from a replacement shop.
+- **Evidence and unknowns:** The SOS receipt and index both identify tier 1 on Ethereum. A Base purchase has two copies of one tier and one of another. Bound purchase evidence to paid Mint events and the payment beneficiary to exclude owner mints or events from another project. Show the known tier name or number if media cannot load.
+- **Verification:** Run activity grouping, rendered row and receipt regressions, schema registry drift check, TypeScript and lint. Capture the SOS payment and a multi-item case at desktop/mobile widths. Check horizontal scrolling, fallback, quantity, item/transaction identity, and adjacent payments without purchases.
+- **Resource budget:** One existing activity query per page and cached shop/media reads per collection. Avoid per-item external calls, a separate preview backend, additional dependencies, or wallet writes. Coordinate with the Juicebox client release owner before shipping.
+
+- [x] Bind activity purchases to the emitting collection, render compact item frames, and verify the real SOS row and multi-item grouping.
+
+### Review
+
+Desktop and mobile Chromium rendered the 0.01 ETH Juicebox SOS purchase with its 1254-pixel pink poster and opened the correct item. A Base purchase combined two copies of one tier and one of another. A separate seven-tier payment scrolled horizontally by keyboard at 390 pixels. Account, receipt, grouping, media failure and collection identity checks passed alongside TypeScript, lint, and validation of all 45 GraphQL documents against both public indexer schemas.
+
+## Plan refinement
+
+- **Objective:** Keep the activity gallery and the complete production style set within the existing release budgets.
+- **System fit:** Tailwind scans the checkout and the project's explicit application source patterns. Only the app ships class-bearing UI; the shared guide uses locally defined selectors.
+- **Reuse and simplicity:** Scope automatic utility discovery to the application source tree. Compare compiled selectors before and after and check descriptions, external guide markup, and generated proof routes for expected styles.
+- **Evidence and unknowns:** Hosted CI failed only the CSS limit. The checkout-wide scan emits utilities from documentation and test data. Hosted and local compression totals differ slightly.
+- **Verification:** Compare the compiled rule sets, run the bundle gates, and require the hosted browser and release checks to pass on the combined base.
+- **Resource budget:** Preserve the CSS and JS limits, reuse the local PostCSS compiler and existing CI, and coordinate sequential feature integration.
+
+### Review
+
+The compiled selector comparison removes three unused utilities, all matched in prose or test values. Application styles, including the locally styled guide and all source files under src, are retained. The existing thresholds are unchanged.
+
+## Keep project activity controls out of Home and Account startup
+
+## Plan refinement
+
+- **Objective:** Meet the existing Home and Account script caps on the combined release while preserving activity rendering, artwork, links, keyboard interaction and indexed data.
+- **System fit:** Home and Account only consume event grouping, summaries and amount labels. Their shared chunk currently includes the project feed's filters, shop inventory and purchased item artwork because the same module also exports the project ActivityList.
+- **Reuse and simplicity:** Separate the three feeds' existing event-summary functions from the project-only UI at a static import boundary. Keep the project feed's complete render synchronous, including server rendering and initial NFT links, and reuse the same implementations for polling and rerenders.
+- **Evidence and unknowns:** Baseline 702d7ba7 measured 349.1 KiB home and 428.6 KiB account. These routes import the summaries while the emitted shared chunk also includes the project-only gallery. A new production build is needed for exact route and total gzip.
+- **Verification:** Exercise purchase qualification, cart artwork, grouping, attribution, project filters, home and account feeds. Run lint, type checking and diff checks. The release owner runs the cumulative build and budget.
+- **Resource budget:** Use one behavior-preserving module split. No dependency or endpoint changes, extra requests, lazy form placeholder or budget increases.
+- [x] Split the shared event summaries from the project-specific activity list.
+- [x] Verify the real consumers and record the result.
+
+
+### Review
+
+All 179 focused tests passed across eleven suites, including paid and unpaid NFT mints, duplicate token IDs, collection-specific links, home and account polling, cross-chain grouping, and project streaming. TypeScript, scoped ESLint, Knip and the source invariant gate passed. A declaration comparison against 702d7ba7 confirmed the moved functions and components retained their original bodies. The combined production build owns the route and aggregate measurements.
+
 ## Payout distribution form
 
 ## Plan refinement
@@ -1403,3 +1570,5 @@ All 3,911 deterministic tests passed with coverage. The sign, pay, and resume sc
 ### Review
 
 All 43 focused tests passed, including exact payout and rounding cases, finite limits near the sentinel, missing prices, six-decimal token selection, and the separate review action. The real Funds tab filled 1250.25 USDC and opened the confirmation on desktop (1280 × 900) and mobile (390 × 844). Lint, source and wallet checks passed. The production build passed all client budgets, including 550.9 KiB on the project page and 1,995.5 KiB for all scripts.
+
+The integrated release passed all 3,929 tests and the production build. The combined project route measured 549.9 KiB gzip and all scripts measured 1,992.4 KiB gzip. All route, style and lazy-loading budgets passed.

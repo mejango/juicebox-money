@@ -1129,14 +1129,16 @@ export function MetadataEditor({
         ) : null}
       </details>
 
-      <button
-        type="button"
-        onClick={() => void review()}
-        disabled={busy || (!frozen && (!name.trim() || !selected.size))}
-        className="btn-primary mt-4 min-h-[44px] w-full text-sm"
-      >
-        {locked ? 'Resume original metadata update' : 'Save project details'}
-      </button>
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={() => void review()}
+          disabled={busy || (!frozen && (!name.trim() || !selected.size))}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {locked ? 'Resume original metadata update' : 'Save project details'}
+        </button>
+      </div>
       {status && !reviewed ? (
         <p className="mt-2 text-xs text-smoke-700">{status}</p>
       ) : null}
@@ -1148,6 +1150,7 @@ export function MetadataEditor({
           title={done ? feedback.queued ? 'Multisig action recorded' : 'Project metadata updated' : 'Confirm project metadata'}
           rows={frozen?.rows ?? []}
           steps={destinationSteps(frozen?.destinations ?? [], 'Set project metadata')}
+          receiptPending={busy && feedback.receiptPending}
           relayrProgress={feedback.relayrProgress}
           activeIndex={feedback.index ?? -1}
           status={status}
@@ -1443,14 +1446,16 @@ export function TokenEditor({
         />
       </div>
 
-      <button
-        type="button"
-        onClick={() => void buildReview()}
-        disabled={busy || !name.trim() || !isProjectTokenSymbol(symbol) || !selected.size}
-        className="btn-primary mt-4 min-h-[44px] w-full text-sm"
-      >
-        {action}
-      </button>
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={() => void buildReview()}
+          disabled={busy || !name.trim() || !isProjectTokenSymbol(symbol) || !selected.size}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {action}
+        </button>
+      </div>
       {error && !review ? <ErrorNote message={error} /> : null}
 
       {review ? (
@@ -1558,14 +1563,16 @@ export function ConnectChainEditor({
           required
         />
       </div>
-      <button
-        type="button"
-        onClick={() => void buildReview()}
-        disabled={busy || checking || !projectId || BigInt(projectId) === 0n}
-        className="btn-primary mt-4 min-h-[44px] w-full text-sm"
-      >
-        {checking ? 'Checking…' : 'Review connection'}
-      </button>
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={() => void buildReview()}
+          disabled={busy || checking || !projectId || BigInt(projectId) === 0n}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {checking ? 'Checking…' : 'Review connection'}
+        </button>
+      </div>
       {error && !review ? <ErrorNote message={error} /> : null}
 
       {review ? (

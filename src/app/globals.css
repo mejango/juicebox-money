@@ -1,5 +1,5 @@
 @config "../../tailwind.config.mjs";
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 @layer base {
   :root {
@@ -263,10 +263,6 @@
 
   .btn-tertiary {
     @apply inline-flex items-center justify-center rounded-lg border border-transparent bg-bluebs-25 font-sans font-medium text-bluebs-600;
-  }
-
-  .btn-ghost {
-    @apply inline-flex items-center justify-center rounded-lg border border-transparent bg-transparent font-sans font-medium text-grey-900 hover:bg-grey-50;
   }
 
   .btn-link {

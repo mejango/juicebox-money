@@ -9,6 +9,7 @@ import { verifyReviewedWriteReceipt, writeExitMessage, writeHeldMessage, type Wr
 import { useHeldWrite } from '@bananapus/nana-sdk-core/review/react'
 import { DefifaNftTransactionRevertedError, restoreDefifaNftReceiptContext, verifyDefifaNftTransaction } from '@bananapus/nana-sdk-core/v6'
 import { reportedSafeExecution, waitForSafeExecutionHash } from '@/lib/safe-connector'
+import { PaymentProcessingArtwork } from './PaymentProcessingArtwork'
 import { ProjectPaymentReceipt } from './ProjectPaymentReceipt'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
@@ -29,7 +30,7 @@ export function DefifaRecovery({ chainId, projectId, projectName = `Project ${pr
   const client = usePublicClient({ chainId }) as PublicClient | undefined
   const queries = useQueryClient()
   const flowSignal = useUnmountSignal()
-  const [checking, setChecking] = useState(false)
+  const [checking, setChecking] = useState<false | 'proposal' | 'receipt'>(false)
   const [error, setError] = useState<string | null>(null)
   const [resolved, setResolved] = useState<{ hash: Hex; chainId: number; failed: boolean; payment: boolean }>()
   const identity = `${chainId}:${projectId}:${account ?? ''}:${actions.join(',')}`
@@ -80,7 +81,7 @@ export function DefifaRecovery({ chainId, projectId, projectName = `Project ${pr
     if (!original?.record.hash || !client || checking) return
     const generation = actor.current.generation
     const { scope, record } = original
-    setChecking(true); setError(null)
+    setChecking(record.safe ? 'proposal' : 'receipt'); setError(null)
     try {
       let execution = record.hash!
       if (record.safe) {
@@ -91,6 +92,7 @@ export function DefifaRecovery({ chainId, projectId, projectName = `Project ${pr
           if (!failedExecution) throw reason
           execution = failedExecution
         }
+        if (actor.current.generation === generation) setChecking('receipt')
       }
       const receipt = await client.getTransactionReceipt({ hash: execution })
       let failed = false
@@ -126,10 +128,11 @@ export function DefifaRecovery({ chainId, projectId, projectName = `Project ${pr
   if (saved.isError) return <div role="alert" className="card space-y-3 p-5"><p>{describe(saved.error)}</p><button className="btn-secondary px-4 py-2" onClick={() => void saved.refetch()}>Retry saved action</button></div>
   if (original) return <div className="card space-y-3 p-5">
     <span className="field-label">Earlier {actionLabel[original.scope.action]} on {chainName(original.scope.chainId)}</span>
-    <p className="text-sm">{!shownHeld || shownHeld.status === 'held-no-hash' ? writeHeldMessage(actionLabel[original.scope.action]) : (held.line ?? shownHeld.line)}</p>
+    {checking === 'receipt' ? <PaymentProcessingArtwork /> : null}
+    <p className="text-sm" role={checking ? 'status' : undefined}>{checking === 'receipt' ? 'Checking the original transaction onchain…' : checking === 'proposal' ? 'Looking for the Safe execution…' : !shownHeld || shownHeld.status === 'held-no-hash' ? writeHeldMessage(actionLabel[original.scope.action]) : (held.line ?? shownHeld.line)}</p>
     <div className="flex flex-wrap gap-2">
-      {original.record.hash ? <button type="button" className="btn-primary px-4 py-2" disabled={checking} onClick={() => void verify()}>{checking ? 'Checking original transaction…' : 'Check original transaction'}</button> : null}
-      {held.exitAction && shownHeld ? <button type="button" className="btn-secondary px-4 py-2" disabled={checking} onClick={() => void exit()}>{held.exitAction.label}</button> : null}
+      {original.record.hash ? <button type="button" className="btn-primary px-4 py-2" disabled={!!checking} onClick={() => void verify()}>{checking ? 'Checking original transaction…' : 'Check original transaction'}</button> : null}
+      {held.exitAction && shownHeld ? <button type="button" className="btn-secondary px-4 py-2" disabled={!!checking} onClick={() => void exit()}>{held.exitAction.label}</button> : null}
     </div>
     {held.exitAction && shownHeld ? <p className="text-xs text-smoke-600">{held.warning || writeExitMessage(original.record.call, actionLabel[original.scope.action])}</p> : null}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}

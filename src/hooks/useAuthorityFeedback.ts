@@ -8,6 +8,7 @@ export function useAuthorityFeedback() {
     message: string | null
     index?: number
     relayrProgress?: RelayrStepProgress
+    receiptPending?: boolean
     queued?: boolean
   }>({ message: null })
   return {

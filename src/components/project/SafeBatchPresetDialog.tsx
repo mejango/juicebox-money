@@ -187,14 +187,16 @@ function PresetPlan({
         </ul>
       )}
       {error ? <ErrorNote message={error} /> : null}
-      <button
-        type="button"
-        onClick={add}
-        disabled={query.isLoading || !total}
-        className="btn-primary mt-4 min-h-[44px] w-full text-sm"
-      >
-        Add {total} step{total === 1 ? '' : 's'} to batch
-      </button>
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={add}
+          disabled={query.isLoading || !total}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          Add {total} step{total === 1 ? '' : 's'} to batch
+        </button>
+      </div>
     </div>
   )
 }

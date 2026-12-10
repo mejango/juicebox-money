@@ -127,7 +127,7 @@ function seed(overrides: Partial<LaunchSession> = {}) {
 function setup() { return loadLaunchSession({ strict: true })!.statuses[CHAIN].multisigSetup }
 function options() {
   return {
-    chainId: CHAIN, salt: SALT, plan, account: ACCOUNT, onProgress: vi.fn(), onSetup: vi.fn(),
+    chainId: CHAIN, salt: SALT, plan, account: ACCOUNT, onProgress: vi.fn(), onReceiptPending: vi.fn(), onSetup: vi.fn(),
     signal: new AbortController().signal, locks: [] as TabLocks,
   }
 }
@@ -436,8 +436,17 @@ describe('direct launch Safe setup', () => {
     mocks.safe.mockReturnValue(true)
     const args = options()
     mocks.write.mockImplementation(async () => { expect(setup()).toEqual({ phase: 'signing', safe: true }); return HASH })
-    mocks.safeHash.mockImplementation(async () => { expect(setup()).toEqual({ phase: 'confirming', safe: true, txHash: HASH, safeProposalHash: HASH }); return EXECUTION })
+    mocks.safeHash.mockImplementation(async () => {
+      expect(setup()).toEqual({ phase: 'confirming', safe: true, txHash: HASH, safeProposalHash: HASH })
+      expect(args.onReceiptPending).not.toHaveBeenCalled()
+      return EXECUTION
+    })
+    mocks.receipt.mockImplementationOnce(async () => {
+      expect(args.onReceiptPending).toHaveBeenLastCalledWith(true)
+      return { status: 'success', blockNumber: 123n }
+    })
     await prepareLaunchMultisigs(args)
+    expect(args.onReceiptPending.mock.calls).toEqual([[true], [false]])
     expect(mocks.safeHash).toHaveBeenCalledWith(CHAIN, HASH, { signal: args.signal })
     expect(mocks.receipt).toHaveBeenCalledWith({}, { chainId: CHAIN, hash: EXECUTION })
     expect(setup()).toEqual({ phase: 'done', txHash: EXECUTION })

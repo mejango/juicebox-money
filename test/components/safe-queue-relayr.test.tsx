@@ -628,7 +628,8 @@ describe('Safe queue Relayr execution', () => {
       expect(textOf(renderer.root)).toMatch(/Checking payment status/)
       expect(textOf(renderer.root)).not.toMatch(/Waiting for payment/)
       const link = renderer.root.findByProps({ href: `https://etherscan.io/tx/${HASH}` })
-      expect(textOf(link)).toContain(HASH)
+      expect(textOf(link)).toBe('View transaction')
+      expect(link.props.title).toBe(HASH)
       expect(textOf(renderer.root)).toMatch(/submitted/i)
       expect(renderer.root.findByType('picture').findByType('source').props.media).toContain('prefers-reduced-motion')
       expect(renderer.root.findAllByType('select')).toHaveLength(0)
@@ -855,7 +856,7 @@ describe('Safe queue Relayr execution', () => {
     expect(() => button(/^Pay$/)).toThrow()
     expect(mocks.refetch).not.toHaveBeenCalled()
     expect(loadRelayrPendingSession(scope)?.safeLifecycle?.state).toBe('active')
-    expect(textOf(renderer.root.findByProps({ href: `https://etherscan.io/tx/${HASH}` }))).toContain(HASH)
+    expect(textOf(renderer.root.findByProps({ href: `https://etherscan.io/tx/${HASH}` }))).toBe('View transaction')
     expect(renderer.root.findByType('picture').findByType('img').props.src).toBe('/assets/orange-juice-yoyo.webp')
 
     await act(async () => { holdReceipt = false; delayedRead.resolve(); await funding })

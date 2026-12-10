@@ -520,6 +520,7 @@ export function EditPositionPanel({
   const stopped = run.stoppedOn(reviewed?.steps)
   const dialog = reviewed || quoting ? (
     <TxProgress
+      receiptPending={tx.receiptPending}
       open
       preparing={!reviewed}
       title={batchProposed || run.proposed ? 'Proposed to Safe' : done ? 'Position updated' : 'Confirm edit'}

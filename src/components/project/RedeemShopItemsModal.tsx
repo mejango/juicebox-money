@@ -587,6 +587,7 @@ export function RedeemShopItemsModal({
 
       {plan || preparing ? (
         <TxProgress
+          receiptPending={tx.receiptPending}
           open
           preparing={!plan}
           title={tx.phase === 'done' ? 'Items redeemed' : 'Confirm redemption'}

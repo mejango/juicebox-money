@@ -128,13 +128,15 @@ function QueuedChainPanel({
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={onReview}
-          className="btn-primary mt-3 min-h-[36px] px-4 text-sm"
-        >
-          Review and propose on {chainName(chainId)}
-        </button>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={onReview}
+            className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+          >
+            Review and propose on {chainName(chainId)}
+          </button>
+        </div>
       )}
     </>
   )

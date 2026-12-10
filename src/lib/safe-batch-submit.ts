@@ -273,6 +273,7 @@ export async function submitSafeBatch({
   route,
   proposalNonce,
   onProgress,
+  onReceiptPending,
   onStep,
   onProposed,
   signal,
@@ -286,6 +287,7 @@ export async function submitSafeBatch({
   /** The flow's: when it aborts, the wait for the Safe to execute the batch ends, and the proposal stays queued. */
   signal: AbortSignal
   onProgress?: (message: string) => void
+  onReceiptPending?: (pending: boolean) => void
   /** The step whose wallet prompt is next (EOA route). */
   onStep?: (index: number) => void
   /** The proposal hash, once a Safe route has queued the batch. */
@@ -309,7 +311,10 @@ export async function submitSafeBatch({
       onStep?.(index)
       const result = await runAuthorityCalls({
         calls: [authorityCallForStep(steps[index], authority)],
-        onProgress: progress => onProgress?.(progress.message),
+        onProgress: progress => {
+          onProgress?.(progress.message)
+          onReceiptPending?.(!!progress.receiptPending)
+        },
         signal,
       })
       hashes.push(...result.directResults)
@@ -342,7 +347,8 @@ export async function submitSafeBatch({
       if (!signal.aborted) await hold.onUnproven(client as never, safeTxHash).catch(() => null)
       throw error
     }
-    const receipt = await waitForTrackedReceipt(client, executionHash)
+    onReceiptPending?.(true)
+    const receipt = await waitForTrackedReceipt(client, executionHash).finally(() => onReceiptPending?.(false))
     const proof = { calls: sequence, batch: true }
     const failure = 'The batch reverted after Safe execution.'
     try {
@@ -402,6 +408,7 @@ export async function submitSafeBatch({
       },
     ],
     onProgress,
+    onReceiptPending,
     signal,
   })
   await onProposed?.(result.safeTxHash)

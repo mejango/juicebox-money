@@ -754,6 +754,7 @@ function MoveFlow({
       ) : null}
 
       <TxProgress
+        receiptPending={tx.receiptPending}
         open={dialogOpen}
         preparing={preparing}
         onClose={() => {

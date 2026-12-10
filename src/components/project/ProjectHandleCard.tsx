@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Address } from 'viem'
 import type { AuthorityDeployment } from '@/components/project/AuthorityOverview'
 import { ModalShell } from '@/components/ui/ModalShell'
+import { PaymentProcessingArtwork } from './PaymentProcessingArtwork'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { ErrorNote } from '@/components/ui/TxError'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
@@ -267,6 +268,7 @@ export function ProjectHandleCard({
   const openedDraftKey = useRef<string | null>(null)
   const [busy, setBusy] = useState<'ens' | 'claim' | 'safe' | null>(null)
   const [sequenceRunning, setSequenceRunning] = useState(false)
+  const [receiptPending, setReceiptPending] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const discard = useRelayrDiscard(() => setError(null))
@@ -501,7 +503,10 @@ export function ProjectHandleCard({
             reverifyAuthority: reverifyEnsAuthority,
           },
         ],
-        onProgress: update => setProgress(update.message),
+        onProgress: update => {
+          setProgress(update.message)
+          setReceiptPending(!!update.receiptPending)
+        },
       })
       if (hasUnexecutedSafeCall(result)) {
         setPendingSafe(writeAuthority)
@@ -539,6 +544,7 @@ export function ProjectHandleCard({
       discard.capture(reason)
       return false
     } finally {
+      setReceiptPending(false)
       setBusy(null)
     }
   }
@@ -673,7 +679,10 @@ export function ProjectHandleCard({
             reverifyAuthority: reverifyProjectHandleAuthority,
           },
         ],
-        onProgress: update => setProgress(update.message),
+        onProgress: update => {
+          setProgress(update.message)
+          setReceiptPending(!!update.receiptPending)
+        },
       })
       if (hasUnexecutedSafeCall(result)) {
         setPendingSafe(live.authority)
@@ -741,6 +750,7 @@ export function ProjectHandleCard({
       discard.capture(reason)
       return false
     } finally {
+      setReceiptPending(false)
       setBusy(null)
     }
   }
@@ -841,6 +851,7 @@ export function ProjectHandleCard({
         creation,
         authority,
         {
+          onReceiptPending: setReceiptPending,
           sourceChainId: deployment.chainId,
           reverifyAuthority: async () => {
             const current = await readProjectHandleStateWithPermissionHistory(
@@ -873,6 +884,7 @@ export function ProjectHandleCard({
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
+      setReceiptPending(false)
       setBusy(null)
     }
   }
@@ -1189,6 +1201,7 @@ export function ProjectHandleCard({
                 </div>
               ) : null}
 
+              {receiptPending && !confirming ? <PaymentProcessingArtwork /> : null}
               {progress && !confirming ? (
                 <p className="text-sm text-bluebs-700">{progress}</p>
               ) : null}
@@ -1244,6 +1257,7 @@ export function ProjectHandleCard({
               ]}
               stepsIntro="Two onchain steps publish this handle. A finished step is skipped when you resume."
               activeIndex={setupStepIndex}
+              receiptPending={receiptPending}
               status={progress}
               error={discard.active ? null : error}
               busy={dialogLocked}
