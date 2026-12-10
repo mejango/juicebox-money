@@ -47,8 +47,9 @@ let root: Root
 let cache: QueryClient
 let container: HTMLDivElement
 
-async function mount(amount: bigint, isRevnet = false) {
+async function mount(amount: bigint, isRevnet = false, totalFails = false) {
   fixture.read.mockImplementation(async ({ functionName }) => {
+    if (functionName === 'totalBalanceOf' && totalFails) throw new Error('total unavailable')
     if (functionName === 'totalBalanceOf' || functionName === 'balanceOf') return amount
     throw new Error(functionName)
   })
@@ -107,4 +108,11 @@ it('keeps the independent cash-out quote when a revnet loan read fails', async (
   fixture.loan.mockRejectedValue(new Error('loan unavailable'))
   await mount(100n * unit, true)
   await settled(() => expect(cells()).toEqual(['BaseRetry', '100 GLAMSTERDAMNED100 ERC-20', '~1 ETH', 'Unavailable', '1 position']))
+})
+
+it('shows verified credits and ERC-20s when the total fails, without quoting a guessed balance', async () => {
+  await mount(100n * unit, false, true)
+  await settled(() => expect(cells()).toEqual(['BaseRetry', 'Unavailable0 credits | 100 ERC-20', 'Unavailable', '—', '1 position']))
+  expect(fixture.quote).not.toHaveBeenCalled()
+  expect(fixture.loan).not.toHaveBeenCalled()
 })

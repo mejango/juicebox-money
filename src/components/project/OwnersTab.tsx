@@ -534,6 +534,9 @@ function YourChainRow({
   const failed = [balance, credits, token, erc20, contexts, cashOut, loan].filter(read => read.isError)
   const loading = <Skeleton className="ml-auto h-4 w-16 rounded" />
   const unavailable = <span className="text-smoke-500">Unavailable</span>
+  const showCredits = credits.isError || balance.isError || (credits.isSuccess && credits.data > 0n)
+    || (!isRevnet && (!!token.data || token.isError))
+  const showErc20 = !!token.data || token.isError
   function estimate(read: UseQueryResult<bigint>, isLoan = false) {
     if (balance.isError || contexts.isError || read.isError) return unavailable
     if (balance.isPending || contexts.isPending) return loading
@@ -564,12 +567,13 @@ function YourChainRow({
           {balance.isError ? unavailable : balance.isPending ? loading : `${formatTokenAmount(balance.data)} ${tokenSymbol}`}
         </div>
         <div className="mt-0.5 text-xs text-smoke-500">
-          {!isRevnet && (token.data || token.isError || balance.isError) ? (
-            <span>{credits.isError ? 'Credits unavailable' : credits.isPending ? '…' : `${formatTokenAmount(credits.data)} credits`} | </span>
+          {showCredits ? (
+            <span>{credits.isError ? 'Credits unavailable' : credits.isPending ? '…' : `${formatTokenAmount(credits.data)} credits`}</span>
           ) : null}
-          {token.isError || erc20.isError ? 'ERC-20 unavailable'
-            : token.data ? (erc20.isPending ? '…' : `${formatTokenAmount(erc20.data)} ERC-20`)
-            : !isRevnet && token.isSuccess && credits.isSuccess && credits.data > 0n ? 'Credits only' : null}
+          {showCredits && showErc20 ? ' | ' : null}
+          {showErc20 ? (
+            <span>{token.isError || erc20.isError ? 'ERC-20 unavailable' : erc20.isPending ? '…' : `${formatTokenAmount(erc20.data)} ERC-20`}</span>
+          ) : null}
         </div>
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{estimate(cashOut)}</td>
