@@ -48,6 +48,14 @@ module.exports = phase => ({
       : ['tsx', 'ts', 'jsx', 'js'],
   webpack: (config, { webpack, dev, isServer }) => {
     if (!dev && !isServer) {
+      // Project stats, cards and loading screens all use the same amount and USD formatters.
+      config.optimization.splitChunks.cacheGroups.displayFormatting = {
+        test: /[\\/]src[\\/]lib[\\/]format\.ts$/,
+        name: 'display-formatting',
+        chunks: 'all',
+        minChunks: 2,
+        enforce: true,
+      }
       // Wallet actions share their saved-write and resume machinery across independently loaded dialogs.
       config.optimization.splitChunks.cacheGroups.reviewedWrites = {
         test: /[\\/]src[\\/]lib[\\/](?:write-holds|reviewed-send)\.ts$/,

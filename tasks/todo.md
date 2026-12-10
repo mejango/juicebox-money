@@ -1667,3 +1667,12 @@ The four focused suites passed 119 tests, including partial and reverted rows, a
 ### Review
 
 A production build reading public chain data showed 0.01 ETH on Base and a $14.68 all-chain total. A fresh browser on the first process-cache miss showed the header at 1.01 s and the balance at 1.62 s. Two more empty browser profiles showed the verified balance at 46 ms and 336 ms with the server cache warm. Streaming, TTL, invalidation, incomplete membership, partial RPC reads, USD availability and verified zero have regression coverage.
+
+## Plan refinement
+
+- **Objective:** Pass the existing aggregate and per-route JavaScript budgets while retaining the measured first-load balance improvement.
+- **System fit:** The production budget found 2,000.0 KiB against the 1,999 KiB ceiling. Project stats, project cards and loading routes use the same USD/token formatter. Four emitted chunks contain the entire formatter module.
+- **Reuse and simplicity:** Use the existing webpack splitChunks configuration to share the original formatting module. Keep its callers, outputs and budget thresholds.
+- **Evidence and unknowns:** Counting module 58252 across the built application found about 6.8 KiB of duplicate gzip payload. Webpack chunk reassignment can affect per-route costs, so the deterministic build and route budgets must pass.
+- **Verification:** Build, measure aggregate JS and check every route budget in CI. Existing tests and read-only route measurements verify the formatter and balance behavior.
+- **Resource budget:** Change one build rule scoped to the measured module and rerun the existing artifact tests.
