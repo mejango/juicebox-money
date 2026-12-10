@@ -1894,6 +1894,12 @@ describe('a payment that falls short of its minimum', () => {
     expect(dialogError()).toBe("The network returned an error. Check your wallet's activity, then try again.")
     expect(wallet.writeContract).not.toHaveBeenCalled()
     expect(allowedDecrease()).toBeNull()
+    expect(button('Try again')).toBeDefined()
+    await click('Close review')
+    expect(button('OK').closest('[role="alert"]')).not.toBeNull()
+    await click('OK')
+    expect(button('OK', false)).toBeUndefined()
+    expect(wallet.writeContract).not.toHaveBeenCalled()
   })
 })
 
@@ -2199,6 +2205,34 @@ describe('NFT purchases and the active collection', () => {
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
   })
 
+  it('acknowledges a cancelled checkout without changing the draft and shows a later cancellation', async () => {
+    await mount()
+    await chooseHat(2)
+    const note = host.querySelector<HTMLInputElement>('input[aria-label="Note"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'For the team')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const amount = amountField().value
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await click('Pay')
+      await confirmReview(false)
+      await waitUntil(() => dialogError() === REVIEW_CLOSED_LINE)
+      await click('Close review')
+      const ok = button('OK')
+      expect(ok.closest('[role="alert"]')?.textContent).toBe(REVIEW_CLOSED_LINE + ' OK')
+      ok.focus()
+      await click('OK')
+      expect(host.textContent).not.toContain(REVIEW_CLOSED_LINE)
+      expect(document.activeElement).toBe(note)
+      expect(amountField().value).toBe(amount)
+      expect(note.value).toBe('For the team')
+      expect(cart.quantities).toEqual({ 1: 2 })
+      expect(wallet.requestReview).toHaveBeenCalledTimes(attempt)
+      expect(wallet.writeContract).not.toHaveBeenCalled()
+    }
+  })
+
   it.each([false, true])('shows only minted quantities and preserves a new cart, including edits before confirmation (%s)', async edited => {
     m.queries.nativeInventory = inventoryOf({ hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18,
       tiers: [hat, { ...hat, id: 2 }] })
@@ -2274,7 +2308,7 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = inventoryAt(REPLACEMENT)
     await rerender()
     await typeAmount('0.00999')
-    await vi.waitFor(() => expect(host.textContent).toContain('Keep 4.99 USD in shop credit'))
+    await vi.waitFor(() => expect(host.textContent).toContain('4.99 USD in shop credits you could put toward these:'))
     expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: oracle, functionName: 'pricePerUnitOf', args: [42n, 61166n, 2n, 18n] }))
     await click('Add')
     await vi.waitFor(() => expect(host.textContent).toContain('0.99 USD of shop credits'))
@@ -2287,7 +2321,7 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('1.1234569')
-    await vi.waitFor(() => expect(host.textContent).toContain('Keep 1.123456 ETH in shop credit'))
+    await vi.waitFor(() => expect(host.textContent).toContain('1.123456 ETH in shop credits you could put toward these:'))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'PRICES' }))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
   })
@@ -2340,7 +2374,7 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await typeAmount('1')
     await vi.waitFor(() => expect(host.textContent).toContain('700 TKN'))
-    expect(host.textContent!.includes('Keep 1 ETH in shop credit')).toBe(known)
+    expect(host.textContent!.includes('1 ETH in shop credits you could put toward these:')).toBe(known)
   })
 
   it('omits new credits when the winning payment route can change the delivered amount', async () => {
@@ -2371,7 +2405,7 @@ describe('NFT purchases and the active collection', () => {
     await waitUntil(() => !!button('Add', false))
     const offer = suggestedList().parentElement!
     expect(button('Add all', false)).toBeUndefined()
-    await vi.waitFor(() => expect(offer.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward these items.'))
+    await vi.waitFor(() => expect(offer.textContent).toContain('0.0025 ETH in shop credits you could put toward these:'))
     expect(host.textContent).not.toContain('Paying could also get you')
     expect(host.textContent).not.toContain('of shop credits')
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
@@ -2453,7 +2487,7 @@ describe('NFT purchases and the active collection', () => {
     await typeAmount('0.007')
     await waitUntil(() => !!button('Add', false))
     expect(suggestedList().parentElement?.textContent).toContain('Paying could also get you')
-    expect(host.textContent).not.toContain('in shop credit or put it toward')
+    expect(host.textContent).not.toContain('in shop credits you could put toward these:')
     const rows = [...suggestedList().querySelectorAll('li')]
     expect(rows).toHaveLength(3)
     for (const [name, image] of [['Chef Hat', '/chef-hat.svg'], ['Baggies', '/baggies.svg']] as const) {
@@ -2494,10 +2528,10 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('0.0035')
-    await vi.waitFor(() => expect(host.textContent).toContain('Keep 0.0035 ETH in shop credit or put it toward these items.'))
+    await vi.waitFor(() => expect(host.textContent).toContain('0.0035 ETH in shop credits you could put toward these:'))
     await click('Add')
     expect(cart.quantities).toEqual({ 1: 1 })
-    await vi.waitFor(() => expect(host.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward this item.'))
+    await vi.waitFor(() => expect(host.textContent).toContain('0.0025 ETH in shop credits you could put toward these:'))
     await waitUntil(() => !button('Pay').disabled)
     await click('Pay')
     expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0025 ETH')
