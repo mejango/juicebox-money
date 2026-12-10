@@ -1014,3 +1014,18 @@ Chromium reached the sixth item using the arrow keys and a horizontal wheel in b
 ### Review
 
 The client and gallery both use a square-cornered 1px smoke-400 rectangle directly on the image with zero inner padding. Chromium screenshots showed all four border edges continuously around the opaque Hay Field and transparent Astronaut Suit and Doc Coat on both the receipt and the share sheet. At 320px and 870px, single purchases remained centered and keyboard and horizontal wheel scrolling reached the sixth purchase. All 22 focused receipt and recovery tests passed, along with scoped lint, source invariants, TypeScript, the production build and its size budgets.
+
+## Plan refinement
+
+- **Objective:** Make completed steps green in the Juicebox Money launch wizard for every project flavor.
+- **System fit:** CreateForm already maps launch validation issues to wizard steps. Use that result for each completed circle, checkmark and outgoing connector.
+- **Reuse and simplicity:** Use the existing melon green and ink foreground from the launch tile. Prior steps with outstanding issues retain their neutral styling and step number.
+- **Evidence and unknowns:** The screenshot shows four completed black circles. The current component already colors completed steps separately, but displays a check for any prior step, including incomplete ones.
+- **Verification:** Exercise valid and incomplete prior steps, the current step and upcoming steps through the existing launch wizard tests.
+- **Resource budget:** Limit changes to the wizard stepper and its existing test coverage.
+
+- [x] Update the stepper colors and verify the wizard states.
+
+### Review
+
+Verified four green checkmarks and connecting lines on the Launch screen at 320px and 1280px, plus navigation back to Look & Feel. All 42 launch validation and recovery tests passed, along with changed-file lint, the browser build and bundle budgets.

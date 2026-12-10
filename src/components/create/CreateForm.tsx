@@ -1041,6 +1041,9 @@ export function CreateForm() {
     [itemsOk, "Complete or remove unfinished shop items.", storeStep],
   ];
   const launchIssues = launchChecks.filter(([ok]) => !ok);
+  const completedSteps = wizardSteps.map(
+    (_, i) => i < step && !launchIssues.some(([, , issueStep]) => issueStep === i),
+  );
   const canLaunch =
     canResume ||
     (launchIssues.length === 0 && (phase === "form" || phase === "failed"));
@@ -3048,7 +3051,7 @@ export function CreateForm() {
               <span
                 aria-hidden
                 className={`mt-[13px] h-0.5 min-w-2 flex-1 rounded-full sm:mt-0 sm:min-w-3 ${
-                  i <= step ? "bg-ink" : "bg-smoke-300"
+                  completedSteps[i - 1] ? "bg-melon-400" : "bg-smoke-300"
                 }`}
               />
             ) : null}
@@ -3063,12 +3066,12 @@ export function CreateForm() {
                 className={`flex h-7 w-7 items-center justify-center rounded-full font-agrandir text-xs font-medium sm:h-8 sm:w-8 sm:text-sm ${
                   step === i
                     ? STEP_TILES[i]
-                    : i < step && !launchIssues.some(([, , issueStep]) => issueStep === i)
-                      ? "bg-ink text-bone"
+                    : completedSteps[i]
+                      ? "bg-melon-400 text-ink"
                       : "border-2 border-smoke-300 bg-white text-smoke-500"
                 }`}
               >
-                {i < step ? <CheckIcon className="h-3.5 w-3.5" /> : i + 1}
+                {completedSteps[i] ? <CheckIcon className="h-3.5 w-3.5" /> : i + 1}
               </span>
               <span
                 className={`whitespace-nowrap text-[10px] font-medium leading-tight sm:text-sm ${

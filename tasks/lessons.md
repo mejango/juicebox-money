@@ -117,3 +117,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 
 - Write payment shares in the payer’s voice. Show the actual outgoing post before sharing. Use “Just paid” with the confirmed payer amount and “got a Work Station” for a single purchase. Attribute gifted items to the gift, and keep the visible post, clipboard and native payload consistent.
 - Shop item shares use the explicit Copy link, Post on X and More options controls. Test each one with the collection-scoped item URL.
+- In the create wizard, give every completed step a melon-green circle and outgoing line. Use the same validation state for the checkmark so an incomplete step keeps its number.
