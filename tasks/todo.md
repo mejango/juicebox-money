@@ -1092,3 +1092,18 @@ The launch now shows its funding transaction as soon as the wallet returns a has
 ### Review
 
 Delaying only the production route response for four seconds kept the previous homepage visible with no status. A normal live title click opened the project in 424 ms. The deterministic Chromium regression verified the new pending label, row hit area, independent account/explorer targets, modifier handling, keyboard navigation and destination heading. The production browser build, six focused component tests and lint passed.
+
+## Plan refinement
+
+- **Objective:** Preserve the unselected price position in Juicebox Money’s overview shop strip when a selection badge appears or its quantity changes.
+- **System fit:** `PayPanel` supplies the saved cart quantity and price to `NftCheckoutCard`. The card owns the price presentation. Checkout, quantities and transaction execution keep their existing owners.
+- **Reuse and simplicity:** Reuse the existing price styles and selection button. Align the selected text with that button’s existing line box, preserving the independent stepper layout.
+- **Evidence and unknowns:** The ordinary card changes the price from an inline button to a block paragraph when selected. Measure the price text itself before and after selection in Chromium.
+- **Verification:** Compare the price baseline at phone and desktop widths, including quantity changes, selection supplied by the inventory cart and deselection. Run focused card and existing cart checks.
+- **Resource budget:** Cover the shared presentation in the existing browser fixture, restrict production changes to the card and use local inert data.
+
+- [x] Verify the price shift, align the selected state and check the existing cart controls.
+
+### Review
+
+Chromium reproduced a 6px upward shift at 390px and 1280px. The price now stays at the original offset through selection, quantity two, deselection and selection from another cart control. Both widths passed for ordinary and native checkout. All 18 focused component tests, scoped lint and the deterministic browser build passed.

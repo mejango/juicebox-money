@@ -124,3 +124,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - Switch launch progress to payment confirmation as soon as the wallet returns a hash. During bundle polling, show each created project as soon as its bound transaction, receipt and project ID verify. Keep unresolved destinations pending.
 
 A correct href can still feel unresponsive while the browser waits for a dynamic route. Check the hit target and withhold the route response in a browser test, then confirm the UI acknowledges the click and the destination opens.
+- Keep the shop preview’s price text on the same baseline when the cart badge appears. Measure the text against the card edge across selection states and viewport sizes.
