@@ -1591,3 +1591,22 @@ The integrated release passed all 3,929 tests and the production build. The comb
 ### Review
 
 The version and SHA-512 in the lock match the public npm release of `@bananapus/nana-sdk-core@6.11.3`. Plain and shop payments of 0.01 ETH at a 10,000-token issuance rate showed 100 GLAMSTERDAMNED, signed 100 and displayed the amount from the mined receipt. A zero terminal preview with a positive executable quote also showed and signed 100. Confirmed buybacks retained their market-tolerance retry. Focused pre-release checks passed for the pay form and receipts, TypeScript, wallet and transaction boundaries, production build and bundle budgets.
+
+## Intentionally repeat a confirmed project payment
+
+## Plan refinement
+
+- **Objective:** A payer can intentionally repeat a known completed checkout with identical items, amount and memo or a new note, using one clear action that starts a fresh review.
+- **System fit:** The SDK owns the project-and-beneficiary intent, canonical result, exact acknowledgement and wallet gate. PayPanel owns the checkout copy and fresh-quote review. Unresolved attempts and Safe proposals continue to use their existing recovery.
+- **Reuse and simplicity:** Surface the existing typed sendAgainAction and bound successful hash through useReviewedAction. Invoke it only on explicit repeat consent, then reuse the same fresh quote and review as a normal payment.
+- **Evidence and unknowns:** The existing hook renders the generic acknowledgement as a second button alongside checkout retry. Confirm the affected away-success path with real SDK holds and the component wallet fixture. A saved multi-step sequence may still own recovery.
+- **Verification:** Exercise an earlier confirmed shop payment with unchanged and changed notes, late settlement, double activation, review cancellation and unresolved prior payments. Confirm one fresh review and one additional wallet request only after approval.
+- **Resource budget:** Change only the payment presentation and typed hook surface. Use existing deterministic wallet and receipt fixtures, then client CI. No live wallet actions.
+
+- [x] Reproduce the old settled-while-away gate with the actual checkout hook.
+- [x] Show one intentional repeat action and keep exact SDK evidence bound to the click.
+- [x] Verify fresh quotes, review and canonical recovery and release through PR.
+
+### Review
+
+The real checkout with a verified SDK hold offered one fresh review for the same 0.01 ETH item and memo, and for an edited note. Double activation issued one review and wallet approval remained separate. A different purchase settling while the review was open blocked the second send. Closing the dialog preserved the previous settlement. Cancelling a fresh review or switching wallets during its quote sent nothing. Receipt actions stay together below the transaction link.

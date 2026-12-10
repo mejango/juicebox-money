@@ -155,7 +155,7 @@ describe('original native action recovery', () => {
     const paid = { ...request, abi: jbMultiTerminalAbi, functionName: 'pay', args: [27n, RECIPIENT, 1n, ACCOUNT, 0n, '', '0x'] }
     m.restore.mockResolvedValue({ hook: HOOK, implementation: HOOK, account: ACCOUNT, transaction: paid })
     await save(true, false, 'pay', {}, paid); await render(ACCOUNT, 'pay'); await click()
-    expect(host.textContent).toContain('Share payment')
+    expect(host.textContent).toContain('Share')
     expect(host.querySelector('a')?.href).toContain(HASH)
   })
 
@@ -173,7 +173,7 @@ describe('original native action recovery', () => {
     await save(); m.verify.mockRejectedValue(new DefifaNftTransactionRevertedError(HASH, 8453)); await render(); await click()
     expect(readDefifaWriteRecovery(scope)).toBeNull()
     expect(host.textContent).toContain('Original transaction failed onchain')
-    expect(host.textContent).not.toContain('Share payment')
+    expect(host.textContent).not.toContain('Share')
     expect(host.querySelector('a')?.href).toContain(HASH)
   })
 
@@ -246,6 +246,6 @@ describe('original native action recovery', () => {
     expect(m.verify).not.toHaveBeenCalled()
     expect(readDefifaWriteRecovery({ ...scope, action: 'pay' })).toBeNull()
     expect(host.textContent).toContain('Original transaction failed onchain')
-    expect(host.textContent).not.toContain('Share payment')
+    expect(host.textContent).not.toContain('Share')
   })
 })

@@ -153,6 +153,9 @@ export function useReviewedAction(chainId?: number) {
     /** The one line a `proposed` confirm shows: the hold's. */
     notice: phase === 'proposed' ? held?.line ?? null : null,
     isSafe,
+    previousSuccess: phase === 'held' && held?.phase === 'succeeded' && held.settled?.result === 'success' && runner.sendAgainAction
+      ? { chainId: shownChainId, hash: held.settled.hash, acknowledge: runner.sendAgainAction.run }
+      : null,
     error,
     /** The step of the run core is on (reviewing, simulating, signing or awaiting), counted in the run's calls. */
     step: runner.step,

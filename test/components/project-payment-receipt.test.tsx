@@ -43,7 +43,7 @@ it('preserves item names after image failure, shows every tier, and attributes t
   expect(strip.tabIndex).toBe(0)
   expect(strip.querySelectorAll('li')).toHaveLength(6)
   expect(strip.lastElementChild?.textContent).toBe('6 × Tier 6')
-  await act(async () => button('Share payment').click())
+  await act(async () => button('Share').click())
   const sharedStrip = document.querySelector('dialog ul[tabindex="0"]')!
   expect(sharedStrip.textContent).toBe(strip.textContent)
   expect(document.querySelector('details')).toBeNull()
@@ -79,7 +79,7 @@ it('previews a confirmed purchase, copies the exact post and shares only on the 
   root = createRoot(host)
   await act(async () => root.render(<ProjectPaymentReceipt projectName="Banny Network" chainId={8453} paidAmount="0.01 ETH"
     items={[{ tierId: 5, name: 'Work Station', quantity: 1, image: '/item.svg' }]} txHash={txHash} onDone={() => {}} />))
-  const opener = button('Share payment')
+  const opener = button('Share')
   opener.focus()
   await act(async () => opener.click())
   const dialog = document.querySelector('dialog[open]')!
@@ -116,7 +116,7 @@ it.each([
   root = createRoot(host)
   await act(async () => root.render(<ProjectPaymentReceipt projectName="Banny" chainId={8453} items={items}
     beneficiary={beneficiary} projectReceivedAmount={received} txHash={`0x${'2'.repeat(64)}`} onDone={() => {}} />))
-  await act(async () => button('Share payment').click())
+  await act(async () => button('Share').click())
   expect(document.querySelector('dialog blockquote')?.textContent).toBe(expected)
   expect(button('Share…')).toBeUndefined()
   expect(button('Copy post')).toBeTruthy()

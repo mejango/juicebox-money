@@ -244,8 +244,8 @@ type PaySequence = {
   completedKinds: PaymentSequenceAction["kind"][];
   /** The run ended without finishing: the run's own state says why, and what may follow. */
   runEnded: boolean;
-  /** Pay was pressed before the amount or quote was fresh: it runs again once they are. */
-  submitWhenFresh: boolean;
+  /** Wait for the quote after Pay, or for this exact payment’s inputs when reviewing it again. */
+  submitWhenFresh: boolean | string;
 };
 
 const PAY_SEQUENCE_IDLE: PaySequence = {
@@ -259,7 +259,7 @@ type PaySequenceEvent =
   /** Freeze a payment's actions and summary, and open its dialog. */
   | { type: "prepared"; actions: PaymentSequenceAction[]; summary: ReviewedPayment }
   /** Close the dialog: a run in progress, a Safe stage and the reviewed summary stay. */
-  | { type: "closed"; submitWhenFresh?: boolean }
+  | { type: "closed"; submitWhenFresh?: string }
   | { type: "reset" };
 
 function paySequence(state: PaySequence, event: PaySequenceEvent): PaySequence {
@@ -271,7 +271,7 @@ function paySequence(state: PaySequence, event: PaySequenceEvent): PaySequence {
     case "prepared":
       return { ...PAY_SEQUENCE_IDLE, actions: event.actions, summary: event.summary, open: true };
     case "closed":
-      return { ...state, open: false, actions: [], completedKinds: [], status: null, error: null, runEnded: false, submitWhenFresh: !!event.submitWhenFresh };
+      return { ...state, open: false, actions: [], completedKinds: [], status: null, error: null, runEnded: false, submitWhenFresh: event.submitWhenFresh ?? false };
     case "reset":
       return PAY_SEQUENCE_IDLE;
   }
@@ -1174,6 +1174,10 @@ export function PayPanel({
   // A stage the write hold holds (its follower couldn't prove it) shows the hold's line and exit.
   const sequenceSafeHeld = sequenceSafeStage && sequenceSafeTx.phase === "held" ? sequenceSafeTx.error : null;
   const endedTx = paymentRunEnded ? tx : null;
+  const previousPayment = mode === "pay" && !sequenceSafeStage && sequenceOpen ? endedTx?.previousSuccess : null;
+  const previousPaymentUrl = previousPayment && explorerTxUrl(previousPayment.chainId, previousPayment.hash);
+  const restartingPayment = useRef<ReviewedPayment | null>(null);
+  useEffect(() => () => { restartingPayment.current = null; }, [sequenceSummary, sequenceOpen, address, chainId, projectId, mode]);
   const endedPayment = paymentRunEnded ? tx.failure : null;
   const endedPay = mode === "pay" ? endedPayment : null;
   const payFailure = endedPay ? decodePayFailure(endedPay) : null;
@@ -1185,7 +1189,7 @@ export function PayPanel({
     ? payRetrySlippageBps(payFailure, sequenceSummary.slippageBps) : null;
   const retryBps = suggestedRetryBps === null ? null : retrySlippageBps ?? Number(suggestedRetryBps);
   const requoteMinimum = sequenceSummary?.minimumBasis !== "buyback" && payFailure?.adjustable === "minimum";
-  const endedLine = !endedTx ? null
+  const endedLine = !endedTx || previousPayment ? null
     : endedTx.phase === "held" ? endedTx.error
       : minedRevert ? (mode === "pay" ? "The payment reverted." : "Payment reverted onchain.")
       : payFailure?.message ?? endedTx.error;
@@ -1193,7 +1197,7 @@ export function PayPanel({
   const sequencePending = paymentRunEnded && tx.phase === "held" ? tx.hash : null;
   const dismissibleFeedback = !sequenceSafeStage && typeof tx.error === "string" &&
     (tx.phase === "cancelled" || tx.phase === "failed");
-  const panelTxError = sequenceSafeHeld || (dismissibleFeedback && (sequenceOpen || sequence.feedbackDismissed))
+  const panelTxError = previousPayment || sequenceSafeHeld || (dismissibleFeedback && (sequenceOpen || sequence.feedbackDismissed))
     ? null : tx.error;
   // A stage another flow dismissed shows nothing any more.
   const sequenceSafeLost = !!sequenceSafeStage && sequenceSafeTx.phase === "idle";
@@ -1496,7 +1500,7 @@ export function PayPanel({
 
   useEffect(() => {
     if (!submitWhenFresh) return;
-    if (previewError) {
+    if (previewError || (typeof submitWhenFresh === "string" && (mode !== "pay" || paymentInputs !== submitWhenFresh))) {
       patchSequence({ submitWhenFresh: false });
       return;
     }
@@ -1504,7 +1508,7 @@ export function PayPanel({
     patchSequence({ submitWhenFresh: false });
     submit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitWhenFresh, previewReady, previewIsStale, previewError, mode]);
+  }, [submitWhenFresh, previewReady, previewIsStale, previewError, mode, paymentInputs]);
 
   // The payment's own summary: shown on its progress, and first in its review.
   const reviewedItems = sequenceSummary?.receiptContext.items ?? [];
@@ -1701,7 +1705,27 @@ export function PayPanel({
     void queryClient.invalidateQueries({ queryKey: ["prepareUserPay"] });
     run.clear();
     setRetrySlippageBps(null);
-    dispatchSequence({ type: "closed", submitWhenFresh: true });
+    dispatchSequence({ type: "closed", submitWhenFresh: sequenceSummary.payment });
+  };
+
+  const startNewPayment = async () => {
+    if (!previousPayment || !sequenceSummary || restartingPayment.current) return;
+    restartingPayment.current = sequenceSummary;
+    try {
+      if (paymentInputs !== sequenceSummary.payment) throw new ReviewLineError(PAYMENT_CHANGED);
+      assertReviewedAccountConnected(sequenceSummary.account, getAccount(wagmiConfig).address);
+      await previousPayment.acknowledge();
+      if (restartingPayment.current !== sequenceSummary) return;
+      assertReviewedAccountConnected(sequenceSummary.account, getAccount(wagmiConfig).address);
+      setPayerSlippage(null);
+      reviewAgain(null);
+    } catch (reason) {
+      if (restartingPayment.current === sequenceSummary) {
+        patchSequence({ error: reason instanceof Error ? reason.message : "Couldn’t start a new payment." });
+      }
+    } finally {
+      if (restartingPayment.current === sequenceSummary) restartingPayment.current = null;
+    }
   };
 
   const reset = () => {
@@ -2395,7 +2419,7 @@ export function PayPanel({
         <TxProgress
           open
           title={
-            confirmingPayment ? "Confirming payment" : sequenceComplete
+            confirmingPayment && !previousPayment ? "Confirming payment" : sequenceComplete
               ? mode === "pay"
                 ? "Payment confirmed"
                 : "Added to the balance"
@@ -2404,7 +2428,7 @@ export function PayPanel({
                 : "Confirm add to balance"
           }
           rows={sequenceRows}
-          hideSteps={confirmingPayment}
+          hideSteps={!!previousPayment || confirmingPayment}
           receiptPending={tx.receiptPending}
           steps={sequenceActions.map(action => ({
             key: `${action.kind}:${action.label}`,
@@ -2416,13 +2440,17 @@ export function PayPanel({
               sequenceCompletedKinds.includes(action.kind),
             ).length,
           )}
-          status={sequenceSafeNotice ?? sequenceStatus}
+          status={previousPayment ? <span role="status" className="text-ink">
+            Your previous payment was confirmed.{" "}
+            {previousPaymentUrl && <a className="underline" href={previousPaymentUrl} target="_blank" rel="noopener noreferrer">View transaction</a>}
+          </span> : sequenceSafeNotice ?? sequenceStatus}
           error={sequenceError ?? sequenceSafeHeld ?? endedLine}
-          busy={paymentSequenceLocked(sequenceStarted, sequencePending)}
+          busy={!previousPayment && paymentSequenceLocked(sequenceStarted, sequencePending)}
           complete={sequenceComplete || !!sequenceSafeStage}
           start={sequenceError ? undefined : () => void runPaymentSequence()}
           next={
-            retryBps !== null || reviewAfterRevert || requoteMinimum
+            previousPayment ? { label: "Start a new payment", onClick: () => void startNewPayment() }
+              : retryBps !== null || reviewAfterRevert || requoteMinimum
               ? { label: "Review again", onClick: () => reviewAgain(retryBps) }
               : !sequenceComplete && !sequenceSafeStage && !sequencePending && !sequenceStarted && sequenceActions.length &&
                   (endedLine || sequenceError || sequenceCompletedKinds.length)
@@ -2435,6 +2463,8 @@ export function PayPanel({
             // An unproven or lost Safe stage ends with its line: Done dismisses it,
             // so its call is the user's again and the panel is free.
             if (sequenceSafeReleasable) dismissSequenceSafeStage();
+            if (previousPayment) tx.dismiss();
+            restartingPayment.current = null;
             dispatchSequence({ type: "closed" });
             setRetrySlippageBps(null);
             setPayerSlippage(null);
