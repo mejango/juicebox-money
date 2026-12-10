@@ -1,29 +1,50 @@
 import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessingArtwork'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
-import type { RelayrPendingSession } from '@/lib/relayr'
+import type { RelayrPendingSession, RelayrProgress } from '@/lib/relayr'
 
 export type RelayrPaymentState = Pick<RelayrPendingSession, 'paymentHash' | 'paymentChainId' | 'paymentStatus'>
 
+/** Receipt and destination checks have their own status under the artwork. */
+export function showsRelayrPayment(event?: RelayrProgress): boolean {
+  if (event?.phase === 'payment-submitted' || event?.phase === 'payment-confirmed') return true
+  return event?.phase === 'executing' && event.paymentStatus !== 'sending' && event.paymentStatus !== 'unpaid'
+}
+
 /** Receipt and explorer evidence shared by live reviews and saved network payments. */
-export function RelayrPaymentProgress({ paymentHash, paymentChainId, paymentStatus, stopped = false, receiptConfirmed = false }: RelayrPaymentState & { stopped?: boolean; receiptConfirmed?: boolean }) {
-  if (paymentStatus !== 'submitted' && paymentStatus !== 'confirmed' && paymentStatus !== 'reverted') return null
+export function RelayrPaymentProgress({
+  paymentHash, paymentChainId, paymentStatus, stopped = false, receiptConfirmed = false, checkingDestinations = false,
+}: RelayrPaymentState & { stopped?: boolean; receiptConfirmed?: boolean; checkingDestinations?: boolean }) {
+  const checking = checkingDestinations && !stopped
+  if (!checking && paymentStatus !== 'submitted' && paymentStatus !== 'confirmed' && paymentStatus !== 'reverted') return null
   const name = paymentChainId == null ? null : displayChainName(paymentChainId)
   const href = paymentHash && paymentChainId != null ? explorerTxUrl(paymentChainId, paymentHash) : null
   const network = name ? ` on ${name}` : ''
-  const summary = paymentStatus === 'reverted' ? `Payment reverted${network}.`
-    : paymentStatus === 'submitted' ? `Payment submitted${network}.`
-    : receiptConfirmed ? `Payment confirmed${network}.` : `Funding transaction${network}.`
+  let summary = ''
+  let status = ''
+  if (paymentStatus === 'reverted') {
+    summary = `Payment reverted${network}.`
+  } else if (paymentStatus === 'submitted') {
+    summary = `Payment submitted${network}.`
+    status = 'Confirming onchain…'
+  } else if (paymentStatus === 'confirmed') {
+    summary = receiptConfirmed ? `Payment confirmed${network}.` : `Funding transaction${network}.`
+    status = 'Checking destination transactions.'
+  }
+  if (checking && paymentStatus !== 'submitted') status = 'Checking destination transactions.'
+  if (stopped && status) status = 'Check again for the latest status.'
   return (
-    <span className="mt-3 block min-w-0 text-center text-sm text-bluebs-700">
-      {paymentStatus !== 'reverted' && <PaymentProcessingArtwork />}
-      <span className="mt-2 block">
-        {summary}{' '}
-        {paymentStatus === 'reverted' ? '' : stopped ? 'Check again for the latest status.' : paymentStatus === 'confirmed' ? 'Checking destination transactions.' : 'Confirming onchain…'}
+    <div className="mt-3 min-w-0 text-center text-sm text-bluebs-700">
+      {(checking || paymentStatus !== 'reverted') && <PaymentProcessingArtwork />}
+      <span role="status" className="mt-2 block">
+        {[summary, status].filter(Boolean).join(' ')}
       </span>
       {paymentHash && (href ? (
         <a href={href} target="_blank" rel="noreferrer" aria-label={`View payment on ${name}`} title={paymentHash}
-          className="mt-1 block break-all font-mono text-xs underline">{paymentHash}</a>
-      ) : <span className="mt-1 block break-all font-mono text-xs">{paymentHash}</span>)}
-    </span>
+          className="mt-1 inline-block text-xs underline">View transaction</a>
+      ) : <details className="mt-1 text-xs">
+        <summary className="cursor-pointer underline">Transaction details</summary>
+        <span className="break-all font-mono">{paymentHash}</span>
+      </details>)}
+    </div>
   )
 }

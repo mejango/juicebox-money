@@ -1055,7 +1055,9 @@ export function SafeQueueCard({
     },
     onProgress: progress => {
       if (batchRun.current?.signal.aborted || activeAccount.current !== address) return;
-      if (progress.type === 'phase') setNotice(PHASE_LABELS[progress.phase]);
+      if (progress.type === 'phase') {
+        setNotice(progress.phase === 'payment-confirming' || progress.phase === 'executing' ? null : PHASE_LABELS[progress.phase]);
+      }
     },
     revalidate: async execution => {
       let context = execution.context as SafeReviewContext | undefined;
@@ -1141,7 +1143,7 @@ export function SafeQueueCard({
       setRecovery(result.session);
       setBatchReview(null);
       if (result.session.executions.length) setBatchRows(result.session.executions.map(savedBatchDialogRow));
-      setNotice(current => result.recovery?.message ?? current ?? "Checking the existing bundle's execution status…");
+      setNotice(result.recovery?.message ?? null);
     }
   };
 
@@ -1514,6 +1516,7 @@ export function SafeQueueCard({
   };
 
   const payment = batchReview?.payments[paymentIndex];
+  const showingPayment = !!pendingSession?.paymentHash && (pendingSession.paymentStatus === 'submitted' || pendingSession.paymentStatus === 'confirmed');
   const preparingBatch = !batchDone && !recovery && !batchReview && !(error && !busy);
   const executeAllDialog = (
     <ModalShell
@@ -1529,7 +1532,7 @@ export function SafeQueueCard({
             </button>
           </div>
         ) : recovery && (busy === "recover-bundle" || watchingBundle) ? (
-          <LoadingStatus>{phase ? PHASE_LABELS[phase] : "Checking…"}</LoadingStatus>
+          showingPayment ? null : <LoadingStatus>{phase ? PHASE_LABELS[phase] : "Checking…"}</LoadingStatus>
         ) : recovery ? (
           <div className="flex justify-end">
             <button type="button" onClick={() => void recoverPaidBundle()} disabled={busy !== null} className="btn-primary min-h-[42px] px-5 text-sm">

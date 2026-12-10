@@ -347,7 +347,10 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                     {outcome.error ? <p className="mt-1 text-xs text-red-700">{transactionMessage(outcome.error)}</p> : null}
                   </div>
                 ))}
-                {session.quote ? <p className="mt-3 break-all text-xs text-smoke-700">Bundle {session.quote.bundle_uuid}</p> : null}
+                {session.quote ? <details className="mt-3 text-xs text-smoke-700">
+                  <summary className="cursor-pointer underline">Deployment details</summary>
+                  <span className="break-all">Bundle {session.quote.bundle_uuid}</span>
+                </details> : null}
                 {!complete ? <button type="button" disabled={busy} onClick={() => void run(session)} className="btn-primary mt-4 min-h-[44px] px-5 text-sm">
                   {busy ? 'Checking deployments…' : session.phase === 'quoted' || session.phase === 'reviewed' ? 'Continue saved deployment' : 'Check deployment status'}
                 </button> : null}

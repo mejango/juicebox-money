@@ -11,6 +11,7 @@ import {
   useHoldEnclosingModal,
 } from '@/components/ui/ModalShell'
 import { TxSteps, type TxStep } from '@/components/ui/TxSteps'
+import { showsRelayrPayment } from '@/components/ui/RelayrPaymentProgress'
 import { LoadingText } from '@/components/ui/LoadingText'
 import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -117,7 +118,7 @@ export function TxProgress({
     } else if (reviewOpen) sawReview.current = true
     else if (sawReview.current) setReviewed(true)
   }, [open, reviewOpen])
-  const awaitingReview = reviewOpen !== null && (!!start || awaitsReview) && !reviewed && !complete && !error && !next
+  const awaitingReview = reviewOpen !== null && (!!start || awaitsReview) && !reviewed && !relayrProgress && !complete && !error && !next
   useEffect(() => {
     if (!host || !open) return
     const hidden = Array.from(host.children).filter(
@@ -130,6 +131,7 @@ export function TxProgress({
     return () => hidden.forEach(child => (child.hidden = false))
   }, [host, open])
   if (!open) return null
+  const showStatus = status && !(busy && !hideSteps && showsRelayrPayment(relayrProgress?.event))
   const section = (
     <section
       data-tx-confirm
@@ -178,7 +180,7 @@ export function TxProgress({
                 intro={stepsIntro}
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
-              {status ? <p role="status" className={`text-sm text-bluebs-700${hideSteps ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</p> : null}
+              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm text-bluebs-700${hideSteps ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</div> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}

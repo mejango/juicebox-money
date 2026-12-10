@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
+import { showsRelayrPayment } from '@/components/ui/RelayrPaymentProgress'
 import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { rulesetExtraHook, rulesetShop } from "@/lib/ruleset-data-hook";
 import { missingFeedsLabel, probeFeedPairs } from "@/lib/feed-reachability";
@@ -887,12 +888,13 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
     } catch (err) { onError?.(); setError(err instanceof Error ? err.message : "Could not resume the ruleset update."); }
     finally { setBusy(false); }
   };
+  const showStatus = !busy || !showsRelayrPayment(feedback.relayrProgress?.event)
   const progress = <SavedAuthorityProgress session={session} progress={feedback.relayrProgress} stopped={!busy} steps={destinationSteps(journal.review.destinations, 'Queue new rules')} />;
   if (!journal.result && session?.discardable) {
     // Resuming stays beside Discard: a paid bundle that ran completes, and the recheck refuses calls that ran.
     return <div className="space-y-3">
       <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); feedback.setStatus(null); onDiscard(); }} />
-      {status ? <p className="text-sm text-smoke-700">{status}</p> : null}
+      {showStatus && status ? <p className="text-sm text-smoke-700">{status}</p> : null}
       {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
@@ -901,7 +903,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
     </div>;
   }
   return <div className="space-y-3">
-    <p className="text-sm text-smoke-700">{status ?? (session ? "A ruleset update is awaiting confirmation. Resume its saved bundle before queueing more rules." : "A ruleset update is saved.")}</p>
+    {showStatus && <p className="text-sm text-smoke-700">{status ?? (session ? "A ruleset update is awaiting confirmation. Resume its saved bundle before queueing more rules." : "A ruleset update is saved.")}</p>}
     {progress}
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">

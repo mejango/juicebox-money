@@ -667,7 +667,8 @@ describe('AccountPendingRelayr', () => {
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => { renderer = TestRenderer.create(createElement(AccountPendingRelayr, { address: ALICE })) })
     const link = renderer.root.findByProps({ href: `https://optimistic.etherscan.io/tx/${hash}` })
-    expect(renderedText(link)).toContain(hash)
+    expect(renderedText(link)).toBe('View transaction')
+    expect(link.props.title).toBe(hash)
     expect(renderedText(renderer.root)).toContain('reported; onchain proof pending')
     expect(renderedText(renderer.root)).toContain(paymentStatus === 'submitted' ? 'Payment submitted on Optimism.' : 'Funding transaction on Optimism.')
     expect(renderedText(renderer.root)).not.toContain('Payment confirmed')

@@ -1411,3 +1411,19 @@ The new Chromium regression opens the actual two editors on the project’s Oper
 - **Resource budget:** Reuse one pull request and its hosted checks. Use bounded tests and fixtures with no live wallet writes. Limit integration edits to overlapping source, tests and shared task records.
 
 - [ ] Integrate the confirmed changes, run the combined checks and hand off the tested pull request.
+
+## Plan refinement
+
+- **Objective:** Show one plain-language funding status with the orange while a payment is pending, and show what each destination actually did as receipts arrive.
+- **System fit:** The Relayr runner supplies exact funding and destination evidence, the authority adapter maps reviewed call positions, and TxSteps projects that evidence into the shared transaction dialog and inline reviews. Preserve canonical final verification, wallet authorization, saved recovery and error handling.
+- **Reuse and simplicity:** Reuse the existing payment panel, explorer URL builder, typed progress and per-destination SDK proof already used for launches. Use the existing poll and the existing receipt art. Keep an unknown explorer's hash accessible in a native disclosure.
+- **Evidence and unknowns:** The screenshot's former raw status producer disappeared in #260, but duplicate pending lines and a full visible hash remain. Current generic authority receipt verification occurs only once all destinations finish. A reported transaction and a verified receipt provide different evidence.
+- **Verification:** Render the actual token editor with its wallet/receipt results deferred. Check artwork, a single status, exact explorer links and independently confirmed and pending chains. Cover stopped sessions with recovery guidance and reuse a deterministic browser fixture for the screenshot.
+- **Resource budget:** Split runner proof from UI work, avoid background polling loops, strip duplicate text at the shared render boundary, and hand one verified set of client changes to the release owner.
+
+- [x] Simplify normal pending and retain actionable recovery.
+- [x] Render each returned receipt in the ERC-20 progress dialog and verify the production path on fixture evidence.
+
+### Review
+
+The real ERC-20 editor with a saved payment reproduced an empty progress display when no fresh review was needed. The repaired editor shows all four destinations, distinguishes reported from verified receipts and keeps one payment status with the original orange and a named explorer link. The focused UI tests passed 279 checks. TypeScript and scoped ESLint passed. The browser preview exercises the same dialog without sending a wallet transaction.
