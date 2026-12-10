@@ -1610,3 +1610,22 @@ The version and SHA-512 in the lock match the public npm release of `@bananapus/
 ### Review
 
 The real checkout with a verified SDK hold offered one fresh review for the same 0.01 ETH item and memo, and for an edited note. Double activation issued one review and wallet approval remained separate. A different purchase settling while the review was open blocked the second send. Closing the dialog preserved the previous settlement. Cancelling a fresh review or switching wallets during its quote sent nothing. Receipt actions stay together below the transaction link.
+
+## Optional fee estimate in payout review
+
+## Plan refinement
+
+- **Objective:** An unavailable fee-token return leaves Distribute payouts with the normal wallet confirmation, while a positive estimate stays visible.
+- **System fit:** The distribution builder encodes JBMultiTerminal.sendPayoutsOf with its reviewed minimum. The SDK reads fee simulation and protects against changed results. The client owns optional notice and button presentation. The wallet and execution simulation retain their own authorization.
+- **Reuse and simplicity:** Keep the SDK fee watcher and confirmation guard. Render its actionable fee receipts and quotes while letting the transaction's own action label handle an unknown result.
+- **Evidence and unknowns:** The SDK correctly identifies sendPayoutsOf as fee-bearing. The current client displays the unknown result as a retry prompt, repeats check details, and adopts the SDK's alternate submission label. A mixed batch may still have a known receipt.
+- **Verification:** Render the actual payout calldata with a failing optional RPC, check the normal action through a block refresh and successful consent, preserve known receipts and fallback controls, and run the payout simulation and stale-data regression suite.
+- **Resource budget:** Reuse the existing review DOM fixtures and installed locked dependencies. Run the affected suites before CI and check the deployed version and route without signing a transaction.
+
+- [x] Cover the failing fee read on a payout and the normal confirmation.
+- [x] Omit empty fee feedback, retain useful estimates, and verify the affected review and distribution suites.
+- [ ] Release through a checked PR and verify production.
+
+### Review
+
+The mounted payout review reproduced the unwanted retry prompt before the fix. After a failed fee simulation, a subsequent block and a fresh read on consent, it completed through Agree & continue. All 152 affected tests passed, including mixed-receipt rendering, payout preconditions and batch execution. TypeScript, touched-file lint and the transaction inventory also passed.

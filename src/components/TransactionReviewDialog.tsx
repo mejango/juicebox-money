@@ -542,6 +542,7 @@ function ReviewModal({
     ...(call.functionName ? { functionName: call.functionName } : {}),
   })), [model])
   const feeReview = useFeeBuybackReview(feeCalls, feeBuybackContext)
+  const feeConfirmLabel = feeReview.result.status === 'unknown' ? undefined : feeReview.confirmLabel
   const [agreed, setAgreed] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
 
@@ -719,7 +720,7 @@ function ReviewModal({
               disabled={!agreed || feeReview.busy || checkingProject}
               className="btn-primary min-h-[44px] px-5 text-sm"
             >
-              {checkingProject ? 'Checking project link…' : feeReview.confirmLabel ?? model.confirmLabel ??
+              {checkingProject ? 'Checking project link…' : feeConfirmLabel ?? model.confirmLabel ??
                 (isAuthorization ? 'Agree & authorize' : 'Agree & continue')}
             </button>
           </div>

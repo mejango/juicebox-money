@@ -14,8 +14,12 @@ import { encodeAbiParameters, encodeFunctionData, parseAbi, zeroAddress, type He
 
 const ACCOUNT = '0x2222222222222222222222222222222222222222'
 
+const feeRpc = vi.hoisted(() => ({ request: vi.fn(), watchBlockNumber: vi.fn() }))
 vi.mock('@/lib/fee-buyback-client', () => ({
-  feeBuybackContext: () => { throw new Error('Fee estimate unavailable in this fixture') },
+  feeBuybackContext: () => ({
+    client: feeRpc,
+    options: { beneficiary: ACCOUNT, trustedHooks: [TARGET] },
+  }),
 }))
 vi.mock('wagmi', () => ({
   useAccount: () => ({ address: ACCOUNT, chainId: 1 }),
@@ -25,7 +29,7 @@ vi.mock('next/image', () => ({
 }))
 
 import { build721PayMetadata, buildPayTx } from '@bananapus/nana-sdk-core/v6'
-import { NATIVE_TOKEN } from '@bananapus/nana-sdk-core'
+import { jbMultiTerminalAbi, NATIVE_TOKEN } from '@bananapus/nana-sdk-core'
 import { relayrPaymentReview } from '@/lib/relayr-payment-review'
 import { TransactionReviewProvider } from '@/components/TransactionReviewProvider'
 import { buildTransactionReviewPrompt, type TransactionReviewRequest } from '@/lib/transaction-review'
@@ -49,11 +53,11 @@ afterEach(() => {
   container.remove()
 })
 
-async function review(request: TransactionReviewRequest): Promise<string> {
+async function review(request: TransactionReviewRequest, onConfirm?: () => void): Promise<string> {
   act(() => root.render(<TransactionReviewProvider>{null}</TransactionReviewProvider>))
   await act(async () => {
     // Swallow the cancellation thrown when the modal unmounts after the test.
-    requireReview(request).catch(() => {})
+    requireReview(request).then(onConfirm).catch(() => {})
   })
   await act(async () => {
     await vi.dynamicImportSettled()
@@ -73,6 +77,40 @@ describe('decoded transaction review', () => {
         abi: tx.abi, functionName: tx.functionName, args: tx.args, from: ACCOUNT, contractName: 'JBMultiTerminal', label: 'Pay' }] })
     expect(text).not.toMatch(/fee return|retry now|submit without estimate/i)
     expect(document.querySelector('dialog footer .btn-primary')?.textContent).toBe('Agree & continue')
+  })
+
+  it('keeps the normal payout confirmation when the optional fee read fails, including after a new block', async () => {
+    feeRpc.request.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === 'eth_blockNumber') return '0x123'
+      throw new Error('Fee simulation temporarily unavailable')
+    })
+    feeRpc.watchBlockNumber.mockReturnValue(() => {})
+    const functionName = 'sendPayoutsOf'
+    const args = [13n, NATIVE_TOKEN, 1_000n, 1n, 990n] as const
+    const data = encodeFunctionData({ abi: jbMultiTerminalAbi, functionName, args })
+    const onConfirm = vi.fn()
+    const text = await review({ title: 'Distribute payouts', calls: [{ chainId: 1, to: TARGET,
+      from: ACCOUNT, label: 'Distribute payouts', contractName: 'JBMultiTerminal',
+      abi: jbMultiTerminalAbi, functionName, args, data }] }, onConfirm)
+
+    const dialog = document.querySelector('dialog')!
+    const confirm = dialog.querySelector<HTMLButtonElement>('footer .btn-primary')!
+    expect(text).toContain('sendPayoutsOf')
+    expect(feeRpc.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_simulateV1' }))
+    expect(dialog.querySelector('[aria-label="Fee token return"]')).toBeNull()
+    expect(confirm.textContent).toBe('Agree & continue')
+    expect(confirm.disabled).toBe(true)
+    await act(async () => feeRpc.watchBlockNumber.mock.calls[0][0].onBlockNumber())
+    expect(dialog.querySelector('[aria-label="Fee token return"]')).toBeNull()
+    expect(confirm.textContent).toBe('Agree & continue')
+
+    act(() => dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+    expect(confirm.disabled).toBe(false)
+    feeRpc.request.mockClear()
+    await act(async () => confirm.click())
+    expect(feeRpc.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_simulateV1' }))
+    expect(onConfirm).toHaveBeenCalledOnce()
+    expect(document.querySelector('dialog')).toBeNull()
   })
 
   it('decodes the exact network-fee payment without an unavailable ABI warning', async () => {
