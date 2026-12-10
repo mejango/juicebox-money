@@ -1400,3 +1400,16 @@ All 3,911 deterministic tests passed with coverage. The sign, pay, and resume sc
 ### Review
 
 Desktop and mobile Chromium rendered the 0.01 ETH Juicebox SOS purchase with its 1254-pixel pink poster and opened the correct item. A Base purchase combined two copies of one tier and one of another. A separate seven-tier payment scrolled horizontally by keyboard at 390 pixels. Account, receipt, grouping, media failure and collection identity checks passed alongside TypeScript, lint, and validation of all 45 GraphQL documents against both public indexer schemas.
+
+## Plan refinement
+
+- **Objective:** Keep the activity gallery and the complete production style set within the existing release budgets.
+- **System fit:** Tailwind scans the checkout and the project's explicit application source patterns. Only the app ships class-bearing UI; the shared guide uses locally defined selectors.
+- **Reuse and simplicity:** Scope automatic utility discovery to the application source tree. Compare compiled selectors before and after and check descriptions, external guide markup, and generated proof routes for expected styles.
+- **Evidence and unknowns:** Hosted CI failed only the CSS limit. The checkout-wide scan emits utilities from documentation and test data. Hosted and local compression totals differ slightly.
+- **Verification:** Compare the compiled rule sets, run the bundle gates, and require the hosted browser and release checks to pass on the combined base.
+- **Resource budget:** Preserve the CSS and JS limits, reuse the local PostCSS compiler and existing CI, and coordinate sequential feature integration.
+
+### Review
+
+The compiled selector comparison removes three unused utilities, all matched in prose or test values. Application styles, including the locally styled guide and all source files under src, are retained. The existing thresholds are unchanged.
