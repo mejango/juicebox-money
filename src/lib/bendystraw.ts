@@ -428,10 +428,14 @@ export type BsActivityEvent = {
     amount: string
     amountPaidOut: string
     amountPaidOutUsd: string | null
+    fee?: string
     caller: string
     from: string
   } & EventToken | null
   sendPayoutToSplitEvent?: {
+    netAmount?: string
+    hook?: string
+    caller?: string
     amount: string
     amountUsd: string | null
     beneficiary: string
@@ -550,6 +554,8 @@ export type BsActivityEvent = {
 
 const PAY_EVENT_FIELDS = 'amount amountUsd beneficiary memo newlyIssuedTokenCount caller feeFromProject distributionFromProjectId token decimals tokenSymbol'
 
+const PAYOUT_SPLIT_FIELDS = 'amount amountUsd netAmount beneficiary splitProjectId hook caller token decimals tokenSymbol'
+
 const ACTIVITY_EVENT_FIELDS = `
   id chainId projectId timestamp from txHash
   payEvent { ${PAY_EVENT_FIELDS} }
@@ -563,11 +569,11 @@ const ACTIVITY_EVENT_FIELDS = `
     beneficiary beneficiaryTokenCount caller from
   }
   sendPayoutsEvent {
-    amount amountPaidOut amountPaidOutUsd caller from token decimals tokenSymbol
+    amount amountPaidOut amountPaidOutUsd fee caller from token decimals tokenSymbol
   }
   sendReservedTokensToSplitsEvent { tokenCount from }
   sendPayoutToSplitEvent {
-    amount amountUsd beneficiary splitProjectId from token decimals tokenSymbol
+    ${PAYOUT_SPLIT_FIELDS} from
   }
   sendReservedTokensToSplitEvent {
     tokenCount beneficiary splitProjectId hook from
@@ -623,6 +629,7 @@ export async function getProjectActivity(
             { cashOutTokensEvent_not: null }
             { bridgeToOutboxEvent_not: null }
             { sendPayoutsEvent_not: null }
+            { sendPayoutToSplitEvent_not: null }
             { sendReservedTokensToSplitsEvent_not: null }
             { sendReservedTokensToSplitEvent_not: null }
             { autoIssueEvent_not: null }
@@ -686,6 +693,7 @@ export async function getProjectActivityByProject(
             { cashOutTokensEvent_not: null }
             { bridgeToOutboxEvent_not: null }
             { sendPayoutsEvent_not: null }
+            { sendPayoutToSplitEvent_not: null }
             { sendReservedTokensToSplitsEvent_not: null }
             { sendReservedTokensToSplitEvent_not: null }
             { autoIssueEvent_not: null }
@@ -762,6 +770,7 @@ export async function getRecentActivity(
             { bridgeToOutboxEvent_not: null }
             { swapEvent_not: null }
             { sendPayoutsEvent_not: null }
+            { sendPayoutToSplitEvent_not: null }
             { rulesetQueuedEvent_not: null }
             { projectCreateEvent_not: null }
             { addToBalanceEvent_not: null }
@@ -2101,7 +2110,7 @@ const BENEFICIARY_EVENT_SOURCES = [
   {
     list: 'sendPayoutToSplitEvents',
     field: 'sendPayoutToSplitEvent',
-    selection: 'amount amountUsd beneficiary splitProjectId token decimals tokenSymbol',
+    selection: PAYOUT_SPLIT_FIELDS,
   },
   {
     list: 'sendReservedTokensToSplitEvents',

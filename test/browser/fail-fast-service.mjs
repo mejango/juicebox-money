@@ -127,9 +127,9 @@ const activityEventFields = `
   projectCreateEvent { from }
   addToBalanceEvent { amount amountUsd memo from token decimals tokenSymbol }
   mintTokensEvent { beneficiary beneficiaryTokenCount caller from }
-  sendPayoutsEvent { amount amountPaidOut amountPaidOutUsd caller from token decimals tokenSymbol }
+  sendPayoutsEvent { amount amountPaidOut amountPaidOutUsd fee caller from token decimals tokenSymbol }
   sendReservedTokensToSplitsEvent { tokenCount from }
-  sendPayoutToSplitEvent { amount amountUsd beneficiary splitProjectId from token decimals tokenSymbol }
+  sendPayoutToSplitEvent { amount amountUsd netAmount beneficiary splitProjectId hook caller token decimals tokenSymbol from }
   sendReservedTokensToSplitEvent { tokenCount beneficiary splitProjectId hook from }
   autoIssueEvent { beneficiary count stageId from }
   borrowLoanEvent { borrowAmount collateral beneficiary token from }
@@ -684,6 +684,7 @@ const graphqlFixtures = [
             { cashOutTokensEvent_not: null }
             { bridgeToOutboxEvent_not: null }
             { sendPayoutsEvent_not: null }
+            { sendPayoutToSplitEvent_not: null }
             { sendReservedTokensToSplitsEvent_not: null }
             { sendReservedTokensToSplitEvent_not: null }
             { autoIssueEvent_not: null }
@@ -996,6 +997,7 @@ const graphqlFixtures = [
             { bridgeToOutboxEvent_not: null }
             { swapEvent_not: null }
             { sendPayoutsEvent_not: null }
+            { sendPayoutToSplitEvent_not: null }
             { rulesetQueuedEvent_not: null }
             { projectCreateEvent_not: null }
             { addToBalanceEvent_not: null }

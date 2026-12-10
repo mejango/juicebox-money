@@ -238,7 +238,8 @@ function eventDisplaySignature(event: BsActivityEvent): string {
     return `addToBalance:${event.addToBalanceEvent.amount}:${event.addToBalanceEvent.memo ?? ''}`
   if (event.mintTokensEvent)
     return `mint:${event.mintTokensEvent.beneficiaryTokenCount}:${event.mintTokensEvent.beneficiary}`
-  if (event.sendPayoutsEvent) return `payouts:${event.sendPayoutsEvent.amountPaidOut}`
+  // Payout receipts link to chain-local destinations and fee/token amounts.
+  if (event.sendPayoutsEvent || event.sendPayoutToSplitEvent) return `payout:${event.chainId}:${event.id}`
   if (event.sendReservedTokensToSplitsEvent)
     return `reserved:${event.sendReservedTokensToSplitsEvent.tokenCount}`
   if (event.sendReservedTokensToSplitEvent)

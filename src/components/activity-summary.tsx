@@ -1,6 +1,6 @@
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { type ReactNode } from 'react'
-import { zeroAddress, type Address } from 'viem'
+import { isAddress, zeroAddress, type Address } from 'viem'
 import { type BsActivityEvent, type EventToken } from '@/lib/bendystraw'
 import { sameTxKey } from '@/lib/activity-rows'
 import { payAttribution, type PayPayer } from '@/lib/pay-attribution'
@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { isStickyHook } from '@/lib/sticky'
 import { StickyRecipient } from '@/components/project/StickyRecipient'
 import { ActorLink } from './ActorLink'
-import { type ActivityAmountToken, type ActivityHeadline } from './ActivityMeta'
+import { activityAmountLabel, type ActivityAmountToken, type ActivityHeadline } from './ActivityMeta'
 
 export type ActivityCategory =
   | 'pay'
@@ -42,7 +42,7 @@ export function activityCategory(event: BsActivityEvent): ActivityCategory | nul
   if (event.cashOutTokensEvent) return 'cashOut'
   if (event.addToBalanceEvent) return 'addToBalance'
   if (event.mintTokensEvent) return 'tokenMint'
-  if (event.sendPayoutsEvent) return 'payout'
+  if (event.sendPayoutsEvent || event.sendPayoutToSplitEvent) return 'payout'
   if (event.sendReservedTokensToSplitsEvent) return 'reserved'
   if (event.sendReservedTokensToSplitEvent) return 'reserved'
   if (event.autoIssueEvent) return 'autoIssue'
@@ -76,6 +76,7 @@ export function isProjectFeedActivity(event: BsActivityEvent): boolean {
       event.mintTokensEvent ||
       event.deployErc20Event ||
       event.sendPayoutsEvent ||
+      event.sendPayoutToSplitEvent ||
       event.sendReservedTokensToSplitsEvent ||
       event.autoIssueEvent ||
       event.borrowLoanEvent ||
@@ -146,6 +147,7 @@ const GROUP_ORDER: ActivityCategory[] = [
   'repayLoan',
   'liquidateLoan',
   'bridgeClaim',
+  'payout',
   'pay',
   'addToBalance',
   'nftMint',
@@ -157,8 +159,8 @@ const GROUP_ORDER: ActivityCategory[] = [
 ]
 
 function groupRank(event: BsActivityEvent): number {
-  // Reserved-split receipts follow the distribution they belong to.
-  if (event.sendReservedTokensToSplitEvent) return GROUP_ORDER.length + 1
+  // A distribution supplies the headline. Each split receipt supplies its own destination.
+  if (event.sendReservedTokensToSplitEvent || event.sendPayoutToSplitEvent) return GROUP_ORDER.length + 1
   const category = activityCategory(event)
   const rank = category ? GROUP_ORDER.indexOf(category) : -1
   return rank === -1 ? GROUP_ORDER.length : rank
@@ -288,8 +290,7 @@ export function combinedActivityParts(
 ): ReturnType<typeof activityParts> & {
   actions: ReactNode[]
   /**
-   * Pay-led rows only: the attribution line that replaces "from <actor>",
-   * or null when nothing provable can be said. Undefined on other rows.
+   * Replaces the generic actor line. Payouts name each destination in its own receipt.
    */
   attribution?: ReactNode | null
 } {
@@ -321,6 +322,11 @@ export function combinedActivityParts(
     payIssuedTokens || hookRemint ? sorted.filter(entry => !entry.mintTokensEvent) : sorted
   const parts = ordered.map(event => activityParts(event, tokenUnit))
   const primary = parts[0]
+  // A batched payout can contain several terminal calls, or an account page may
+  // contain only its recipient's split receipts. Total like events, never both.
+  const payoutTotals = ordered[0].sendPayoutsEvent
+    ? ordered.filter(entry => entry.sendPayoutsEvent)
+    : ordered[0].sendPayoutToSplitEvent ? ordered.filter(entry => entry.sendPayoutToSplitEvent) : []
   // Several pays in one tx (a payer contract fanning out) read as one payment:
   // the payer's total, then who got what. Its buy swaps carry the payer, not
   // the payee; the remint each one pairs with names the recipient instead.
@@ -484,6 +490,12 @@ export function combinedActivityParts(
           }
         })
       : ordered
+  const totals = payoutTotals.length ? payoutTotals : fanOut ? pays : []
+  const totalParts = totals.map(entry => parts[ordered.indexOf(entry)])
+  const sharedAsset = totalParts.every(part =>
+    part.amountAsset?.token?.toLowerCase() === totalParts[0].amountAsset?.token?.toLowerCase() &&
+    part.amountAsset?.decimals === totalParts[0].amountAsset?.decimals,
+  )
   const amountPart = parts.find(part => part.amountRaw != null && part.amountRaw !== '0')
   const actions = (withFragments.length ? withFragments : ordered).map(
     entry => parts[ordered.indexOf(entry)].action,
@@ -503,29 +515,16 @@ export function combinedActivityParts(
     : null)
   return {
     ...primary,
-    attribution,
+    attribution: ordered[0].sendPayoutsEvent || ordered[0].sendPayoutToSplitEvent ? null : attribution,
     actor: roles ? (roles.payer && roles.payer.kind !== 'project' ? roles.payer.address : '') : primary.actor,
     action: joinActionNodes(actions),
     actions,
     memo: parts.find(part => part.memo)?.memo ?? null,
-    amountUsd: fanOut
-      ? sumOf(pays.map(entry => entry.payEvent!.amountUsd))
-      : parts.find(part => part.amountUsd != null)?.amountUsd,
+    amountUsd: totalParts.length ? sumOf(totalParts.map(part => part.amountUsd)) : parts.find(part => part.amountUsd != null)?.amountUsd,
     // A cash out sold through the pool reclaims "0"; the sale's proceeds follow.
-    amountRaw: fanOut ? sumOf(pays.map(entry => entry.payEvent!.amount)) : amountPart?.amountRaw,
-    // A fan-out's total has a token only when every pay was in the same one.
-    amountAsset: fanOut
-      ? pays.every(
-          entry =>
-            entry.payEvent!.token?.toLowerCase() === pays[0].payEvent!.token?.toLowerCase() &&
-            entry.payEvent!.decimals === pays[0].payEvent!.decimals,
-        )
-        ? {
-            token: pays[0].payEvent!.token,
-            decimals: pays[0].payEvent!.decimals,
-            tokenSymbol: pays[0].payEvent!.tokenSymbol,
-          }
-        : { token: null, decimals: null }
+    amountRaw: totalParts.length ? sumOf(totalParts.map(part => part.amountRaw)) : amountPart?.amountRaw,
+    amountAsset: totalParts.length
+      ? sharedAsset ? totalParts[0].amountAsset : { token: null, decimals: null }
       : amountPart?.amountAsset,
     // A distribution is done "by" its caller; its receipts' inbound flow is
     // theirs, not the row's.
@@ -534,6 +533,35 @@ export function combinedActivityParts(
       : (parts.find(part => part.direction != null)?.direction ?? null),
     kind: parts.find(part => part.kind)?.kind ?? null,
   }
+}
+
+/** The split log records the actual delivery, including partial hook pulls and zero on failure. */
+function PayoutSplitAction({ split, chainId }: {
+  split: NonNullable<BsActivityEvent['sendPayoutToSplitEvent']>
+  chainId: number
+}) {
+  if (split.netAmount === '0') return <>no funds delivered to this split</>
+  if (!hasPositiveIndexedAmount(split.netAmount)) return <>payout split recorded</>
+  const amount = activityAmountLabel(null, activityAmountToken(split.netAmount, split, null, chainId))
+  let destination: ReactNode = null
+  if (split.hook === zeroAddress) {
+    if (split.splitProjectId > 0) {
+      destination = (
+        <Link href={`/${toUrn(chainId, split.splitProjectId)}`} prefetch={false} className="underline underline-offset-2">
+          project #{split.splitProjectId}
+        </Link>
+      )
+    } else if (split.splitProjectId === 0) {
+      // A direct split explicitly configured with zero pays the terminal caller.
+      const recipient = split.beneficiary === zeroAddress ? split.caller : split.beneficiary
+      if (recipient && isAddress(recipient, { strict: false }) && recipient !== zeroAddress) {
+        destination = <ActorLink actor={recipient} />
+      }
+    }
+  } else if (split.hook && isAddress(split.hook, { strict: false })) {
+    destination = <>hook <ActorLink contract chainId={chainId} actor={split.hook} /></>
+  }
+  return <>sent {amount ?? 'a payout split'}{destination && <> to {destination}</>}</>
 }
 
 export type ItemMint = NonNullable<BsActivityEvent['mintNftEvent']>
@@ -617,12 +645,11 @@ export function activityParts(
     // The index can hold the sucker leaf's 32-byte beneficiary: its last 20 bytes are the account.
     (event.bridgeClaimEvent ? `0x${event.bridgeClaimEvent.beneficiary.slice(-40)}` : undefined) ??
     event.bridgeToOutboxEvent?.caller ??
-    event.sendPayoutToSplitEvent?.beneficiary ??
+    (event.sendPayoutsEvent || event.sendPayoutToSplitEvent ? '' : undefined) ??
     event.sendReservedTokensToSplitEvent?.beneficiary ??
     event.projectCreateEvent?.from ??
     event.addToBalanceEvent?.from ??
     event.deployErc20Event?.from ??
-    event.sendPayoutsEvent?.from ??
     event.sendReservedTokensToSplitsEvent?.from ??
     event.repayLoanEvent?.caller ??
     event.liquidateLoanEvent?.caller ??
@@ -663,6 +690,7 @@ export function activityParts(
       ? 'in'
       : cashOut ||
           event.sendPayoutsEvent ||
+          event.sendPayoutToSplitEvent ||
           event.borrowLoanEvent ||
           event.liquidateLoanEvent ||
           event.bridgeToOutboxEvent
@@ -671,13 +699,14 @@ export function activityParts(
             event.mintNftEvent ||
             swapIsPurchase ||
             event.bridgeClaimEvent ||
-            event.sendPayoutToSplitEvent ||
             event.sendReservedTokensToSplitEvent
           ? 'in'
           : swapIsSell
             ? 'out'
           : null
 
+  const payout = event.sendPayoutsEvent
+  const payoutFee = payout && activityAmountLabel(null, activityAmountToken(payout.fee, payout, null, event.chainId))
   const action = pay ? (
     issuedTokens ? (
       // Same shape as the buyback fragment ("bought X via the buyback pool"):
@@ -718,7 +747,7 @@ export function activityParts(
         : ''}
     </>
   ) : event.sendPayoutsEvent ? (
-    <>paid out</>
+    <>payout recorded{payoutFee ? ` with a ${payoutFee} fee` : ''}</>
   ) : event.sendReservedTokensToSplitsEvent ? (
     <>
       distributed reserved{' '}
@@ -792,7 +821,7 @@ export function activityParts(
       to {chainName(event.bridgeToOutboxEvent.peerChainId)}
     </>
   ) : event.sendPayoutToSplitEvent ? (
-    <>received a payout split</>
+    <PayoutSplitAction split={event.sendPayoutToSplitEvent} chainId={event.chainId} />
   ) : event.sendReservedTokensToSplitEvent ? (
     <>
       received{' '}
@@ -829,14 +858,13 @@ export function activityParts(
       pay?.amountUsd ??
       cashOut?.reclaimAmountUsd ??
       event.sendPayoutsEvent?.amountPaidOutUsd ??
-      event.sendPayoutToSplitEvent?.amountUsd ??
       event.addToBalanceEvent?.amountUsd,
     amountRaw:
       pay?.amount ??
       cashOut?.reclaimAmount ??
       event.addToBalanceEvent?.amount ??
       event.sendPayoutsEvent?.amountPaidOut ??
-      event.sendPayoutToSplitEvent?.amount ??
+      event.sendPayoutToSplitEvent?.netAmount ??
       swap?.terminalTokenAmount,
     amountAsset: terminalEvent
       ? {
