@@ -64,13 +64,16 @@ function sources(dir: string): string[] {
 
 describe('components that wait for a Safe', () => {
   it('end the wait when they unmount', () => {
-    const waiting = [...sources('src/components'), ...sources('src/hooks')].flatMap(path => {
-      const text = readFileSync(path, 'utf8')
+    const files = [...sources('src/components'), ...sources('src/hooks')].map(path => ({ path, text: readFileSync(path, 'utf8') }))
+    const waiting = files.flatMap(({ path, text }) => {
       const calls = SAFE_WAITING.filter(name => new RegExp(`\\b${name}\\(`).test(text) &&
         !new RegExp(`export (async )?function ${name}\\(`).test(text))
       return calls.length ? [{ path, text }] : []
     })
-    expect(waiting.length).toBeGreaterThanOrEqual(16)
+    // Batch components delegate their signal to the common mounted hook. Count its consumers too.
+    const batchComponents = files.filter(({ text }) => /const batchRun = useProjectBatchRun\(\)/.test(text))
+    expect(batchComponents.length).toBeGreaterThanOrEqual(5)
+    expect(waiting.length + batchComponents.length).toBeGreaterThanOrEqual(16)
     expect(waiting.filter(({ text }) => !/useUnmountSignal\(\)/.test(text)).map(({ path }) => path)).toEqual([])
   })
 })

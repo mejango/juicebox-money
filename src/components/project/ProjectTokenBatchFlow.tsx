@@ -9,7 +9,6 @@ import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { formatTokenAmount } from '@/lib/format'
 import { chainName } from '@/lib/urn'
@@ -72,7 +71,6 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
 }) {
   const { address, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const queryClient = useQueryClient()
   // Saved batches are found by this key, so it stays on the lowest chain ID whatever the list's display order.
   const scopePair = chains.reduce<ProjectTokenDestination | undefined>((low, pair) => (!low || pair[0] < low[0] ? pair : low), undefined)
@@ -149,7 +147,6 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
         scope, action, account, title, calls: review,
         expectedBatchId: saved?.id ?? reviewBatchId,
         reverify: isClaim ? reverifyClaimCall : reverifyAutoIssueCall,
-        signal: flowSignal(),
         onProgress: progress => {
           reported.line = progress.message
           setStatus(progress.message)

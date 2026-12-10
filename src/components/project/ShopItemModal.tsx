@@ -13,7 +13,6 @@ import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { clientFor } from '@/lib/authority'
 import { shortError } from '@/lib/errors'
@@ -55,7 +54,6 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
   const queryClient = useQueryClient()
   const { isConnected, address, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const copy = MODES[mode]
   const action = copy.action
   const [file, setFile] = useState<File | null>(null)
@@ -190,7 +188,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         scope = projectBatchScope(action, calls[0].chainId, calls[0].projectId)
       }
       setPhase('writing')
-      const result = await batchRun.run({ scope: scope!, action, account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: copy.runTitle, reverify: call => reverifyShopCall(call, address, true), signal: flowSignal(), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
+      const result = await batchRun.run({ scope: scope!, action, account: address, calls: batch?.calls ?? calls, expectedBatchId: batch?.id, title: copy.runTitle, reverify: call => reverifyShopCall(call, address, true), onProgress: progress => { setMessage(progress.message); const saved = loadProjectBatch(scope!); if (saved) setBatch(saved) } })
       setBatch(result)
       await Promise.allSettled([queryClient.invalidateQueries({ queryKey: SHOP_721_QUERY_PREFIX }), queryClient.invalidateQueries({ queryKey: ['shop721Media'] })])
       setPhase(result.status === 'complete' ? 'done' : 'form')

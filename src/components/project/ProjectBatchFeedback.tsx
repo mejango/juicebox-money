@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { projectBatchFees, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -10,14 +11,16 @@ import { chainName } from '@/lib/urn'
 /** One user run owns its live signing and payment events. Saved batches render their own evidence after a wait ends. */
 export function useProjectBatchRun() {
   const [progress, setProgress] = useState<RelayrStepProgress>()
+  const flowSignal = useUnmountSignal()
   const [finished, setFinished] = useState<ProjectBatch>()
   const activeRun = useRef(0)
-  const run = async (args: Parameters<typeof runProjectBatch>[0]) => {
+  const run = async (args: Omit<Parameters<typeof runProjectBatch>[0], 'signal'> & { signal?: AbortSignal }) => {
+    const signal = args.signal ? AbortSignal.any([flowSignal(), args.signal]) : flowSignal()
     const generation = ++activeRun.current
     setProgress(undefined)
     setFinished(undefined)
     try {
-      const result = await runProjectBatch({ ...args, onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) } })
+      const result = await runProjectBatch({ ...args, signal, onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) } })
       if (activeRun.current === generation && result.status === 'complete') setFinished(result)
       return result
     } finally { if (activeRun.current === generation) setProgress(undefined) }

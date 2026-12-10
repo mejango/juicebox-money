@@ -8,7 +8,6 @@ import { formatUnits, isAddressEqual, type Address } from 'viem'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { chainName } from '@/lib/urn'
 import { getProjectsByRefs } from '@/lib/bendystraw'
@@ -37,7 +36,6 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
   const { deployments: chains, line } = useLinkedDeployments([chainId, projectId], listed)
   const { address, isConnected, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const queryClient = useQueryClient()
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated)
   const scope = projectBatchScope(PENDING_PAYMENT_ACTION, chainId, projectId)
@@ -171,7 +169,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
     cancelQuote.current = cancel
     try {
       const result = await batchRun.run({ scope: savedSelection?.scope ?? scope, action: savedSelection?.action ?? PENDING_PAYMENT_ACTION, account: address, calls, expectedBatchId: savedSelection?.id, replaceDraft,
-        title: 'Retry payments', reverify: reverifyPendingPayment, acceptRevertedTransactions: true, signal: AbortSignal.any([flowSignal(), cancel.signal]),
+        title: 'Retry payments', reverify: reverifyPendingPayment, acceptRevertedTransactions: true, signal: cancel.signal,
         onBeforePayment: () => { if (cancelQuote.current === cancel) setActivity('paying') },
         onAttempts: states => {
           setAttempts(states)

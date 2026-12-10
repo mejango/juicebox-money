@@ -4,7 +4,6 @@ import { type JBChainId } from '@bananapus/nana-sdk-core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { formatUnits, isAddressEqual, parseUnits, zeroAddress, type Address } from 'viem'
-import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
@@ -65,7 +64,6 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
 }) {
   const { address, isConnected, openSignIn } = useWallet()
   // Leaving ends the batch's wait for a Safe to execute a call; the call stays submitted.
-  const flowSignal = useUnmountSignal()
   const queryClient = useQueryClient()
   const action = kind === 'payouts' ? 'distribute-payouts' : 'distribute-reserved'
   const scope = projectBatchScope(action, chainId, projectId)
@@ -176,7 +174,6 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
           void invalidateProjectDisplayQueries(queryClient, call.chainId)
           verifiedChains.add(call.chainId)
         },
-        signal: flowSignal(),
         onProgress: progress => { reported.line = progress.message; setStatus(progress.message) },
       })
       setBatch(result)
