@@ -170,13 +170,14 @@ for (const state of ['partially signed', 'published', 'funding recovery', 'past 
 for (const phase of ['submitted', 'executing'] as const) {
   test(`shows the launch payment and each destination while ${phase}`, async ({ page }) => {
     const hash = `0x${'34'.repeat(32)}`
+    await page.route('**/api/project-ready?chainId=8453&projectId=42', route => route.fulfill({ json: { found: true } }))
     await page.addInitScript(({ account, salt, hash, phase }) => {
       const chains = [1, 8453, 42161, 10]
       localStorage.setItem('jbm-launch-pending-v1', JSON.stringify({
         account, salt, transport: 'relayr', projectUri: 'ipfs://QmPendingLaunch', store: {},
         plans: Object.fromEntries(chains.map(id => [id, { projectName: 'My launch' }])), chains, createdAt: Date.now(),
         statuses: Object.fromEntries(chains.map(id => [id, id === 8453 && phase === 'executing'
-          ? { phase: 'done', projectId: 42, txHash: hash, indexed: true } : { phase: 'pending' }])),
+          ? { phase: 'done', projectId: 42, txHash: hash } : { phase: 'pending' }])),
         relayr: { account, phase, published: true, signed: [], records: [], paymentChainId: 1, paymentHash: hash },
       }))
     }, { account, salt, hash, phase })
