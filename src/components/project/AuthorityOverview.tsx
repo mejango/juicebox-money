@@ -774,25 +774,25 @@ export function TransferAuthorityFlow({
             : "I verified the new project owner. Transferring the project NFT hands over every owner-only power."}
         </span>
       </label>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={review}
-          disabled={busy || !!plan || !ack || !destination.trim()}
-          className="btn-primary min-h-[42px] flex-1 text-sm"
-        >
-          {title}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {batch && isRevnet ? (
           <button
             type="button"
             onClick={addToBatch}
             disabled={busy || !!plan || !ack || !destination.trim()}
-            className="btn-secondary min-h-[42px] px-4 text-sm"
+            className="btn-secondary min-h-[44px] px-4 text-sm sm:min-h-9"
           >
             Add to batch
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={review}
+          disabled={busy || !!plan || !ack || !destination.trim()}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {title}
+        </button>
       </div>
       {error && !plan ? <ErrorNote message={error} /> : null}
       {dialog}
@@ -1343,16 +1343,18 @@ export function PermissionEditor({
         </span>
       </label>
 
-      <button
-        type="button"
-        onClick={() => void review()}
-        disabled={
-          checking || busy || !!plan || !ack || !operatorInput.trim() || !selectedChains.size
-        }
-        className="btn-primary mt-3 min-h-[44px] w-full text-sm"
-      >
-        {grant ? "Update permissions" : "Add operator"}
-      </button>
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={() => void review()}
+          disabled={
+            checking || busy || !!plan || !ack || !operatorInput.trim() || !selectedChains.size
+          }
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {grant ? "Update permissions" : "Add operator"}
+        </button>
+      </div>
       {error && !plan ? <ErrorNote message={error} /> : null}
       {dialog}
     </div>

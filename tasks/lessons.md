@@ -147,3 +147,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - A Safe fee quote needs the payer's explicit selection even when only one network is available or the connected chain matches. Reset the choice on a fresh quote and after a definite rejection. Verify the submitted funding hash, chain, and processing artwork independently of each destination's execution proof, including after reopening the saved bundle.
 
 - Trace every Relayr entry to its real transport and saved journal when aligning progress. Map signed requests to their reviewed chains, show a submitted funding hash independently of destination execution, and distinguish a Safe proposal from a confirmed action. Exercise both a fresh review and a resumed review at their normal controls.
+
+- Back Office form submits should fit their label and sit at the right edge of the editor, with room to wrap beside secondary actions and a 44px tap target on phones. Verify the actual project details and token forms at both widths when changing their footer.

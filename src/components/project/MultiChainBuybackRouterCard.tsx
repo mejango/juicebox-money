@@ -940,25 +940,25 @@ export function BuybackActionForm({
         </span>
       </label>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={buildReview}
-          disabled={busy || !selected.size || !ack}
-          className="btn-primary min-h-[44px] flex-1 text-sm"
-        >
-          {action.title}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {batch ? (
           <button
             type="button"
             onClick={addToBatch}
             disabled={busy || !selected.size || !ack}
-            className="btn-secondary min-h-[44px] px-4 text-sm"
+            className="btn-secondary min-h-[44px] px-4 text-sm sm:min-h-9"
           >
             Add to batch
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={buildReview}
+          disabled={busy || !selected.size || !ack}
+          className="btn-primary min-h-[44px] px-4 text-sm sm:min-h-9"
+        >
+          {action.title}
+        </button>
       </div>
       {error && !review ? <ErrorNote message={error} /> : null}
       {review ? (

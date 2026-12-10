@@ -1385,3 +1385,14 @@ The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects
 ### Combined release review
 
 All 3,911 deterministic tests passed with coverage. The sign, pay, and resume screens use the same review evidence across all supported entry points. Browser tests cover the fourth chain, saved launch with one verified destination, the funding hash and the full network name. The production build passed TypeScript and all existing size limits, including 348.1 KiB on the home page, 550.7 KiB on the project page and 1,994.6 KiB for all client scripts.
+
+## Plan refinement
+
+- **Objective:** Give the Back Office project-detail, token and sibling form submit buttons a compact width and a right-aligned position at desktop and phone widths.
+- **System fit:** The Back Office tab mounts metadata, token, chain connection, permissions, authority, buyback and Safe batch editors. Their existing handlers prepare the review, which owns wallet confirmation and recovery. Only style the form action rows.
+- **Reuse and simplicity:** Reuse existing primary/secondary buttons, the handle form's right-justified and wrapping footer, and label-sized padding. Preserve native buttons, field dimensions and the existing checkboxes and error feedback.
+- **Evidence and unknowns:** Five standalone submits use w-full, three primary actions share a growing flex row, and the Safe tray has its own review button. The project edits expand under their matching setting, before the separate transaction review dialog.
+- **Verification:** Inspect the actual metadata and token editors in Chromium at desktop and phone sizes with a long symbol. Measure right edges and touch targets, run sibling component tests, source lint, the production build and asset budgets. No wallet writes.
+- **Resource budget:** Limit source changes to Back Office form action rows. Use a deterministic local fixture for authority, reuse the pinned dependencies and hand one reviewed web-client PR to the release owner.
+
+- [ ] Right-align the Back Office form actions, verify the two reported examples, and record results.
