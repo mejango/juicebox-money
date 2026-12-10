@@ -1403,10 +1403,10 @@ The new Chromium regression opens the actual two editors on the project’s Oper
 
 ## Plan refinement
 
-- **Objective:** Release the Back Office form update together with the requested clearer Relayr wait, per-destination ERC-20 confirmations, submitted funding responsiveness fix and direct onchain wait artwork.
+- **Objective:** Release the Back Office form update together with the requested clearer Relayr wait, per-destination ERC-20 confirmations and direct onchain wait artwork. The global readback observer fix has a separate release owner.
 - **System fit:** Integrate the changes from the owners of Relayr lifecycle data, reviewed wallet interactions and shared wait components. Preserve submitted funding identity and keep receipt verification behind every destination confirmation.
 - **Reuse and simplicity:** Use the reviewed changes from each owning branch and the existing orange artwork. Run the normal TypeScript, component, browser and client-budget gates on the combined head.
-- **Evidence and unknowns:** Local form measurements prove the compact phone and desktop footer. Independent owners are checking the frozen ERC-20 view, redundant progress messages and direct waiting surfaces. The release branch must include verified fixes and any clean conflict resolution.
+- **Evidence and unknowns:** Local form measurements prove the compact phone and desktop footer. Independent owners are checking the responsive ERC-20 view, redundant progress messages and direct waiting surfaces. The release branch must include verified fixes and any clean conflict resolution.
 - **Verification:** Inspect the combined diff, preserve each focused regression, check browser interaction and actual rendering, run the combined production build and budgets, and report the precise PR head for the release owner.
 - **Resource budget:** Reuse one pull request and its hosted checks. Use bounded tests and fixtures with no live wallet writes. Limit integration edits to overlapping source, tests and shared task records.
 
