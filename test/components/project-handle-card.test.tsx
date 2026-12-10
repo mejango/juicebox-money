@@ -104,7 +104,7 @@ function localStorageStub() {
 }
 
 beforeEach(() => {
-  liveTextRecord = null
+  liveTextRecord = ''
   liveHandle = null
   liveParts = null
 
@@ -131,6 +131,39 @@ beforeEach(() => {
 })
 
 describe('ProjectHandleCard', () => {
+  it('distinguishes an unavailable read, a missing direct resolver and an empty text record', async () => {
+    mocks.readDirectEnsProjectRecord.mockRejectedValue(new Error('network error'))
+    const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => {
+      renderer = TestRenderer.create(createElement(QueryClientProvider, { client },
+        createElement(ProjectHandleCard, { deployment: { chainId: 1, projectId: 13, indexedAuthority: OWNER }, isRevnet: false })))
+    })
+    await flushQueries()
+    clickButton(renderer, 'Set handle')
+    act(() => renderer.root.findByProps({ placeholder: 'banny.eth' }).props.onChange({ target: { value: 'glamsterdamned.eth' } }))
+    await vi.waitFor(() => expect(textOf(renderer.root)).toContain('Could not verify the ENS record'))
+    const setup = () => renderer.root.findAllByType('button').find(b => textOf(b) === 'Set verified handle')!
+    expect(setup().props.disabled).toBe(true)
+    expect(textOf(renderer.root)).not.toContain('It has no resolver')
+    mocks.readDirectEnsProjectRecord.mockResolvedValue({ resolver: RESOLVER, controller: OWNER, textRecord: null })
+    clickButton(renderer, 'Try again')
+    await flushQueries()
+    expect(textOf(renderer.root)).toContain('Could not verify the ENS record')
+    expect(setup().props.disabled).toBe(true)
+    mocks.readDirectEnsProjectRecord.mockResolvedValue({ resolver: null, controller: null, textRecord: null })
+    clickButton(renderer, 'Try again')
+    await vi.waitFor(() => expect(textOf(renderer.root)).toContain('ENSv2 or a parent name'))
+    expect(setup().props.disabled).toBe(true)
+    expect(textOf(renderer.root)).not.toContain('Set one in the ENS manager')
+    mocks.readDirectEnsProjectRecord.mockResolvedValue({ resolver: RESOLVER, controller: OWNER, textRecord: '' })
+    act(() => renderer.root.findByProps({ placeholder: 'banny.eth' }).props.onChange({ target: { value: 'other.eth' } }))
+    await vi.waitFor(() => expect(textOf(renderer.root)).toContain('Current value: Not set'))
+    expect(setup().props.disabled).toBe(false)
+    expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
+    await act(async () => { renderer.unmount() })
+  })
+
   it('shows the canonical site URL with the normalized current or draft handle', async () => {
     liveParts = ['current']
     liveHandle = 'current'
@@ -418,7 +451,7 @@ describe('ProjectHandleCard', () => {
   })
 
   it.each([
-    ['ENS record', null, 'Set verified handle', 'Confirm & set handle'],
+    ['ENS record', '', 'Set verified handle', 'Confirm & set handle'],
     ['handle claim', '1:42', 'Resume: publish handle', 'Confirm & publish handle'],
   ] as const)('shows the line and Discard in its review when the %s step\'s Relayr session can only be discarded', async (_, record, open, action) => {
     liveTextRecord = record

@@ -7,6 +7,7 @@ import {
   isValidElement,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -38,6 +39,8 @@ import Link from 'next/link'
 import { isStickyHook } from '@/lib/sticky'
 import { ACTIVITY_PAGE_SIZE, ACTIVITY_POLL_MS } from '@/lib/project-activity'
 import { StickyRecipient } from '@/components/project/StickyRecipient'
+import { useOutsideClose } from '@/hooks/useOutsideClose'
+import { ChainIcon } from './ChainIcon'
 import { ActorLink } from './ActorLink'
 import {
   ActivityAmountLine,
@@ -125,6 +128,90 @@ export function activityCategory(event: BsActivityEvent): ActivityCategory | nul
   return null
 }
 
+function ActivityFilterMenu({ label, name, icon, children }: {
+  label: string
+  name?: string
+  icon?: ReactNode
+  children: (close: () => void) => ReactNode
+}) {
+  const root = useRef<HTMLDetailsElement>(null)
+  const close = () => {
+    if (!root.current) return
+    root.current.open = false
+    root.current.querySelector('summary')?.focus()
+  }
+  useOutsideClose(root, () => { if (root.current?.open) root.current.open = false })
+  return (
+    <details
+      ref={root}
+      className="group relative z-20 min-w-0"
+      onKeyDown={event => {
+        if (event.currentTarget.open && event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+      }}
+    >
+      <summary aria-label={name ? `${name}: ${label}` : undefined} className="flex min-h-11 cursor-pointer list-none select-none items-center gap-2 rounded-md px-3 py-2 text-sm text-smoke-700 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 [&::-webkit-details-marker]:hidden">
+        {icon}<span className="truncate">{label}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
+          fill="none"
+        >
+          <path
+            d="m6 8 4 4 4-4"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </summary>
+      <div className="absolute right-0 top-full mt-1 w-max min-w-44 max-w-[calc(100vw-2rem)] rounded-md border border-smoke-400 bg-white p-2 shadow-lg">
+        {children(close)}
+      </div>
+    </details>
+  )
+}
+
+function ActivityChainFilter({ chains, selected, onChange }: {
+  chains: number[]
+  selected: number | null
+  onChange: (chain: number | null) => void
+}) {
+  const chain = selected !== null && chains.includes(selected) ? selected : null
+  return (
+    <ActivityFilterMenu name="Chain" label={chain === null ? 'All chains' : displayChainName(chain)}
+      icon={chain === null ? undefined : <ChainIcon chainId={chain} size={18} className="shrink-0" />}>
+      {close => (
+        <div role="group" aria-label="Filter activity by chain" onKeyDown={event => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+          const at = buttons.indexOf(event.target as HTMLButtonElement)
+          if (at < 0) return
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            buttons[(at + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length].focus()
+          }
+        }}>
+          {[null, ...chains].map(id => (
+            <button type="button" key={id ?? 'all'} aria-pressed={chain === id}
+              onClick={() => { onChange(id); close() }}
+              className={`flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm text-smoke-700 hover:bg-smoke-100 focus-visible:ring-2 focus-visible:ring-bluebs-400 ${chain === id ? 'bg-smoke-100 font-medium text-ink' : ''}`}>
+              {id !== null ? <ChainIcon chainId={id} size={20} /> : null}
+              {id === null ? 'All chains' : displayChainName(id)}
+            </button>
+          ))}
+        </div>
+      )}
+    </ActivityFilterMenu>
+  )
+}
+
 function ActivityTypeFilter({
   categories,
   selected,
@@ -150,25 +237,8 @@ function ActivityTypeFilter({
   }
 
   return (
-    <details className="group relative z-20">
-      <summary className="flex min-h-11 cursor-pointer list-none select-none items-center gap-2 text-sm text-smoke-700 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 [&::-webkit-details-marker]:hidden">
-        <span>{selectedLabel}</span>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
-          fill="none"
-        >
-          <path
-            d="m6 8 4 4 4-4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </summary>
-      <div className="absolute right-0 top-full mt-1 min-w-56 border border-smoke-400 bg-white p-2 shadow-lg">
+    <ActivityFilterMenu label={selectedLabel}>
+      {() => <>
         <label className="flex cursor-pointer items-center gap-2 border-b border-smoke-200 px-1 py-2 text-sm text-smoke-700">
           <input
             type="checkbox"
@@ -190,8 +260,8 @@ function ActivityTypeFilter({
             {ACTIVITY_CATEGORY_LABELS[category]}
           </label>
         ))}
-      </div>
-    </details>
+      </>}
+    </ActivityFilterMenu>
   )
 }
 
@@ -1369,19 +1439,9 @@ export function ActivityList({
         <ProjectTabIcon label="Activity" />
         Latest
       </h2>
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
         {chains.length > 1 ? (
-          <select
-            aria-label="Chain"
-            value={selectedChain !== null && chains.includes(selectedChain) ? selectedChain : ''}
-            onChange={event => setSelectedChain(event.target.value ? Number(event.target.value) : null)}
-            className="select-caret min-h-11 max-w-[9rem] rounded-md bg-transparent pr-7 text-sm text-smoke-700 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-          >
-            <option value="">All chains</option>
-            {chains.map(chain => (
-              <option key={chain} value={chain}>{displayChainName(chain)}</option>
-            ))}
-          </select>
+          <ActivityChainFilter chains={chains} selected={selectedChain} onChange={setSelectedChain} />
         ) : null}
         <ActivityTypeFilter
           categories={categories}

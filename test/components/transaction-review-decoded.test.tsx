@@ -14,6 +14,9 @@ import { encodeAbiParameters, encodeFunctionData, parseAbi, zeroAddress, type He
 
 const ACCOUNT = '0x2222222222222222222222222222222222222222'
 
+vi.mock('@/lib/fee-buyback-client', () => ({
+  feeBuybackContext: () => { throw new Error('Fee estimate unavailable in this fixture') },
+}))
 vi.mock('wagmi', () => ({
   useAccount: () => ({ address: ACCOUNT, chainId: 1 }),
 }))
@@ -21,6 +24,8 @@ vi.mock('next/image', () => ({
   default: (props: Record<string, unknown>) => createElement('img', { ...props, src: 'asset' }),
 }))
 
+import { build721PayMetadata, buildPayTx } from '@bananapus/nana-sdk-core/v6'
+import { NATIVE_TOKEN } from '@bananapus/nana-sdk-core'
 import { relayrPaymentReview } from '@/lib/relayr-payment-review'
 import { TransactionReviewProvider } from '@/components/TransactionReviewProvider'
 import { buildTransactionReviewPrompt, type TransactionReviewRequest } from '@/lib/transaction-review'
@@ -57,6 +62,19 @@ async function review(request: TransactionReviewRequest): Promise<string> {
 }
 
 describe('decoded transaction review', () => {
+  it.each([
+    ['project payment', '0x' as const],
+    ['shop purchase', build721PayMetadata({ metadataIdTarget: TARGET, tierIdsToMint: [5n] })],
+  ] as const)('keeps the payment confirmation and omits fee-return controls for a %s', async (_name, metadata) => {
+    const tx = buildPayTx({ chainId: 1, terminal: TARGET, projectId: 4n, token: NATIVE_TOKEN,
+      amount: 10n ** 16n, beneficiary: ACCOUNT, metadata })
+    const text = await review({ title: 'Review payment',
+      calls: [{ chainId: 1, to: tx.address, value: tx.value, data: encodeFunctionData(tx),
+        abi: tx.abi, functionName: tx.functionName, args: tx.args, from: ACCOUNT, contractName: 'JBMultiTerminal', label: 'Pay' }] })
+    expect(text).not.toMatch(/fee return|retry now|submit without estimate/i)
+    expect(document.querySelector('dialog footer .btn-primary')?.textContent).toBe('Agree & continue')
+  })
+
   it('decodes the exact network-fee payment without an unavailable ABI warning', async () => {
     const data = `0x103903a7${'11111111222233334444555555555555'.padEnd(64, '0')}${(1900000000n).toString(16).padStart(64, '0')}` as Hex
     const text = await review({

@@ -108,6 +108,12 @@ for (const width of [390, 1280]) {
       if (presentation === 'ordinary') await expect(card).toHaveCSS('width', width === 390 ? '128px' : '144px')
       await expect(card).toContainText('Away team')
       await expect(card.locator('img')).toHaveCount(0)
+      const priceOffset = () => card.getByText('2.75 USDC', { exact: true }).evaluate(price => {
+        const text = document.createRange()
+        text.selectNodeContents(price)
+        return text.getBoundingClientRect().top - price.closest('[data-nft-checkout-tier]')!.getBoundingClientRect().top
+      })
+      const originalPriceOffset = presentation === 'ordinary' ? await priceOffset() : undefined
       await card.getByRole('button', { name: 'Away team', exact: true }).click()
       await expect(surface.getByRole('button', { name: 'Remove one Away team', exact: true }).first()).toBeVisible()
       await expect(preview.locator('[data-nft-checkout-tier="1"]')).toContainText('Home team')
@@ -121,12 +127,20 @@ for (const width of [390, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await page.screenshot({ path: `test-results/${presentation}-checkout-invalid-svg-${width}.png`, fullPage: true })
       if (presentation === 'ordinary') {
+        expect(await priceOffset()).toBe(originalPriceOffset)
         const inventory = page.getByRole('region', { name: 'NFT inventory' })
         await expect(inventory.getByRole('button', { name: /^(Checkout|Review cart),/ })).toHaveCount(0)
         await inventory.getByRole('button', { name: 'Add one Away team', exact: true }).click()
         await expect(surface.getByRole('group', { name: 'Away team quantity' })).toContainText('2')
+        expect(await priceOffset()).toBe(originalPriceOffset)
         await surface.getByRole('button', { name: 'Remove one Away team', exact: true }).click()
         await expect(inventory.getByRole('group', { name: 'Away team quantity' })).toContainText('1')
+        await inventory.getByRole('button', { name: 'Remove one Away team', exact: true }).click()
+        await expect(card.getByRole('button', { name: '2.75 USDC', exact: true })).toBeEnabled()
+        expect(await priceOffset()).toBe(originalPriceOffset)
+        await inventory.getByRole('button', { name: 'Add one Away team', exact: true }).click()
+        await expect(card.getByText('1', { exact: true })).toBeVisible()
+        expect(await priceOffset()).toBe(originalPriceOffset)
         await inventory.getByRole('link', { name: 'Away team', exact: true }).click()
         const details = page.getByRole('dialog', { name: 'Away team' })
         await expect(details.getByText('Supply by chain', { exact: true })).toBeVisible()

@@ -3,6 +3,8 @@
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 
+const priceClassName = 'inline-block w-full px-2 pb-2 text-[11px] text-smoke-700'
+
 /** Presentation only: the protocol owner supplies quantities, prices and actions. Without onAdd and
  *  onRemove a selected card shows its price, for a checkout whose cart line holds the stepper. */
 export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut, busy, canAdd, onSelect, onAdd, onRemove }: {
@@ -60,12 +62,12 @@ export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut,
                       type="button"
                       onClick={onSelect}
                       disabled={busy || !canAdd}
-                      className="w-full px-2 pb-2 text-[11px] text-smoke-700"
+                      className={priceClassName}
                     >
                       {priceLabel}
                     </button>
                   ) : !onAdd || !onRemove ? (
-                    <p className="px-2 pb-2 text-[11px] text-smoke-700">{priceLabel}</p>
+                    <p className={priceClassName}>{priceLabel}</p>
                   ) : (
                     <QuantityStepper
                       size="sm"

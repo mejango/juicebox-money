@@ -111,7 +111,7 @@ describe('remaining local transaction builders', () => {
       controller: CONTROLLER,
       projectId: 42n,
       name: 'Juice Token',
-      symbol: 'JUICE',
+      symbol: 'GLAMSTERDAMNED',
     })
 
     expect(call).toMatchObject({
@@ -119,7 +119,7 @@ describe('remaining local transaction builders', () => {
       authority: AUTHORITY,
       target: CONTROLLER,
       functionName: 'setTokenMetadataOf',
-      args: [42n, 'Juice Token', 'JUICE'],
+      args: [42n, 'Juice Token', 'GLAMSTERDAMNED'],
       contractName: 'JBController',
       gas: 200_000n,
       label: 'Set token metadata',
@@ -127,7 +127,7 @@ describe('remaining local transaction builders', () => {
     expect(call.data.slice(0, 10)).toBe('0xfac3a6a2')
     expect(decodeFunctionData({ abi: call.abi!, data: call.data })).toEqual({
       functionName: 'setTokenMetadataOf',
-      args: [42n, 'Juice Token', 'JUICE'],
+      args: [42n, 'Juice Token', 'GLAMSTERDAMNED'],
     })
   })
 

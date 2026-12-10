@@ -1029,3 +1029,214 @@ The client and gallery both use a square-cornered 1px smoke-400 rectangle direct
 ### Review
 
 Verified four green checkmarks and connecting lines on the Launch screen at 320px and 1280px, plus navigation back to Look & Feel. All 42 launch validation and recovery tests passed, along with changed-file lint, the browser build and bundle budgets.
+
+## Plan refinement
+
+- **Objective:** Ship the published shared transaction-review prompt and launch recovery corrections on juicebox.money, and verify the deployed app revision and served review behavior.
+- **System fit:** The npm SDK owns the review prompt and simulation error classification, and the Juicebox review dialog consumes that SDK. Include the separately verified launch recovery UI, Latest feed click targets, post-payment progress and selected shop price alignment, ERC-20 settings labels and full-length project token symbols in the same release branch. Railway builds production from successful main CI.
+- **Reuse and simplicity:** Pin the exact confirmed published package and regenerate its lock entry with the project's npm. Preserve the existing review wrapper and wallet confirmation boundary.
+- **Evidence and unknowns:** The v6 token registry requires a nonempty symbol on deployment and metadata updates with no eight- or eleven-character ceiling. Preserve the uppercase-alphanumeric convention and the 32-character ticker capacity of the shared .jb file format. In project edits, token addresses distinguish credits-only, deployed and mixed sets. The current pin is 6.11.1. Await the authoritative published version, release contents and the UI commit before integration. Production exposes its revision through /api/healthz.
+- **Verification:** Verify the installed archive, copied review prompt, failed simulation recovery, feed click targets, post-payment progress and selected price alignment, credits-only/deployed/mixed token labels, exact GLAMSTERDAMNED round-trip and offline deploy/rename calldata, repo tests, build and bundle gates, and both GitHub CI jobs. Merge the checked revision, then verify health and the deployed review code without sending a transaction.
+- **Resource budget:** Use one fresh checkout from merged main, one pull request and one automatic Railway production release. Verify the live served bundle at its side-effect-free public entry point.
+
+- [x] Confirm the published release and integrate the reviewed client fixes.
+
+SDK 6.11.2 matched the published registry integrity. All 38 focused prompt, fee-advisory and shop tests passed. Both regular and tier payments kept Agree & continue with no fee return warning when the fee estimator failed. The release PR and its deployed version are tracked by CI and the production health endpoint.
+
+### Token settings review
+
+- [x] Credits-only chains display Deploy ERC-20 token. Deployed and mixed selections display their respective editing and deployment actions.
+- [x] The 14-character GLAMSTERDAMNED symbol survived typing and draft interchange, and both deployed-token metadata and new-token calldata decoded to the exact symbol offline. The shared draft format also round-tripped a 32-character ticker. All 102 targeted tests, scoped lint and TypeScript passed.
+
+## Plan refinement
+
+- **Objective:** Show which launch requests a wallet has signed and how to resume a four-chain launch after a funding check fails.
+- **System fit:** CreateForm reads the persisted launch journal for signature progress. The existing runner checks the saved bundle and finalized destination evidence before it allows a normal cancellation. The shared SDK owns simulation error classification.
+- **Reuse and simplicity:** Render per-step states with TxSteps and use the existing deadline and abandonability helpers. Keep the same runner, pinned plans and permission checks.
+- **Evidence and unknowns:** Each signature is saved before its destination status returns to pending. The device clock alone cannot tell whether an authorization executed. The reported RPC error has no proof of elapsed deadline or contract revert.
+- **Verification:** Exercise all four signed requests before and after their deadline, partial signatures, and cancellation after the runner verified expiry. Check that mounting the dialog cannot send or sign.
+- **Resource budget:** Keep the change in the launch dialog, use the existing recovery and orchestration suites, and release it with the upcoming shared SDK pin.
+
+- [x] Show saved signatures separately from destination confirmation and clarify recovery actions.
+- [x] Verify signed and expired launch recovery and coordinate the client release.
+
+### Review
+
+All 139 launch validation, recovery and execution tests passed. The production build and all 34 launch and site browser tests passed, including partial signatures, four saved signatures, an uncertain payment, and expiry before and after onchain verification. Scoped lint, source invariants and every route budget passed. With SDK 6.11.1 this checkout measured 2001.2 KiB against the 1999 KiB aggregate JavaScript budget. The existing shop build measured 2000.9 KiB of shipped chunks with the same gzip computation. The client release will check the combined build with the published SDK pin.
+
+## Plan refinement
+
+- **Objective:** After the wallet returns a funding hash, immediately show the payment explorer link and Juicebox yo-yo, then show each destination project when confirmed.
+- **System fit:** The funding callback already persists the hash. A polling callback receives bundle records, while the existing receipt verifier authenticates a mined destination and its project ID. Only terminal reconciliation owns retry decisions.
+- **Reuse and simplicity:** Reuse the payment illustration with reduced motion, transaction explorer links, quote UUID bindings and exact receipt checks. Keep payment and project confirmation distinct.
+- **Evidence and unknowns:** A submitted payment currently leaves the initial approval message on screen. Poll callbacks currently persist without reporting verified results to the launch dialog. An unavailable provider may return no useful status for a chain.
+- **Verification:** Delay the funding receipt, deliver destinations out of order, and check saved and live dialog states, existing recovery safeguards and browser rendering.
+- **Resource budget:** Limit work to launch tracking, the create dialog and focused tests. Release with the existing client rollout.
+
+- [x] Update the submitted payment and partial launch progress with their existing evidence.
+- [x] Verify deferred completion and hand off the client changes.
+
+### Review
+
+The launch now shows its funding transaction as soon as the wallet returns a hash. The existing Juicebox yo-yo accompanies payment and destination confirmation. During polling, a project ID appears as soon as the exact destination receipt verifies, even when an earlier chain is still pending. All 370 focused launch and payment tests passed, including delayed funding and out-of-order completion. The production build, TypeScript, scoped lint and source invariants passed. Chromium verified the submitted and partially completed dialogs, their explorer links and the yo-yo.
+
+## Plan refinement
+
+- **Objective:** Make the highlighted Latest activity row open its project and show progress when a project title click waits on navigation.
+- **System fit:** Published feed data already contains four correct Juicebox SOS project routes. Use a single native project link in each row and retain independent account and transaction links.
+- **Reuse and simplicity:** Keep ProjectLink, its identity hint and its disabled prefetch. Use Next's link status for pending feedback without timers or custom routing.
+- **Evidence and unknowns:** A clean production browser opened the Ethereum title link in 424 ms. The original title failure is unconfirmed. The activity description is outside the current links and a cold dynamic navigation can wait for its response.
+- **Verification:** In a browser, delay the project response, click the activity row, observe feedback, release the response and verify navigation. Verify explorer/account hit targets, keyboard and modified clicks.
+- **Resource budget:** Scope changes to FreshActivity and its browser regression. Reuse deterministic fixture service, route and test tooling.
+
+- [x] Fix the row hit area and pending feedback and verify in Chromium.
+
+### Review
+
+Delaying only the production route response for four seconds kept the previous homepage visible with no status. A normal live title click opened the project in 424 ms. The deterministic Chromium regression verified the new pending label, row hit area, independent account/explorer targets, modifier handling, keyboard navigation and destination heading. The production browser build, six focused component tests and lint passed.
+
+## Plan refinement
+
+- **Objective:** Preserve the unselected price position in Juicebox Money’s overview shop strip when a selection badge appears or its quantity changes.
+- **System fit:** `PayPanel` supplies the saved cart quantity and price to `NftCheckoutCard`. The card owns the price presentation. Checkout, quantities and transaction execution keep their existing owners.
+- **Reuse and simplicity:** Reuse the existing price styles and selection button. Align the selected text with that button’s existing line box, preserving the independent stepper layout.
+- **Evidence and unknowns:** The ordinary card changes the price from an inline button to a block paragraph when selected. Measure the price text itself before and after selection in Chromium.
+- **Verification:** Compare the price baseline at phone and desktop widths, including quantity changes, selection supplied by the inventory cart and deselection. Run focused card and existing cart checks.
+- **Resource budget:** Cover the shared presentation in the existing browser fixture, restrict production changes to the card and use local inert data.
+
+- [x] Verify the price shift, align the selected state and check the existing cart controls.
+
+### Review
+
+Chromium reproduced a 6px upward shift at 390px and 1280px. The price now stays at the original offset through selection, quantity two, deselection and selection from another cart control. Both widths passed for ordinary and native checkout. All 18 focused component tests, scoped lint and the deterministic browser build passed.
+
+## Plan refinement
+
+- **Objective:** Deliver the verified launch, project settings, shop and activity improvements with the published SDK in a single production release. Include verified current ruleset hook display and ENS handle status changes.
+- **System fit:** The client's shared SDK supplies the transaction-specific review prompt. The audit page separately documents reusable prompt templates. The Latest feed owns its row's focus and hit area.
+- **Reuse and simplicity:** The integrated build duplicates the existing full audit template across two client chunks. Pass the audit page's existing template from the server. Use one scoped focus rule for the full-width Latest project link and keep its independent address links.
+- **Evidence and unknowns:** Before the SDK update the clean integrated build measured 1999.4 KiB against a 1999 KiB JavaScript budget and 20,487 bytes against the 20,480-byte CSS budget. The previous main build matched GitHub at 1998.4 KiB. Await the published SDK and final hook and ENS commits.
+- **Verification:** Check the audit route's initial fallback text and clipboard denial, focus and click routing, SDK prompt and simulation recovery, UI and token changes, scoped tests and production budgets. Use pull request CI and then confirm the live revision and served code.
+- **Resource budget:** Remove observed duplication in these two changed surfaces. Preserve the existing limits and use the same clean pinned toolchain for all comparisons.
+
+## Plan refinement
+
+- **Objective:** Explain the data hook for Juicebox SOS and other projects in Rulesets while retaining access to the contract address on the selected network.
+- **System fit:** Interpret the selected stage's onchain address against the SDK deployment registry and use the omnichain deployer's project/ruleset settings for shop and extra-hook details. Queued and cross-chain comparisons continue to compare exact addresses. This is read-only.
+- **Reuse and simplicity:** Use the existing Rulesets rows, network explorer links, deployment data and wrapper ABI. Reuse the hook reads currently used by the queue editor where their arguments and guarantees match.
+- **Evidence and unknowns:** The supplied address matches JBOmnichainDeployer in the deployment snapshot. Verify Ethereum project 13 against a live read and check the forwarding flags before claiming specific behavior.
+- **Verification:** Cover zero, unknown, known and wrapper settings in tests, including changed addresses and direction flags. Check the actual Ethereum SOS ruleset against its explorer identity. Run TypeScript, lint, affected tests, bundle gates with owning release.
+- **Resource budget:** One client-side rules display and already available contract reads. Read only the selected wrapper configuration. Keep existing transaction editor behavior intact.
+
+- [x] Show recognized identities and the exact hook address across Rulesets.
+- [x] Verify SOS, fallbacks and local gates, then deliver the commit to the Juicebox release owner.
+
+### Review
+
+Live reads for Ethereum 13, Base 45, Optimism 15 and Arbitrum 16 confirmed the SDK’s omnichain deployer and the same NFT shop, 0x62d31E021649E0Bd229df1699a6a7058E0cFb705. The shop handles payments, cash outs include linked chains, and the extra hook is unset. The SDK buyback resolver independently returned no buyback hook. Ethereum’s current ruleset was 1796914835. All 68 focused tests, repository type checking, targeted ESLint and diff checks passed. The combined client release owns its build and bundle gates.
+
+## Plan refinement
+
+- **Objective:** Show what the Juicebox handle contract can verify when ENS Manager resolves a name and the legacy registry has no entry. Distinguish unreadable records from missing records.
+- **System fit:** `JBProjectHandles.handleOf` reads the exact ENSv1 node. Preserve its trust boundary from form preview through authority selection, record write and claim verification. Keep working ENS names intact.
+- **Reuse and simplicity:** Use the existing direct reader and React Query retry. Explain the ENSv1 limitation from the direct read itself, without extra per-keystroke Universal Resolver calls or changed write targets.
+- **Evidence and unknowns:** At Ethereum block 0x195e4b2 glamsterdamned.eth resolved through the Universal Resolver, while the exact ENSv1 registry returned zero for resolver and owner. An RPC failure used to take the same UI path as zero.
+- **Verification:** Exercise confirmed zero, nonzero resolver, empty and unreadable text, retry after a failed read, existing controller/delegate checks, and the unchanged write path in the handles tests.
+- **Resource budget:** Change the read failure and dialog copy in the two existing owners. Use public read-only Ethereum evidence and the existing handle test suites.
+
+- [x] Correct handle diagnostics and check the supported and unsupported paths.
+
+### Review
+
+The deployed JBProjectHandles registry getter returned the ENSv1 registry. At block 0x195e4b2 the ENSv2 registry reported the name as registered, and Universal Resolver returned an Ethereum address and an empty `juicebox` record. The ENSv1 direct resolver and owner were zero. Confirmed empty, unsupported and unreadable cases, retry recovery and existing authority/transaction behavior in 65 tests. TypeScript, scoped lint, transaction inventory and source invariants passed.
+
+## Plan refinement
+
+- **Objective:** Make the SOS Believe In Something poster appear in both its share sheet and the OG card returned to crawlers for Ethereum project 13, tier 1.
+- **System fit:** Both views consume the same project-og PNG. The resolver already returns the correct IPFS artwork. Change its server-side image-format detection, retaining exact item binding, safe sources, stream and pixel limits, SVG checks, and fallback behavior.
+- **Reuse and simplicity:** Recognize a PNG by its standard signature before inspecting for SVG markup and keep Sharp's independent decoded-format check and PNG re-encode. Invalidate cached public previews through their existing design version.
+- **Evidence and unknowns:** Production serves B. Chain metadata links QmVMGhrm88opq5yePF1yoJJfMHHPwxPW6oKEAriJyzFVhQ, a 1,460,418-byte 1254×1254 PNG whose C2PA provenance metadata contains an SVG tag at byte 305. The current sniff classifies the PNG as SVG, then rejects it against the SVG byte limit.
+- **Verification:** Exercise a metadata-bearing raster alongside existing SVG/gzip/oversize and missing-art cases. Compare the actual OG crop with the IPFS poster, render the real share modal, and check the versioned card and canonical item URL.
+- **Resource budget:** One image owner and its cache consumers. Reuse the installed toolchain and hand the tested commit to the combined client release owner. Revnet has the same sniff, and Juicescan consumes this renderer.
+
+- [x] Fix and test the format check and invalidate existing card URLs.
+- [x] Check the original poster and real item share previews, then deliver to the release owner.
+
+### Review
+
+The production image displayed the B fallback. The local HTTP handler fetched the real Ethereum tier and 1254×1254 IPFS poster. Chromium opened its item details, followed Share, decoded the 1200×630 card and confirmed that its bytes matched the crawler image for the canonical tier and collection. The 408px crop's mean channel difference from the source at 48×48 fell from 85.54 to 1.18 out of 255. The regression failed before the change and passed afterward. All 54 focused tests, TypeScript, targeted ESLint and diff checks passed. The combined release owner handles deployment and verification of existing public links.
+
+## Plan refinement
+
+- **Objective:** In the ordinary shop item Info sheet, show “Same as price” when a 721 tier inherits its votes, and the exact whole units for an explicit count including zero.
+- **System fit:** The store returns effective votes without the original mode. The SDK classifies its onchain bounds and decodes the hook’s creation event. The client locates the one event via Bendystraw when a low-price tie is ambiguous, verifies the receipt with the chain RPC, and displays the result. This affects no transaction permissions or actions.
+- **Reuse and simplicity:** Use the common SDK mode and event helpers, indexed query registry, and React Query in the detail modal. No extra reads for clearly inherited or custom values. An unavailable original event leaves the known effective count visible.
+- **Evidence and unknowns:** SOS Ethereum tier 1 has an AddTier with price 10^16, custom amount zero and useVotingUnits false. An explicit count equal to a low price is also possible. No equality heuristic can identify it.
+- **Verification:** Check the live example, explicit and inherited equal-price configurations, explicit zero, older cached tier objects and unavailable event evidence. Register the narrow query, run the affected component and schema checks, then integrate the published SDK.
+- **Resource budget:** Enrich only the open detail when needed. Bound the index lookup and receipt work to one chain, hook and tier. Use the fallback without scanning logs.
+
+- [x] Integrate the rule and verify the item detail.
+
+### Review
+
+The open item uses the SDK voting mode and only requests its creation receipt when effective units and price are ambiguous. All 23 focused component tests passed against SDK PR #332, including explicit zero, maximum custom units, equal prices with distinct modes, direct links, and unavailable evidence. TypeScript, scoped lint and the registered operations against both live Bendystraw schemas passed. The Ethereum receipt for SOS tier 1 independently confirms price-based voting. The coordinated release pins the published SDK.
+
+## Plan refinement
+
+- **Objective:** Explain once when the payer can keep shop credit or use it toward suggested items, with clear text for either choice alone.
+- **System fit:** PayPanel already computes verified newly earned credit, the proposed quantities and explicit Add actions. Display those values together while retaining the existing cart, quote and transaction decisions.
+- **Reuse and simplicity:** Format the positive credit once in shop currency and reuse the current list, rows and selection-dependent offer calculation.
+- **Evidence and unknowns:** The current payment panel puts the earned credit below the token estimate, then separately introduces the same spending power above shop suggestions. Existing integration tests exercise both converted-credit and exact-spend shops.
+- **Verification:** Cover both choices, credit only, offers only, neither and changed quantities through the existing PayPanel tests. Verify the offer remains optional before review.
+- **Resource budget:** One component, existing payment suite and combined release gates. Add no new network calls or transaction preparation.
+
+- [x] Update the payment panel and verify credit and offer combinations.
+
+### Review
+
+All 132 reviewed-account payment tests passed, including credit only, suggestions only, both together and neither. Selecting items updates the copy and remaining credit while preserving the amount typed and requiring the payer to add an item before it enters review.
+
+## Plan refinement
+
+- **Objective:** Use plural wording when a single suggested tier offers more than one copy.
+- **System fit:** The offer row already knows its proposed quantity. Reuse it to describe the same optional choice.
+- **Reuse and simplicity:** Only exactly one row offering one unit uses the singular. No new quantity calculation is needed.
+- **Evidence and unknowns:** The payment fixture offers two copies of Hat in one row. A later selection leaves one available unit in the remaining row.
+- **Verification:** Check the two-copy row and both the single and multiple tier choices with the existing component tests.
+- **Resource budget:** One UI condition and one existing assertion, followed by the combined release gates.
+
+- [x] Verify the choice text describes the total offered quantity.
+
+### Review
+
+Both focused tests passed for two copies of one tier, multiple tiers, and one remaining item after selection.
+
+## Plan refinement
+
+- **Objective:** Make the activity chain filter comfortable to use and match the adjacent event filter, with visible network logos and one selected chain.
+- **System fit:** ActivityList owns both project activity filters and their current selection. The existing activityOnChain rule continues to filter the loaded feed.
+- **Reuse and simplicity:** Reuse the event filter’s disclosure, chevron and panel, the site ChainIcon, and native buttons. Keep unrelated network selectors unchanged.
+- **Evidence and unknowns:** The current activity header uses a browser select next to a custom details menu. The project fixture currently has no cross-chain activity.
+- **Verification:** Exercise the real activity feed with several chains and event types, opening, selecting, resetting, keyboard navigation, dismissal, mobile bounds and a screenshot.
+- **Resource budget:** Scope changes to this pair of controls and its existing test coverage. Hand off to the pending Juicebox client release.
+
+- [x] Align the chain picker with the event menu and verify its interactions.
+
+### Review
+
+All 36 focused activity tests and 18 Chromium tests passed, including single selection, restoring every chain, keyboard navigation, focus return, Escape, outside dismissal, and network logo loading at 390 and 1280 pixels. The production build, TypeScript, scoped lint, source invariants, and every route budget passed. The project route measured 551.4 KiB against 552 KiB. The aggregate with SDK 6.11.1 measured 2001.4 KiB against 1999 KiB and will be remeasured in the combined client release.
+
+## Plan refinement
+
+- **Objective:** Keep the production CSS budget and align the pre-existing payment fixture snapshot with the newly approved ordinary payment review.
+- **System fit:** The deterministic build reports 20,486 CSS gzip bytes against a 20,480 byte cap. The optional fee return panel was intentionally removed by SDK 6.11.2 for project payments.
+- **Reuse and simplicity:** Preserve filter interactions, layout and keyboard focus using existing CSS utilities. Refresh only the payment snapshot whose visible behavior changed and keep the executable tutorial install command aligned with the new dependency pin.
+- **Evidence and unknowns:** Every JavaScript budget passes. The only failed review snapshot currently shows the former fee notice. Inspect the HTML diff and exact CSS measurements.
+- **Verification:** Confirm the removed notice and restored approval label, rerun review and activity regressions, fixture/production builds and unchanged budgets.
+- **Resource budget:** Limit the fix to the affected styles and one payment snapshot. Use existing Chromium tests and the running CI pipeline.
+
+- [x] Confirm the expected payment snapshot change and reuse the existing gap utility for the CSS budget.
+
+### Review
+
+The snapshot for Pay now removes the failed fee advisory and Retry action and restores its Pay button. All 14 review snapshots and six executable guide pin checks passed. Reusing the existing 4px gap for the chain and event filters also spaces wrapped rows. The deterministic budget and production checks run on the release PR.

@@ -160,6 +160,12 @@ describe('the shared .jb file', () => {
     expect(said(fromJbDraft(toJbDraft(projectDraft())))).toEqual(said(projectDraft()))
   })
 
+  it.each(['GLAMSTERDAMNED', 'X'.repeat(32)])('preserves ticker %s in saved and shared drafts', ticker => {
+    const draft = parseDraft(JSON.stringify({ ...revnetDraft(), ticker }))
+    expect(draft.ticker).toBe(ticker)
+    expect(readJbDraftFile(writeJbDraftFile(draft)).ticker).toBe(ticker)
+  })
+
   it('writes a revnet with its fixed rules and reads it back', () => {
     const file = toJbDraft(revnetDraft())
     expect(file).toMatchObject({ kind: 'revnet', anyToken: true, afterMode: 'wait' })
@@ -276,7 +282,7 @@ describe('the shared .jb file', () => {
       ['a shop item left off some chains', (file) => { file.shop.items[0].excludedChains = [8453] }],
       ['a reserved item beneficiary that differs by chain', (file) => { file.shop.items[0].reserveBeneficiaryPerChain = { 8453: B } }],
       ['a time set to the second', (file) => { file.stages[0].startAt = START + 1 }],
-      ['a ticker that is not 1 to 11 capital letters and digits', (file) => { file.ticker = 'trip' }],
+      ['an unsupported ticker', (file) => { file.ticker = 'trip' }],
       ['a chain this site does not launch on', (file) => { file.chains = [1, 999_999] }],
       ['mainnet and testnet chains together', (file) => { file.chains = [1, 84532] }],
       ['a hook split that differs by chain', (file) => { file.stages[0].reserved[1].addressPerChain = { 8453: B } }],

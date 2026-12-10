@@ -118,3 +118,19 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - Write payment shares in the payer’s voice. Show the actual outgoing post before sharing. Use “Just paid” with the confirmed payer amount and “got a Work Station” for a single purchase. Attribute gifted items to the gift, and keep the visible post, clipboard and native payload consistent.
 - Shop item shares use the explicit Copy link, Post on X and More options controls. Test each one with the collection-scoped item URL.
 - In the create wizard, give every completed step a melon-green circle and outgoing line. Use the same validation state for the checkmark so an incomplete step keeps its number.
+
+- In project settings, name the ERC-20 action from the selected chains’ token addresses. Verify credits-only, deployed and mixed selections. Keep a user-entered project ticker intact through creation, draft import, deployment and metadata updates up to the 32 characters supported by the shared .jb file format.
+- In a multichain launch, show a saved signature as a completed authorization step. Only a verified destination receipt confirms the project. Describe the signature deadline separately from the onchain check that permits cancellation.
+- Switch launch progress to payment confirmation as soon as the wallet returns a hash. During bundle polling, show each created project as soon as its bound transaction, receipt and project ID verify. Keep unresolved destinations pending.
+
+A correct href can still feel unresponsive while the browser waits for a dynamic route. Check the hit target and withhold the route response in a browser test, then confirm the UI acknowledges the click and the destination opens.
+- Keep the shop preview’s price text on the same baseline when the cart badge appears. Measure the text against the card edge across selection states and viewport sizes.
+- ENS Manager and the deployed handle contract can resolve through different registries. Describe the contract’s ENSv1 requirement when the direct resolver is zero, and show unavailable reads separately so users can retry without changing their ENS configuration.
+
+- For shop share previews, verify the actual pixels of the reported item against its detail artwork. PNG provenance metadata can contain SVG text. Classify the raster by its signature and retain decoder verification and limits.
+- Label price-based shop voting units “Same as price”. Explicit units are whole counts. For low-price ties, use the original AddTier configuration to distinguish custom units that happen to match the price.
+
+When one payment amount can become shop credit or buy suggested items, present those as alternatives above the Add controls. Check both the earned amount and eligible tiers again after a selection so the same purchasing power is never presented as two benefits.
+
+Base singular shop copy on exactly one available unit. A single row can offer multiple copies of the same tier.
+- On the activity feed, use the same padded disclosure for chain and event filters. Show the network logo with its name, and verify the opened menu with loaded images and a keyboard selection at both phone and desktop widths.

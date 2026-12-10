@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CARD_DESIGN_VERSION } from '@/lib/share-card-version'
 import { act, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -15,14 +16,15 @@ import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
  * one needs the chain's active pay hook to be the listed collection.
  */
 
-const mocks = vi.hoisted(() => ({ readShop: vi.fn(), resolveShopMedia: vi.fn(), readActiveNftHook: vi.fn() }))
+const mocks = vi.hoisted(() => ({ readShop: vi.fn(), resolveShopMedia: vi.fn(), readActiveNftHook: vi.fn(), tierCreationTx: vi.fn(), receipt: vi.fn() }))
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: {} }))
 vi.mock('wagmi', async original => ({
   ...await original<typeof import('wagmi')>(),
-  usePublicClient: () => ({}),
+  usePublicClient: () => ({ getTransactionReceipt: mocks.receipt }),
   useReadContract: () => ({ data: undefined }),
   useReadContracts: () => ({ data: undefined }),
 }))
+vi.mock('@/lib/bendystraw', async original => ({ ...await original<typeof import('@/lib/bendystraw')>(), getShopTierCreationTx: mocks.tierCreationTx }))
 vi.mock('@/hooks/useViewedAccount', () => ({ useViewedAccount: () => ({ address: undefined }) }))
 vi.mock('@/lib/sucker-group', async original => ({
   ...await original<typeof import('@/lib/sucker-group')>(),
@@ -81,6 +83,8 @@ beforeEach(() => {
   queries = new QueryClient()
   mocks.readShop.mockReset().mockResolvedValue(shop)
   mocks.resolveShopMedia.mockReset().mockResolvedValue({ media: { 5: { name: 'Work Station' } }, failedTierIds: [] })
+  mocks.tierCreationTx.mockReset()
+  mocks.receipt.mockReset()
   mocks.readActiveNftHook.mockReset()
 })
 afterEach(async () => {
@@ -126,6 +130,36 @@ describe('Shop media availability', () => {
 })
 
 describe('item details', () => {
+  it.each([
+    { price: 10n ** 16n, votingUnits: 10n ** 16n, expected: 'Same as price' },
+    { price: 10n ** 16n, votingUnits: 0n, expected: '0' },
+    { price: 1n, votingUnits: 4294967295n, expected: '4,294,967,295' },
+    { price: 2750000n, votingUnits: 2750000n, flag: false, expected: 'Same as price' },
+    { price: 2750000n, votingUnits: 2750000n, flag: true, expected: '2,750,000' },
+    { price: 2750000n, votingUnits: 2750000n, flag: null, expected: '2,750,000' },
+  ])('shows voting units as $expected for price=$price, units=$votingUnits, configuration=$flag', async ({ price, votingUnits, flag, expected }) => {
+    mocks.readShop.mockResolvedValue({ ...shop, tiers: [{ ...shop.tiers[0], price, votingUnits }] })
+    if (flag !== undefined) queries.setQueryData(['shopTierVotingConfig', 1, COLLECTION, 5], flag)
+    history.replaceState(null, '', `/eth:4?item=5&collection=${COLLECTION}#shop`)
+    await mount()
+    const label = [...host.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
+    expect(label?.nextElementSibling?.textContent).toBe(expected)
+    expect(mocks.tierCreationTx).not.toHaveBeenCalled()
+  })
+
+  it('looks up the selected ambiguous tier and keeps its effective count without a matching creation log', async () => {
+    const txHash = `0x${'a'.repeat(64)}`
+    mocks.tierCreationTx.mockResolvedValue(txHash)
+    mocks.receipt.mockResolvedValue({ logs: [] })
+    mocks.readShop.mockResolvedValue({ ...shop, tiers: [{ ...shop.tiers[0], price: 7n, votingUnits: 7n }] })
+    history.replaceState(null, '', `/eth:4?item=5&collection=${COLLECTION}#shop`)
+    await mount()
+    await vi.waitFor(() => expect(mocks.receipt).toHaveBeenCalledWith({ hash: txHash }))
+    expect(mocks.tierCreationTx).toHaveBeenCalledWith(1, COLLECTION, 5, expect.any(AbortSignal))
+    const label = [...host.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
+    expect(label?.nextElementSibling?.textContent).toBe('7')
+  })
+
   it('opens the linked collection and tier, shares its canonical card, then clears the selection on close', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     const share = vi.fn().mockResolvedValue(undefined)
@@ -139,7 +173,7 @@ describe('item details', () => {
       const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Share')!
       button.click()
     })
-    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}`)
+    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}&v=${CARD_DESIGN_VERSION}`)
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
     expect(writeText).toHaveBeenCalledWith(link.href)
     expect(share).not.toHaveBeenCalled()

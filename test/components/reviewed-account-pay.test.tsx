@@ -2262,7 +2262,8 @@ describe('NFT purchases and the active collection', () => {
     await vi.waitFor(() => expect(host.textContent).toContain('700 TKN'))
     expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: COLLECTION, functionName: 'PRICES' }))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
-    expect(host.textContent).not.toContain('of shop credits')
+    expect(host.textContent).not.toContain('shop credit')
+    expect(host.textContent).not.toContain('Paying could also get you')
     expect(button('Add', false)).toBeUndefined()
     expect(button('Pay').disabled).toBe(false)
     await act(async () => cart.setQuantity(1, 1, undefined, COLLECTION))
@@ -2273,7 +2274,7 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = inventoryAt(REPLACEMENT)
     await rerender()
     await typeAmount('0.00999')
-    await vi.waitFor(() => expect(host.textContent).toContain('4.99 USD of shop credits'))
+    await vi.waitFor(() => expect(host.textContent).toContain('Keep 4.99 USD in shop credit'))
     expect(wallet.client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: oracle, functionName: 'pricePerUnitOf', args: [42n, 61166n, 2n, 18n] }))
     await click('Add')
     await vi.waitFor(() => expect(host.textContent).toContain('0.99 USD of shop credits'))
@@ -2286,7 +2287,7 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('1.1234569')
-    await vi.waitFor(() => expect(host.textContent).toContain('1.123456 ETH of shop credits'))
+    await vi.waitFor(() => expect(host.textContent).toContain('Keep 1.123456 ETH in shop credit'))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'PRICES' }))
     expect(wallet.client.readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
   })
@@ -2339,7 +2340,7 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await typeAmount('1')
     await vi.waitFor(() => expect(host.textContent).toContain('700 TKN'))
-    expect(host.textContent!.includes('1 ETH of shop credits')).toBe(known)
+    expect(host.textContent!.includes('Keep 1 ETH in shop credit')).toBe(known)
   })
 
   it('omits new credits when the winning payment route can change the delivered amount', async () => {
@@ -2370,12 +2371,13 @@ describe('NFT purchases and the active collection', () => {
     await waitUntil(() => !!button('Add', false))
     const offer = suggestedList().parentElement!
     expect(button('Add all', false)).toBeUndefined()
-    expect(offer.textContent).toContain('Paying could also get you')
+    await vi.waitFor(() => expect(offer.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward these items.'))
+    expect(host.textContent).not.toContain('Paying could also get you')
+    expect(host.textContent).not.toContain('of shop credits')
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
     expect(offer.querySelector('li')?.textContent).toContain('0.001 ETH each')
     expect(offer.querySelector('li img')?.getAttribute('src')).toBe('/hat.svg')
-    await waitUntil(() => !!host.textContent?.includes('0.0025 ETH of shop credits'))
-    expect(host.textContent).toContain('0.0025 ETH of shop credits')
+
     expect(host.textContent).not.toContain('Additional project payment')
     expect(cart.count).toBe(0)
     expect(tierCalls().every(args => !args.tiers)).toBe(true)
@@ -2450,6 +2452,8 @@ describe('NFT purchases and the active collection', () => {
     await mount()
     await typeAmount('0.007')
     await waitUntil(() => !!button('Add', false))
+    expect(suggestedList().parentElement?.textContent).toContain('Paying could also get you')
+    expect(host.textContent).not.toContain('in shop credit or put it toward')
     const rows = [...suggestedList().querySelectorAll('li')]
     expect(rows).toHaveLength(3)
     for (const [name, image] of [['Chef Hat', '/chef-hat.svg'], ['Baggies', '/baggies.svg']] as const) {
@@ -2490,11 +2494,10 @@ describe('NFT purchases and the active collection', () => {
     m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
     await mount()
     await typeAmount('0.0035')
-    await waitUntil(() => !!button('Add', false))
+    await vi.waitFor(() => expect(host.textContent).toContain('Keep 0.0035 ETH in shop credit or put it toward these items.'))
     await click('Add')
     expect(cart.quantities).toEqual({ 1: 1 })
-    await waitUntil(() => !!host.textContent?.includes('0.0025 ETH of shop credits'))
-    expect(host.textContent).toContain('0.0025 ETH of shop credits')
+    await vi.waitFor(() => expect(host.textContent).toContain('Keep 0.0025 ETH in shop credit or put it toward this item.'))
     await waitUntil(() => !button('Pay').disabled)
     await click('Pay')
     expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0025 ETH')

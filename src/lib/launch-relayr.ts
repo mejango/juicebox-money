@@ -60,6 +60,7 @@ import {
   relayrPaymentChains,
   relayrPaymentDetails,
   relayrPaymentOptions,
+  relayrProgress,
   relayrRequestStates,
   relayrRequestsDead,
   relayrRequestsVerdict,
@@ -375,6 +376,61 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       return bindings
     }
 
+    /** A reported hash confirms a project only after its bound call, receipt and project ID verify. */
+    const observeDestination = async (signed: RelayrSignedLaunch, bindings: ReturnType<typeof requireQuoteBindings>) => {
+      const client = publicClient(signed.chainId as JBChainId)
+      const binding = bindings.find(item => item.chain === signed.chainId)
+      if (!binding || !isAddressEqual(binding.entry.target, signed.entry.target) ||
+          binding.entry.data !== signed.entry.data || binding.entry.value !== signed.entry.value) {
+        throw new Error('The saved launch quote does not match its signed destination.')
+      }
+      // A record's chain/request is provider input. Only the quote's bound UUID identifies its destination.
+      const matching = journal!.records.filter(record =>
+        String(record.tx_uuid ?? '').toLowerCase() === binding.txUuid.toLowerCase())
+      if (matching.length > 1) throw new Error('Relayr returned conflicting destination records.')
+      const hash = current.statuses[signed.chainId]?.txHash ??
+        (matching[0] ? relayrDestinationHash(matching[0]) : null)
+      /** Why the destination is not proven, when a hash names one. */
+      let unproven: unknown = null
+      if (hash) {
+        let receipt: TransactionReceipt | undefined
+        try {
+          receipt = await verifyRelayrDestination(client, { entry: signed.entry, hash })
+        } catch (error) {
+          unproven = error
+        }
+        if (receipt) {
+          try {
+            await verifyCreatedLaunchMultisigs(client, current.plans[signed.chainId], receipt.blockNumber)
+            const projectId = projectIdFromReceipt(receipt, signed.chainId as JBChainId)
+            if (!projectId) throw new Error('The launch confirmed but its project ID could not be verified.')
+            assertRulesetReceiptOrder(signed.chainId, projectId, resolveStages(current.plans[signed.chainId]).length, receipt)
+            await status(signed.chainId, { phase: 'done', txHash: hash, projectId })
+          } catch (error) {
+            return { kind: 'unreadable', hash, message: error instanceof Error ? error.message : 'Destination confirmation is unavailable.' } as const
+          }
+          return { kind: 'done' } as const
+        }
+      }
+      return { kind: 'unproven', hash, unproven } as const
+    }
+
+    const observeRecords = async (records: LaunchRelayrJournal['records']) => {
+      journal!.records = records
+      await persist()
+      // Polling publishes only proven projects. Retry, cancellation and ambiguous funding
+      // stay with reconciliation after polling stops.
+      if (journal!.phase !== 'executing' && journal!.phase !== 'submitted') return
+      // A terminal snapshot goes straight to reconciliation, which verifies every destination.
+      const progress = relayrProgress(records, journal!.signed.length)
+      if (!progress.pending || progress.failed) return
+      const bindings = requireQuoteBindings()
+      for (const signed of journal!.signed) {
+        if (current.statuses[signed.chainId]?.phase !== 'done') await observeDestination(signed, bindings)
+      }
+      return journal!.signed.every(signed => current.statuses[signed.chainId]?.phase === 'done')
+    }
+
     /** Receipts are accepted only for the exact signed outer call on its bound chain. */
     const reconcile = async (): Promise<boolean> => {
       const bindings = requireQuoteBindings()
@@ -388,44 +444,16 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       let ran = false
       for (const signed of original.signed) {
         const request = pinnedRequest(signed)
-        const client = publicClient(signed.chainId as JBChainId)
-        const binding = bindings.find(item => item.chain === signed.chainId)
-        if (!binding || !isAddressEqual(binding.entry.target, signed.entry.target) ||
-            binding.entry.data !== signed.entry.data || binding.entry.value !== signed.entry.value) {
-          throw new Error('The saved launch quote does not match its signed destination.')
+        const observed = await observeDestination(signed, bindings)
+        if (observed.kind === 'done') continue
+        if (observed.kind === 'unreadable') {
+          held = true
+          allDone = false
+          allRemainingRetryable = false
+          await status(signed.chainId, { phase: 'uncertain', txHash: observed.hash, error: observed.message })
+          continue
         }
-        // A record's chain/request is provider input. Only the quote's bound UUID identifies its destination.
-        const matching = original.records.filter(record =>
-          String(record.tx_uuid ?? '').toLowerCase() === binding.txUuid.toLowerCase())
-        if (matching.length > 1) throw new Error('Relayr returned conflicting destination records.')
-        const hash = current.statuses[signed.chainId]?.txHash ??
-          (matching[0] ? relayrDestinationHash(matching[0]) : null)
-        /** Why the destination is not proven, when a hash names one. */
-        let unproven: unknown = null
-        if (hash) {
-          let receipt: TransactionReceipt | undefined
-          try {
-            receipt = await verifyRelayrDestination(client, { entry: signed.entry, hash })
-          } catch (error) {
-            unproven = error
-          }
-          if (receipt) {
-            try {
-              await verifyCreatedLaunchMultisigs(client, current.plans[signed.chainId], receipt.blockNumber)
-              const projectId = projectIdFromReceipt(receipt, signed.chainId as JBChainId)
-              if (!projectId) throw new Error('The launch confirmed but its project ID could not be verified.')
-              assertRulesetReceiptOrder(signed.chainId, projectId, resolveStages(current.plans[signed.chainId]).length, receipt)
-              await status(signed.chainId, { phase: 'done', txHash: hash, projectId })
-            } catch (error) {
-              held = true
-              allDone = false
-              allRemainingRetryable = false
-              await status(signed.chainId, { phase: 'uncertain', txHash: hash,
-                error: error instanceof Error ? error.message : 'Destination confirmation is unavailable.' })
-            }
-            continue
-          }
-        }
+        const { hash, unproven } = observed
         // Ruling R114: an unproven destination is classified at a canonical
         // finalized block, whatever Relayr reports. An unavailable RPC cannot
         // prove absence of execution, and a nonce that moved means the
@@ -482,13 +510,17 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
         const resumed = journal
         try {
           let reverted = false
-          await proveSavedRelayrPayment(relayrChainClient, resumed.payments, account, () => {
+          const confirmed = await proveSavedRelayrPayment(relayrChainClient, resumed.payments, account, () => {
             advanceRelayrLaunch(resumed, { type: 'reverted' })
             reverted = true
           }).catch(async (error: unknown) => {
             if (reverted) await persist()
             throw error
           })
+          if (confirmed && resumed.phase === 'submitted') {
+            advanceRelayrLaunch(resumed, { type: 'executing' })
+            await persist()
+          }
         } catch (error) {
           if (!(error instanceof RelayrProofError) || error instanceof RelayrPaymentRevertedError) throw error
           // The saved hash is another transaction, which no later resume can change. Once every request of the
@@ -503,10 +535,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
       }
       onProgress('Checking the original payment and destination transactions. No new payment will be requested.')
       try {
-        const records = await relayrPoll(journal.quote!.bundle_uuid, journal.signed.length, async records => {
-          journal!.records = records
-          await persist()
-        }, 2_500, 15_000)
+        const records = await relayrPoll(journal.quote!.bundle_uuid, journal.signed.length, observeRecords, 2_500, 15_000)
         journal.records = records
         await persist()
       } catch { /* Provider failure labels and timeouts still require independent onchain reconciliation. */ }
@@ -769,6 +798,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
           advanceRelayrLaunch(journal!, { type: 'sending' })
           await persist() // reload during the wallet prompt cannot silently pay again
           sending = true
+          onProgress(`Waiting for your wallet to return the payment transaction on ${chainName(paymentChainId)}.`)
         },
         // Nothing was sent after the marker was saved: the quote is unpaid again, or stays on its retry rule.
         onUnsent: async () => {
@@ -782,6 +812,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
           sending = false
           advanceRelayrLaunch(journal!, { type: 'sent', payments })
           await persist()
+          onProgress(`Payment submitted on ${chainName(paymentChainId)}. Confirming onchain…`)
         },
         onConfirming: onProgress,
       }))
@@ -794,10 +825,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
     await persist()
     onProgress('Payment confirmed. Checking each destination launch onchain.')
     try {
-      journal.records = await relayrPoll(journal.quote!.bundle_uuid, journal.signed.length, async records => {
-        journal!.records = records
-        await persist()
-      })
+      journal.records = await relayrPoll(journal.quote!.bundle_uuid, journal.signed.length, observeRecords)
     } catch { /* Reconcile exact receipts even when the provider calls the bundle failed. */ }
     await persist()
     if (!(await reconcile())) {

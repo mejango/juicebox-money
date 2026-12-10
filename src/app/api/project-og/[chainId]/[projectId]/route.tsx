@@ -25,6 +25,7 @@ sharp.cache(false)
 export const runtime = 'nodejs'
 
 const CARD_CACHE_HEADERS = { 'cache-control': 'public, max-age=300, s-maxage=300' }
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
 const LOGO_MAX_BYTES = 8 * 1024 * 1024
 const LOGO_MAX_SVG_BYTES = 256_000
 const LOGO_MAX_PIXELS = 4096 * 4096
@@ -76,7 +77,9 @@ async function logoDataUri(source: string | null, itemArtwork: boolean): Promise
       bytes = Buffer.from(body.buffer)
     }
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) return null // gzip: a compressed SVG
-    const svg = /<svg/iu.test(new TextDecoder('latin1').decode(bytes.subarray(0, 1024)))
+    // PNG provenance chunks can contain an SVG thumbnail or icon before the pixel data.
+    const pngInput = bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+    const svg = !pngInput && /<svg/iu.test(new TextDecoder('latin1').decode(bytes.subarray(0, 1024)))
     if (svg) {
       if (bytes.length > LOGO_MAX_SVG_BYTES) return null
       // Some collectible SVGs color paths through a stylesheet containing only class-to-hex-fill

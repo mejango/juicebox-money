@@ -1113,6 +1113,13 @@ describe('Relayr polling and resume semantics', () => {
     expect(updates).toHaveBeenCalledTimes(2)
   })
 
+  it('finishes polling when the caller verified every destination while the provider still reports pending', async () => {
+    const record = { tx_uuid: 'one', status: { state: 'pending' } }
+    vi.mocked(fetch).mockResolvedValueOnce(response({ bundle_uuid: 'bundle', transactions: [record] }))
+    await expect(relayrPoll('bundle', 1, () => true, 0, 1_000)).resolves.toEqual([record])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('turns a failed destination into a non-retryable terminal error', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       response({ bundle_uuid: 'bundle', transactions: [{ status: { state: 'failed' } }] }),

@@ -1,3 +1,4 @@
+import { MAX_TOKEN_SYMBOL_LENGTH, normalizeProjectTokenSymbol } from './project-token-symbol'
 import { readWalletSplit } from '@/lib/splits-types'
 import type { DraftItem } from '@/components/create/StoreEditor'
 import type { DraftSplit } from '@/components/create/SplitsEditor'
@@ -361,7 +362,7 @@ export function parseDraft(text: string): CreateDraft {
     flavor,
     ...(savedRules ? { savedRules } : {}),
     name: str(d.name, 100),
-    ticker: str(d.ticker, 11).toUpperCase().replace(/[^A-Z0-9]/g, ''),
+    ticker: normalizeProjectTokenSymbol(d.ticker),
     tagline: str(d.tagline, 100),
     description: str(d.description, 10000),
     payNotice: str(d.payNotice, 1000),
@@ -422,7 +423,7 @@ export function parseDraft(text: string): CreateDraft {
       const c = (d.storeConfig ?? {}) as Record<string, unknown>
       return {
         collectionName: str(c.collectionName, 100),
-        collectionSymbol: str(c.collectionSymbol, 11),
+        collectionSymbol: str(c.collectionSymbol, MAX_TOKEN_SYMBOL_LENGTH),
         preventOverspending: bool(c.preventOverspending),
         noNewTiersWithReserves: bool(c.noNewTiersWithReserves),
         noNewTiersWithVotes: bool(c.noNewTiersWithVotes),

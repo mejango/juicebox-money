@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { crc32 } from 'node:zlib'
 import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -100,6 +101,23 @@ describe('project card rendering', () => {
     expect((await readItem()).status).toBe(404)
     mocks.item.mockRejectedValue(new Error('offline'))
     expect((await readItem()).status).toBe(503)
+  })
+
+  it('renders a PNG containing SVG text in its provenance metadata', async () => {
+    const color = [228, 54, 163]
+    const original = await sharp({ create: { width: 40, height: 40, channels: 3, background: { r: color[0], g: color[1], b: color[2] } } }).png().toBuffer()
+    const chunk = Buffer.from('tEXtProvenance\0<svg/>')
+    const size = Buffer.alloc(4)
+    size.writeUInt32BE(chunk.length - 4)
+    const checksum = Buffer.alloc(4)
+    checksum.writeUInt32BE(crc32(chunk))
+    const poster = Buffer.concat([original.subarray(0, 33), size, chunk, checksum, original.subarray(33)])
+    const raw = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input) === 'https://juicebox.center/ipfs/poster'
+      ? Promise.resolve(new Response(poster))
+      : raw(input, init))
+    const card = await png({ ...quiet, name: 'Believe In Something', logoUri: 'ipfs://poster' })
+    expect([...await sharp(card).extract({ left: 934, top: 280, width: 1, height: 1 }).removeAlpha().raw().toBuffer()]).toEqual(color)
   })
 
   it('serves the explorer the same identity as its image without stats or artwork reads', async () => {

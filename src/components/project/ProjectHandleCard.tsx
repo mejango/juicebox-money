@@ -68,6 +68,8 @@ class HandleClaimCompletedExternally extends Error {}
 const DEFAULT_SITE_ORIGIN = (
   process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'
 ).replace(/\/+$/u, '')
+const NO_DIRECT_RESOLVER = 'The Juicebox handle contract uses the ENSv1 registry. It has no resolver for this name. Names that resolve only through ENSv2 or a parent name cannot be used as project handles yet.'
+const UNREADABLE_ENS_RECORD = 'Could not verify the ENS record on Ethereum.'
 const PROJECT_HANDLE_DRAFT_PREFIX = 'jbm-project-handle-draft-v1'
 
 function projectHandleDraftKey(
@@ -425,11 +427,10 @@ export function ProjectHandleCard({
       )
       const resolver = currentState.resolver
       if (!resolver) {
-        throw new Error(
-          `${normalized.ensName} has no resolver. Set one in the ENS manager before adding its Juicebox record.`,
-        )
+        throw new Error(NO_DIRECT_RESOLVER)
       }
       const current = currentState.textRecord
+      if (current === null) throw new Error(UNREADABLE_ENS_RECORD)
       if (current === expectedRecord) {
         setPendingSafe(null)
         setProgress('ENS record already matches this project.')
@@ -480,6 +481,7 @@ export function ProjectHandleCard({
             'The ENS resolver changed. Review the record update again.',
           )
         }
+        if (latest.textRecord === null) throw new Error(UNREADABLE_ENS_RECORD)
         await simulateStateChangingTransaction(client, {
           from: writeAuthority,
           to: request.target,
@@ -885,7 +887,9 @@ export function ProjectHandleCard({
     ? normalized?.handle
     : (current?.verifiedHandle ?? current?.claimedHandle)
   const displayedProjectUrl = `${siteOrigin}/@${displayedHandle ?? '<handle>'}`
-  const textMatches = previewQuery.data?.textRecord === expectedRecord
+  const preview = previewQuery.data
+  const previewUnavailable = previewQuery.isError || (!!preview?.resolver && preview.textRecord === null)
+  const textMatches = !previewUnavailable && preview?.textRecord === expectedRecord
   const setupPhase = normalized
     ? projectHandleSetupPhase({
         expectedRecord,
@@ -932,8 +936,8 @@ export function ProjectHandleCard({
   const setupDisabled =
     dialogLocked ||
     !normalized ||
-    previewQuery.isLoading ||
-    !previewQuery.data?.resolver ||
+    previewUnavailable ||
+    !preview?.resolver ||
     alreadyVerified ||
     (setupPhase === 'authority-claim' && crossChainAuthorityBlocked)
   const setupStepIndex =
@@ -1107,20 +1111,25 @@ export function ProjectHandleCard({
                     ENS record: <span className="font-mono">{PROJECT_HANDLE_TEXT_KEY}</span>{' '}
                     = <span className="font-mono">{expectedRecord}</span>
                   </p>
-                  <p>
-                    Current value:{' '}
-                    <span className={textMatches ? 'text-melon-700' : 'text-amber-700'}>
-                      {previewQuery.isLoading
-                        ? 'Checking…'
-                        : (previewQuery.data?.textRecord ?? 'Not set')}
-                    </span>
-                  </p>
-                  {!previewQuery.isLoading && !previewQuery.data?.resolver ? (
+                  {previewUnavailable ? (
                     <p className="text-amber-700">
-                      This name has no resolver. Set one in the ENS manager first;
-                      this app will not replace it.
+                      {UNREADABLE_ENS_RECORD}{' '}
+                      <button type="button" className="text-bluebs-600 underline" disabled={previewQuery.isFetching} onClick={() => void previewQuery.refetch()}>
+                        {previewQuery.isFetching ? 'Checking…' : 'Try again'}
+                      </button>
                     </p>
-                  ) : null}
+                  ) : !preview ? (
+                    <p>Checking the ENS record…</p>
+                  ) : !preview.resolver ? (
+                    <p className="text-amber-700">{NO_DIRECT_RESOLVER}</p>
+                  ) : (
+                    <p>
+                      Current value:{' '}
+                      <span className={textMatches ? 'text-melon-700' : 'text-amber-700'}>
+                        {preview.textRecord || 'Not set'}
+                      </span>
+                    </p>
+                  )}
                   <p>
                     <a
                       href={`https://app.ens.domains/${encodeURIComponent(normalized.ensName)}`}

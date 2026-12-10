@@ -1135,6 +1135,19 @@ export type ShopProjectRef = {
   projectId: number
 }
 
+/** Locate a candidate receipt. The hook's AddTier log is the source of its configuration. */
+export async function getShopTierCreationTx(chainId: number, hook: string, tierId: number, signal?: AbortSignal) {
+  const data = await bendystraw<{ addNftTierEvents: { items: { txHash: `0x${string}` }[] } }>(
+    `query($chainId: Int!, $hook: String!, $tierId: Int!) {
+      addNftTierEvents(where: { version: 6, chainId: $chainId, hook: $hook, tierId: $tierId }, limit: 1) {
+        items { txHash }
+      }
+    }`,
+    { chainId, hook: hook.toLowerCase(), tierId }, { chainId, signal },
+  )
+  return data.addNftTierEvents.items[0]?.txHash
+}
+
 export type BsShopPurchase = {
   chainId: number
   projectId: number

@@ -1,3 +1,4 @@
+import { isProjectTokenSymbol, TOKEN_SYMBOL_INSTRUCTIONS } from './project-token-symbol'
 import {
   JBCoreContracts,
   jbV6ContractAddress,
@@ -88,9 +89,6 @@ export function buildSetUriTx({
   }
 }
 
-/** Token symbols: 1–8 uppercase letters/digits. */
-export const TOKEN_SYMBOL_RE = /^[A-Z0-9]{1,8}$/
-
 /** A random CREATE2 salt (32 bytes). */
 export function randomSalt(): Hex {
   return toHex(crypto.getRandomValues(new Uint8Array(32)))
@@ -179,8 +177,8 @@ export function buildDeployTokenRequest({
 }): V6DeployErc20TxRequest {
   const trimmedName = name.trim()
   if (!trimmedName) throw new Error('Give your token a name.')
-  if (!TOKEN_SYMBOL_RE.test(symbol)) {
-    throw new Error('Symbols are 1–8 uppercase letters or digits.')
+  if (!isProjectTokenSymbol(symbol)) {
+    throw new Error(TOKEN_SYMBOL_INSTRUCTIONS)
   }
   const request = buildDeployErc20Tx({
     chainId,

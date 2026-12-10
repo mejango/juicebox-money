@@ -59,6 +59,8 @@ describe('review serialization', () => {
     expect(prompt).toContain(`https://etherscan.io/address/${TARGET}`)
     expect(prompt).toContain(`https://optimistic.etherscan.io/address/${RECIPIENT}`)
     expect(prompt).toContain('SAFE TO SIGN / DO NOT SIGN / NEEDS MORE INFO')
+    expect(prompt).toContain('Determine the signing route from the signatures, calls and verified contracts.')
+    expect(prompt).toContain('Never ask me to identify the signing route.')
   })
 })
 

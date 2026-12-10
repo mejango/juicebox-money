@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AUDIT_PROMPT } from '@/lib/audit-prompt'
 import { COPY_BLOCKED_MESSAGE, ManualCopyField } from './ManualCopyField'
 
 const TRANSACTION_AUDIT_PROMPT = `Audit this exact transaction built by Juicebox Money against the current Juicebox V6 contracts.
@@ -19,12 +18,11 @@ Decode the calldata with the current deployed ABI. Verify the chain, target, fun
 
 Use only current Juicebox V6 sources. Return: decoded call; expected state changes; discrepancies; exploitable risks; exact source links; and a final verdict of safe to sign, unsafe to sign, or insufficient information. Do not infer missing fields.`
 
-const PROMPTS = [
-  { id: 'system', label: 'Full app + protocol audit prompt', prompt: AUDIT_PROMPT },
-  { id: 'transaction', label: 'Single transaction audit prompt', prompt: TRANSACTION_AUDIT_PROMPT },
-] as const
-
-export function AuditPromptActions() {
+export function AuditPromptActions({ systemPrompt }: { systemPrompt: string }) {
+  const prompts = [
+    { id: 'system', label: 'Full app + protocol audit prompt', prompt: systemPrompt },
+    { id: 'transaction', label: 'Single transaction audit prompt', prompt: TRANSACTION_AUDIT_PROMPT },
+  ]
   const [copied, setCopied] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -38,7 +36,7 @@ export function AuditPromptActions() {
 
   return (
     <div className="divide-y divide-smoke-200 border-y border-smoke-200">
-      {PROMPTS.map(item => (
+      {prompts.map(item => (
         <div key={item.id}>
           <button
             type="button"

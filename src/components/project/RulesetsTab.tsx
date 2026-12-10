@@ -1,5 +1,7 @@
 "use client";
 
+import { rulesetHookIdentity, rulesetExtraHook, rulesetShop } from "@/lib/ruleset-data-hook";
+import { AddressLink } from "@/components/ui/AddressLink";
 import { projectDisplayKey } from '@/lib/project-display-cache'
 
 import {
@@ -26,7 +28,7 @@ import { getPublicClient } from "@wagmi/core";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { editReservedSplitsHash, useTabHashAction } from "@/components/project/Tabs";
-import { zeroAddress, type PublicClient } from "viem";
+import { zeroAddress, type Address, type PublicClient } from "viem";
 import { SplitRecipient } from "@/components/project/SplitRecipient";
 import { usePublicClient } from "wagmi";
 import { ChainIcon } from "@/components/ChainIcon";
@@ -102,6 +104,7 @@ type RuleRow = {
   label: string;
   value: string;
   hint?: string;
+  address?: Address;
 };
 
 type RulesetSyncField = {
@@ -125,11 +128,11 @@ type ChainRulesetSnapshot = {
  * blocks, and an auto-cycling weight can legitimately be at a different live
  * point while the rules themselves remain identical.
  */
-function rulesetSyncFields(entry: JBRulesetWithMetadata): RulesetSyncField[] {
+function rulesetSyncFields(entry: JBRulesetWithMetadata, chainId: JBChainId): RulesetSyncField[] {
   const { ruleset: r, metadata: m } = entry;
   const dataHook = String(m.dataHook ?? zeroAddress);
   const hookValue =
-    dataHook.toLowerCase() === zeroAddress ? "None" : truncateAddress(dataHook);
+    dataHook.toLowerCase() === zeroAddress ? "None" : rulesetHookIdentity(chainId, dataHook).name;
 
   return [
     {
@@ -280,7 +283,7 @@ function RulesetChainStatus({
 
   const fieldsByChain = verified.map((snapshot) => ({
     ...snapshot,
-    fields: rulesetSyncFields(snapshot.ruleset),
+    fields: rulesetSyncFields(snapshot.ruleset, snapshot.chainId),
   }));
   const baseline = fieldsByChain[0].fields;
   const differences = baseline.filter((field) =>
@@ -350,7 +353,9 @@ function RulesetChainStatus({
                       {chainName(snapshot.chainId)}:
                     </span>
                     <span className="text-xs font-medium text-ink">
-                      {value ?? "—"}
+                      {field.key === "dataHook" && snapshot.ruleset.metadata.dataHook && snapshot.ruleset.metadata.dataHook !== zeroAddress ? (
+                        <HookContract name={value ?? "Unrecognized data hook"} address={snapshot.ruleset.metadata.dataHook} chainId={snapshot.chainId} />
+                      ) : value ?? "—"}
                     </span>
                   </div>
                 );
@@ -484,7 +489,7 @@ function ruleRows(
       label: "Add price sources",
       value: m.allowAddPriceFeed ? "Allowed" : "Not allowed",
     },
-    ...dataHookRows(m),
+    ...dataHookRows(m, chainId),
   ];
 }
 
@@ -493,14 +498,17 @@ function ruleRows(
  * payment mints and what a cash out returns, so a visitor checking the rules
  * sees it beside them, not only in the cross-chain comparison.
  */
-export function dataHookRows(m: JBRulesetWithMetadata["metadata"]): RuleRow[] {
-  const dataHook = String(m.dataHook ?? zeroAddress);
+export function dataHookRows(m: JBRulesetWithMetadata["metadata"], chainId: JBChainId): RuleRow[] {
+  const dataHook = m.dataHook ?? zeroAddress;
+  const identity = rulesetHookIdentity(chainId, dataHook);
   const none = dataHook.toLowerCase() === zeroAddress;
   return [
     {
       section: "Other rules",
       label: "Data hook",
-      value: none ? "None" : dataHook,
+      value: identity.name,
+      address: none ? undefined : dataHook,
+      hint: identity.description,
     },
     {
       section: "Other rules",
@@ -518,6 +526,48 @@ export function dataHookRows(m: JBRulesetWithMetadata["metadata"]): RuleRow[] {
       value: m.scopeCashOutsToLocalBalances ? "No, this chain only" : "Yes",
     },
   ];
+}
+
+function HookContract({ name, chainId, address }: { name: string; chainId: JBChainId; address: Address }) {
+  return <AddressLink address={address} chainId={chainId} explorer title={address}>
+    {name} <span className="whitespace-nowrap text-xs font-normal underline decoration-smoke-300 underline-offset-2">{truncateAddress(address)}</span>
+  </AddressLink>;
+}
+
+function hookActions(pay: boolean, cashOut: boolean) {
+  return pay && cashOut ? "payments and cash outs" : pay ? "payments" : cashOut ? "cash outs" : null;
+}
+
+function OmnichainHookDetails({ entry, client, chainId, projectId }: {
+  entry: JBRulesetWithMetadata; client?: PublicClient; chainId: JBChainId; projectId: number;
+}) {
+  const { dataHook, useDataHookForPay: pay, useDataHookForCashOut: cashOut, scopeCashOutsToLocalBalances } = entry.metadata;
+  const id = BigInt(entry.ruleset.id);
+  const query = useQuery({
+    queryKey: [...projectDisplayKey({ chainId, projectId: BigInt(projectId) }, "rulesetHookSettings"), entry.ruleset.id, dataHook],
+    enabled: !!client,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [shop, extra] = await Promise.all([
+        rulesetShop(client!, dataHook, BigInt(projectId), id),
+        rulesetExtraHook(client!, dataHook, BigInt(projectId), id),
+      ]);
+      return { shop, extra };
+    },
+  });
+  if (!query.data) return query.isError
+    ? <>Hook settings unavailable. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></>
+    : <>Reading this ruleset’s hook settings…</>;
+  const { shop, extra } = query.data;
+  const shopCashOut = shop[0] !== zeroAddress && shop[1];
+  const shopActions = shop[0] === zeroAddress ? null : hookActions(pay, cashOut && shopCashOut);
+  const extraActions = extra.dataHook === zeroAddress ? null : hookActions(pay && extra.useDataHookForPay, cashOut && !shopCashOut && extra.useDataHookForCashOut);
+  return <>
+    {shopActions ? <span className="block"><HookContract name="NFT shop" chainId={chainId} address={shop[0]} /> {pay && cashOut && shopCashOut ? "can issue items on payments and redeem them on cash outs." : pay ? "can issue items on payments." : "can redeem items on cash outs."}</span> : null}
+    {extraActions ? <span className="block"><HookContract name={rulesetHookIdentity(chainId, extra.dataHook).name} chainId={chainId} address={extra.dataHook} /> handles {extraActions}.</span> : null}
+    {cashOut && !shopCashOut && !scopeCashOutsToLocalBalances ? <span className="block">Cash outs include supply and surplus from linked chains.</span> : null}
+    {!shopActions && !extraActions ? <span className="block">No additional hooks handle payments or cash outs in this ruleset.</span> : null}
+  </>;
 }
 
 export function formatLimits(
@@ -862,7 +912,7 @@ export function RulesetsTab({
     ? ruleRows(upcoming.data, chainId, sym, contexts)
         .map((row, i) => ({ row, from: currentRows[i] }))
         .filter(
-          ({ row, from }) => row.label !== "Start" && row.value !== from.value,
+          ({ row, from }) => row.label !== "Start" && (row.value !== from.value || row.address?.toLowerCase() !== from.address?.toLowerCase()),
         )
     : [];
 
@@ -954,7 +1004,7 @@ export function RulesetsTab({
             <ul className="mt-1.5 space-y-1">
               {upcomingChanges.map(({ row, from }) => (
                 <li key={`${row.section}-${row.label}`}>
-                  {row.label}: {from.value} → {row.value}
+                  {row.label}: {from.address ? <HookContract name={from.value} chainId={chainId} address={from.address} /> : from.value} → {row.address ? <HookContract name={row.value} chainId={chainId} address={row.address} /> : row.value}
                 </li>
               ))}
             </ul>
@@ -1130,8 +1180,10 @@ export function RulesetsTab({
                 <StackedRule
                   key={row.label}
                   label={row.label}
-                  value={row.value}
-                  hint={row.hint}
+                  value={row.address ? <HookContract name={row.value} chainId={chainId} address={row.address} /> : row.value}
+                  hint={row.address && rulesetHookIdentity(chainId, row.address).contract === "JBOmnichainDeployer" ? (
+                    <OmnichainHookDetails chainId={chainId} projectId={projectId} entry={selected.data} client={publicClient} />
+                  ) : row.hint}
                 />
               ))}
           </dl>

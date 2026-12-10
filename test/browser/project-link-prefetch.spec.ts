@@ -77,3 +77,54 @@ test('home settles with more than four project links in view', async ({
     'project routes must not be prefetched',
   ).toEqual([])
 })
+
+test('Latest activity opens its project and shows feedback while the route is pending', async ({ page }) => {
+  await page.goto('/')
+  const row = page.locator('#home-activity-panel li').filter({ hasText: 'Browser Fixture Project' }).first()
+  const project = row.getByRole('link', { name: 'Browser Fixture Project', exact: true })
+  await expect(project).toBeVisible()
+  await row.scrollIntoViewIfNeeded()
+  const path = await project.getAttribute('href')
+  if (!path) throw new Error('Missing activity project link')
+
+  // The account and explorer sit above the stretched project link.
+  const secondary = row.locator('a[href^="/account/"], a[target="_blank"]')
+  await expect(secondary).toHaveCount(3)
+  for (const link of await secondary.all()) {
+    await expect(link).toBeVisible()
+    expect(await link.evaluate(anchor => {
+      const box = anchor.getBoundingClientRect()
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('a') === anchor
+    })).toBe(true)
+  }
+
+  // A modified click passes through Next to the browser's native link action.
+  // Suppress that default only after observing it so no second tab is required.
+  await page.evaluate(() => document.addEventListener('click', event => {
+    document.documentElement.dataset.projectClickHandled = String(event.defaultPrevented)
+    event.preventDefault()
+  }, { once: true }))
+  await project.click({ modifiers: ['ControlOrMeta'] })
+  await expect(page.locator('html')).toHaveAttribute('data-project-click-handled', 'false')
+
+  let release!: () => void
+  const paused = new Promise<void>(resolve => { release = resolve })
+  await page.route(url => url.pathname === path, async route => {
+    await paused
+    await route.continue()
+  })
+  try {
+    // Row padding used to highlight on hover without opening anything.
+    await row.click({ position: { x: 6, y: 6 } })
+    await expect(row.getByText('Opening Browser Fixture Project…')).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page).toHaveURL(url => url.pathname === path)
+  await expect(page.getByRole('heading', { name: 'Browser Fixture Project', exact: true })).toBeVisible()
+
+  await page.goBack()
+  await project.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === path)
+})

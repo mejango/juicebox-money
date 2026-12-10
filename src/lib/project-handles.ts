@@ -501,8 +501,7 @@ export async function readDirectEnsProjectRecord(
         functionName: 'resolver',
         args: [node],
         ...block,
-      })
-      .catch(() => null),
+      }),
     client
       .readContract({
         address: ENS_REGISTRY_ADDRESS,
@@ -512,7 +511,7 @@ export async function readDirectEnsProjectRecord(
         ...block,
       })
       .catch(() => null),
-  ])) as [Address | null, Address | null]
+  ])) as [Address, Address | null]
   let controller = registryOwner
   if (
     registryOwner?.toLowerCase() === ENS_NAME_WRAPPER_ADDRESS.toLowerCase()
@@ -528,7 +527,7 @@ export async function readDirectEnsProjectRecord(
       .catch(() => null)) as Address | null
   }
   if (controller === zeroAddress) controller = null
-  if (!resolver || resolver === zeroAddress) {
+  if (resolver === zeroAddress) {
     return { resolver: null, controller, textRecord: null }
   }
   const textRecord = await readDirectEnsText(

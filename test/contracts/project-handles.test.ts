@@ -2,6 +2,7 @@ import {
   decodeFunctionData,
   encodeFunctionData,
   encodeFunctionResult,
+  zeroAddress,
   type Address,
   type PublicClient,
 } from 'viem'
@@ -539,6 +540,14 @@ describe('live handle authorities', () => {
     expect(readContract).toHaveBeenCalledWith(
       expect.objectContaining({ blockNumber: 123n }),
     )
+  })
+
+  it('reserves an absent direct resolver for a successful zero-address read', async () => {
+    const readContract = vi.fn().mockRejectedValue(new Error('RPC unavailable'))
+    const client = { getBlockNumber: async () => 123n, readContract } as unknown as PublicClient
+    await expect(readDirectEnsProjectRecord(client, 'glamsterdamned.eth')).rejects.toThrow('RPC unavailable')
+    readContract.mockResolvedValue(zeroAddress)
+    await expect(readDirectEnsProjectRecord(client, 'glamsterdamned.eth')).resolves.toEqual({ resolver: null, controller: null, textRecord: null })
   })
 
   it('rejects oversized resolver returndata before ABI decoding', async () => {
