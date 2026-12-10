@@ -956,3 +956,29 @@ The cutout retains the original 396 × 396 canvas, character, falling pieces and
 ### Review
 
 Updated the payer’s share message and verified the matching Work Station example. All six receipt tests pass, including native sharing, clipboard fallback, no amount or items, and a purchase delivered to another wallet.
+
+## Plan refinement
+
+- **Objective:** Use “paid” and “got a Work Station” in the Juicebox share post.
+- **System fit:** Update the existing receipt and its private preview.
+- **Reuse and simplicity:** Keep the existing item list, currency and gift handling.
+- **Evidence and unknowns:** User supplied the exact two wording preferences.
+- **Verification:** Check a single purchase, counted items, plain and gift posts against the receipt tests.
+- **Resource budget:** Change the template, assertions and gallery example only.
+
+## Plan refinement
+
+- **Objective:** Show the exact confirmed payment post in a share sheet before it leaves the app. Keep receipt metadata upper left, center artwork and captions, and place receipt, payment-sharing and item-sharing actions on the right.
+- **System fit:** Both payment entry points use ProjectPaymentReceipt. Reuse its confirmed amount, chain transaction link and awarded tiers. Use the existing ModalShell and ShareButton for accessible dialogs, copy feedback and native sharing.
+- **Reuse and simplicity:** Keep the layout scoped to these three surfaces. Reuse one artwork list, one post string and existing copy recovery. Item actions are Copy link, Post on X and More options. Offer Email inside More options when the native chooser is unavailable.
+- **Evidence and unknowns:** Match the supplied Work Station sentence. Handle no amount, project-received-only amounts, multiple quantities and gifts without implying unverified spending or receipt by the payer.
+- **Verification:** Test open, exact preview, copy including its verified link, dismissal, native share cancellation, gifts, item sharing and clipboard denial. Check 320px and desktop layout, production build and route budgets.
+- **Resource budget:** Use focused receipt/item tests and the existing Chromium fixture before the production checks.
+
+- [x] Implement and verify confirmed receipt and item sharing feedback.
+
+### Review
+
+The confirmed receipt opens the real Share payment sheet. Its displayed sentence and verified explorer transaction match the copied and native post. Single, counted, gifted and missing-item receipts use their own confirmed facts. Item sharing exposes Copy link, Post on X and More options, with Email available when the native chooser is absent. The artwork and caption center within each column at their natural ratio, and the action groups align right.
+
+All 170 scoped receipt, ordinary checkout, native recovery and shop tests passed. Chromium verified the rendered layouts at 320 and 600 pixels, including a grid of portrait, panorama and thumbnail art, and the real Escape focus return. It also verified the item sheet at 320 and 870 pixels and opened its Email fallback. The production build, TypeScript, source invariants, changed-file ESLint and route budgets passed. The project route is 550.4 KiB gzipped and all scripts total 1997.7 KiB. The local dependency symlink produces the existing Next standalone file-tracing warning.

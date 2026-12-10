@@ -143,7 +143,16 @@ describe('item details', () => {
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
     expect(writeText).toHaveBeenCalledWith(link.href)
     expect(share).not.toHaveBeenCalled()
-    expect([...host.querySelectorAll('dialog button')].some(button => button.textContent === 'Share…')).toBe(true)
+    const x = host.querySelector<HTMLAnchorElement>('dialog a[target="_blank"]')!
+    expect(x.textContent).toBe('Post on X')
+    expect(new URL(x.href).searchParams.get('url')).toBe(link.href)
+    expect(new URL(x.href).searchParams.get('text')).toBe('Work Station')
+    const options = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'More options')!
+    await act(async () => options.click())
+    expect(share).toHaveBeenCalledWith({ title: 'Work Station', text: 'Work Station', url: link.href })
+    share.mockRejectedValueOnce(new Error('Share unavailable'))
+    await act(async () => options.click())
+    expect(decodeURIComponent(host.querySelector<HTMLAnchorElement>('dialog a[href^="mailto:"]')!.href)).toContain(link.href)
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close item details"]')!.click())
     expect(location.search).toBe('')

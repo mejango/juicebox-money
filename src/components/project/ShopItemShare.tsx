@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ShareButton } from '@/components/ShareButton'
+import { ShareActions } from '@/components/ShareActions'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { shopItemHref, shopItemQuery } from '@/lib/shop-item-link'
 
@@ -12,7 +12,7 @@ export function ShopItemShare({ chainId, projectId, hook, tierId, name, price, o
   const href = shopItemHref(chainId, projectId, hook, tierId)
   return (
     <ModalShell title="Share item" onClose={onClose} maxWidth="max-w-xl"
-      footer={<div className="flex flex-wrap items-center gap-2"><ShareButton label="Share…" copyLink title={name} text={name} url={href} className="btn-primary min-h-11 px-5" /></div>}>
+      footer={<ShareActions mode="item" title={name} text={name} url={href} />}>
       {imageFailed ? (
         <div className="rounded-lg border border-smoke-200 bg-bone p-5">
           <p className="wrap-anywhere font-agrandir text-2xl font-medium text-ink">{name}</p>

@@ -113,6 +113,7 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 
 - The legacy 404 orange belongs directly on Juicebox Money’s cream. Preserve its pose, falling ice and shadow when removing the oval baked into the archival illustration.
 
-- On confirmed Juicebox payment receipts, use the original carton beside the status. Left-align each received item's artwork with its caption, preserving its natural ratio and a maximum height of 176 px, including in multi-item grids. Keep the submitting status directly under the orange illustration while confirmation is pending.
+- On confirmed Juicebox payment receipts, use the original carton beside the status. Keep receipt metadata upper left. Center each received item's artwork and caption, preserving its natural ratio and a maximum height of 176 px, including in multi-item grids. Align receipt and share actions at the right. Keep the submitting status directly under the orange illustration while confirmation is pending.
 
-- Write payment shares in the payer’s voice. Use the project and actual purchase as the story, with a light Juicebox accent.
+- Write payment shares in the payer’s voice. Show the actual outgoing post before sharing. Use “Just paid” with the confirmed payer amount and “got a Work Station” for a single purchase. Attribute gifted items to the gift, and keep the visible post, clipboard and native payload consistent.
+- Shop item shares use the explicit Copy link, Post on X and More options controls. Test each one with the collection-scoped item URL.
