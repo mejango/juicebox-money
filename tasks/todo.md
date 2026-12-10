@@ -1629,3 +1629,21 @@ The real checkout with a verified SDK hold offered one fresh review for the same
 ### Review
 
 The mounted payout review reproduced the unwanted retry prompt before the fix. After a failed fee simulation, a subsequent block and a fresh read on consent, it completed through Agree & continue. All 152 affected tests passed, including mixed-receipt rendering, payout preconditions and batch execution. TypeScript, touched-file lint and the transaction inventory also passed.
+
+## Confirmed distribution feedback
+
+## Plan refinement
+
+- **Objective:** A settled distribution dialog shows the confirmed destinations, evidence and Done without asking for another signature or displaying a loading animation.
+- **System fit:** The existing batch verifies canonical receipts and journals completed calls. DistributionBatchFlow supplies its outcome, and TxProgress and TxSteps render the shared lifecycle. Existing wallet authority and recovery remain in their current owners.
+- **Reuse and simplicity:** Reuse the create flow's SVG check, verified batch status and existing transaction links. Remove the duplicate success sentence and suppress wallet instructions when the run ends.
+- **Evidence and unknowns:** Main at 872c041a forces animated text when the next action is absent and always renders instructions above step outcomes. Complete can also mean a stopped run with explicit unresolved states.
+- **Verification:** Mount the progress dialog through ongoing, mixed and final states, test distribution receipt outcomes, and inspect the rendered completed dialog at phone and desktop widths. Keep the Done action and chain evidence accessible.
+- **Resource budget:** Limit changes to existing presentation owners and focused tests, reuse the prior release's matching dependencies, and integrate with the payout notice branch for one release.
+
+- [x] Correct final-state copy, icon and status while preserving per-chain outcomes.
+- [x] Verify the mounted component and browser rendering.
+
+### Review
+
+The four focused suites passed 119 tests, including partial and reverted rows, a confirmed receipt, its explorer link, and Done. TypeScript and lint passed. Chromium resumed a saved payout using a deterministic receipt at 390px and 1280px. The confirmed dialog fit both widths with a 20px check and a 44px Done button.

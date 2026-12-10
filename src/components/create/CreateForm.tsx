@@ -147,9 +147,9 @@ import {
   type DraftStage,
 } from "./stage-draft";
 import type { ChartStage } from "@/components/project/chartUtils";
+import { CheckIcon } from "@/components/ui/CheckIcon";
 import {
   AddButton,
-  CheckIcon,
   CheckRow,
   Chevron,
   ChipButton,

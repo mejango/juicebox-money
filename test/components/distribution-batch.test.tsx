@@ -204,13 +204,15 @@ describe('distribution batch reviews and recovery', () => {
     mocks.verify.mockReturnValue(150n * 10n ** 18n)
     mocks.run.mockImplementation(async ({ verifyCompletion }) => {
       await verifyCompletion(calls[0], { status: 'success', logs: [] })
-      return { status: 'complete', calls, completedIds: [calls[0].id] }
+      return { status: 'complete', calls, completedIds: [calls[0].id], submissions: { [calls[0].id]: { kind: 'direct', hash: '0x' + 'ab'.repeat(32) } } }
     })
     const renderer = await mount('reserved')
     expect(text(renderer)).toContain('Project #17, 100 AAA')
     await click(renderer, 'Confirm test distributions')
     expect(mocks.verify).toHaveBeenCalledWith(calls[0].context, { status: 'success', logs: [] })
     expect(text(renderer)).toContain('Distributions confirmed')
+    expect(text(renderer)).not.toContain('All selected distributions')
+    expect(renderer.root.findByType('a').props.href).toBe('https://etherscan.io/tx/0x' + 'ab'.repeat(32))
     expect(text(renderer)).toContain('Project #17, 150 AAA')
     expect(text(renderer)).toContain('75 AAA (50%)')
     expect(text(renderer)).not.toContain('Project #17, 100 AAA')

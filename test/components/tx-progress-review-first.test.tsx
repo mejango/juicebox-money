@@ -55,6 +55,32 @@ describe('progress waits behind the review', () => {
     }
   })
 
+  it('finishes with static receipt details and the recorded outcome for each step', async () => {
+    let closed = false
+    const props = { title: 'Distributions confirmed', steps: [
+      { title: 'Distribute on Ethereum', status: 'Confirmed' },
+      { title: 'Distribute on Base', status: 'Confirmed' },
+    ], onClose: () => { closed = true } }
+    await draw(null, { ...props, status: 'Confirming distributions…' })
+    expect(host.querySelector('.loading-dots')).toBeTruthy()
+    await draw(null, { ...props, busy: false, complete: true, status: 'Receipt verified.' })
+    expect(host.querySelector('h2[aria-live="polite"]')?.textContent).toBe(props.title)
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Receipt verified.')
+    expect(text()).not.toContain('Your wallet will ask')
+    expect(host.querySelector('.loading-dots')).toBeNull()
+    expect(host.querySelectorAll('li[data-state="complete"] svg')).toHaveLength(2)
+    expect(host.querySelector('ol')?.textContent).toContain('Distribute on BaseConfirmed')
+    const done = [...host.querySelectorAll('button')].find(button => button.textContent === 'Done')
+    done?.click()
+    expect(closed).toBe(true)
+
+    await draw(null, { ...props, complete: true, busy: false, steps: [
+      props.steps[0], { title: 'Distribute on Base', state: 'failed', status: 'Reverted' },
+      { title: 'Distribute on Optimism', state: 'pending', status: 'Unconfirmed' },
+    ] })
+    expect([...host.querySelectorAll('li')].map(row => row.dataset.state)).toEqual(['complete', 'failed', 'pending'])
+  })
+
   it('shows everything when there is an error to read, a choice to make, or no review surface', async () => {
     await draw(false, { error: 'Nothing was sent.', busy: false })
     expect(text()).toContain('1 ETH')

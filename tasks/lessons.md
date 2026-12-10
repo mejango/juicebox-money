@@ -165,3 +165,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - When a verified earlier payment blocks a deliberate repeat purchase, name the previous success and give the payer one action to start a fresh checkout review. A change to the memo, amount or cart does not grant permission to repeat a payment. Keep pending and uncertain attempts with their original recovery.
 
 - For optional fee-token estimates, exercise a fee-bearing call with a failing read and a new block. An unavailable estimate should leave the original action and wallet consent in place. Preserve any known receipt in a partially estimated batch.
+
+- Drive the distribution receipt from verified chain outcomes. Give completed rows the app’s SVG check and leave wallet instructions and animation with the outstanding action. Test the final dialog, its transaction evidence and Done at phone and desktop widths.

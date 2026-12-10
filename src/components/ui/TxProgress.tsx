@@ -151,6 +151,7 @@ export function TxProgress({
           <div className="min-w-0">
             <h2
               id={titleId}
+              aria-live="polite"
               className="font-agrandir text-xl font-medium text-ink"
             >
               {title}
@@ -187,7 +188,7 @@ export function TxProgress({
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
               {confirming ? <PaymentProcessingArtwork /> : null}
-              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm text-bluebs-700${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</div> : null}
+              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm ${complete ? 'text-smoke-700' : 'text-bluebs-700'}${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={!complete && (busy || confirming)} /> : status}</div> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}
