@@ -1534,3 +1534,21 @@ Desktop and mobile Chromium rendered the 0.01 ETH Juicebox SOS purchase with its
 ### Review
 
 The compiled selector comparison removes three unused utilities, all matched in prose or test values. Application styles, including the locally styled guide and all source files under src, are retained. The existing thresholds are unchanged.
+
+## Keep project activity controls out of Home and Account startup
+
+## Plan refinement
+
+- **Objective:** Meet the existing Home and Account script caps on the combined release while preserving activity rendering, artwork, links, keyboard interaction and indexed data.
+- **System fit:** Home and Account only consume event grouping, summaries and amount labels. Their shared chunk currently includes the project feed's filters, shop inventory and purchased item artwork because the same module also exports the project ActivityList.
+- **Reuse and simplicity:** Separate the three feeds' existing event-summary functions from the project-only UI at a static import boundary. Keep the project feed's complete render synchronous, including server rendering and initial NFT links, and reuse the same implementations for polling and rerenders.
+- **Evidence and unknowns:** Baseline 702d7ba7 measured 349.1 KiB home and 428.6 KiB account. These routes import the summaries while the emitted shared chunk also includes the project-only gallery. A new production build is needed for exact route and total gzip.
+- **Verification:** Exercise purchase qualification, cart artwork, grouping, attribution, project filters, home and account feeds. Run lint, type checking and diff checks. The release owner runs the cumulative build and budget.
+- **Resource budget:** Use one behavior-preserving module split. No dependency or endpoint changes, extra requests, lazy form placeholder or budget increases.
+- [x] Split the shared event summaries from the project-specific activity list.
+- [x] Verify the real consumers and record the result.
+
+
+### Review
+
+All 179 focused tests passed across eleven suites, including paid and unpaid NFT mints, duplicate token IDs, collection-specific links, home and account polling, cross-chain grouping, and project streaming. TypeScript, scoped ESLint, Knip and the source invariant gate passed. A declaration comparison against 702d7ba7 confirmed the moved functions and components retained their original bodies. The combined production build owns the route and aggregate measurements.
