@@ -146,7 +146,8 @@ describe('resume-by-session entry point', () => {
       },
     })).rejects.toThrow(/lacks exact destination proof/)
 
-    expect(progress).toEqual([2])
+    // The two provider success labels carry no canonical transaction proof.
+    expect(progress).toEqual([0])
     expect(storage.getItem(`${PREFIX}authority:0xaaa`)).not.toBeNull()
   })
 

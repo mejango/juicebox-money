@@ -1442,3 +1442,26 @@ The real ERC-20 editor with a saved payment reproduced an empty progress display
 ### Review
 
 The actual editor reproduced the stalled preparing view on f3fb4e54. With the pending-payment UI update, the unobserved global review transition clears when the original run supplies structured evidence. Sixteen focused component tests and all six Chromium modal cases passed, along with TypeScript, scoped ESLint and source invariants. The 512-by-660 Chromium screenshot shows one paid Ethereum fee, one confirmed Base deployment, one Arbitrum transaction awaiting its receipt and two pending chains. In the pending state, Tab reached the funding transaction, three distinct animation frames rendered, and a timer ran. Chromium recorded zero long tasks during that sample. Wallet progress and receipts were simulated.
+
+## Submitted funding responsiveness and destination receipts
+
+## Plan refinement
+
+- **Objective:** Keep the four-chain token deployment responsive while funding or destination receipts are pending, and show each independently verified chain.
+- **System fit:** The forwarded runner retains the exact journal and funding identity. The SDK proves mined calls, the progress consumer displays each observation, and the final full-bundle verifier owns completion.
+- **Reuse and simplicity:** Reuse the existing poll timer, destination bindings and SDK receipt verifier for active and resumed sessions. Compare saved status snapshots to avoid repeated synchronous journal writes.
+- **Evidence and unknowns:** The runner writes full payment journals on repeated status observations. Capture the actual operation counts with delayed mocked receipts. The reported device has no available performance trace.
+- **Verification:** Exercise partial and contradictory records, pending proofs, unchanged polls, exact saved-payment recovery, and final verification through the existing orchestration fixture. Inspect UI recovery and distinguish a blocked UI from an unresponsive renderer.
+- **Resource budget:** Bound investigation to the forwarded runner, the normal token review and their existing tests. Use deterministic wallet and RPC fixtures without broadcasts.
+
+- [x] Measure progress and synchronous storage work, including while the submitted payment waits.
+- [x] Implement partial receipt reporting and avoid duplicate work.
+- [x] Verify successful and interrupted sessions, then integrate with the UI owner.
+
+### Review
+
+With four real signed-call shapes and a mocked wallet, a held funding receipt allowed three real timer turns with no additional progress events or journal writes. Reopening that submitted checkpoint completed all four calls using the original hash, with one payment and four signatures across both runs.
+
+Two unchanged status responses previously rewrote the journal twice and sent two UI updates on both fresh and reopened runs. Each count is now zero. A mismatched record stays unresolved, completed rows are reported independently, and final completion rechecks all four receipts. This isolates measurable repeated work. The user's original browser has no performance recording that attributes the reported hang to these writes.
+
+The eight targeted transaction suites passed all 398 cases. TypeScript, the focused ESLint check, the plan checker and whitespace checks passed.

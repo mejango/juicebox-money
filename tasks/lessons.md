@@ -151,3 +151,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - Back Office form submits should fit their label and sit at the right edge of the editor, with room to wrap beside secondary actions and a 44px tap target on phones. Verify the actual project details and token forms at both widths when changing their footer.
 
 - In a funded multichain run, give the payment one status and a named explorer link. Keep transaction identifiers in link targets or details, and use a verified destination receipt before marking its review row confirmed. A restored funding event must reveal this progress even when the current tab never opened a review.
+
+- For a signed action with several destinations, show completion from each matching canonical receipt. Repeat status polls must still check unresolved hashes while avoiding duplicate journal writes and progress renders. Test fresh and reopened payment journals with the same evidence.
