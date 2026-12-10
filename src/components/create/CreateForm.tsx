@@ -126,7 +126,6 @@ import {
 } from "@/lib/launch";
 import { LaunchTerms } from "./LaunchTerms";
 import { erc20Abi } from "viem";
-import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
 import { isStickyRow, shopSplitOk, splitOk, type DraftSplit } from "./SplitsEditor";
 import { AddressField } from "./AddressField";
 import { validateAuthorityPolicy } from "@/lib/launch-multisig";
@@ -1663,6 +1662,7 @@ export function CreateForm() {
     // This run's own outcome replaces the restored launch's notice.
     setLaunchError(null);
     const signal = pageSignal();
+    const { assertRulesetReceiptOrder } = await import("@/lib/ruleset-receipt");
     for (const chainId of selected) {
       const priorStatus = statusesRef.current[chainId];
       launchHoldRef.current = null;
