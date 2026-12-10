@@ -1330,6 +1330,7 @@ describe('Relayr polling and resume semantics', () => {
     expect(reverify).toHaveBeenCalledTimes(4)
     expect(progress.mock.calls.map(call => call[0].phase)).toEqual([
       'signing',
+      'signed',
       'quoting',
       'paying',
       'payment-submitted',
@@ -1353,9 +1354,12 @@ describe('Relayr funding choice and exact execution proof', () => {
     mocks.chainId = 84532
     const testnetCalls = TESTNETS.map(chainId => ({ ...calls[0], chainId }))
     const checkpoint = vi.fn().mockRejectedValueOnce(new Error('Completion storage failed'))
-    const options = { calls: testnetCalls, account: ALICE, pendingScope: 'four-testnets', onComplete: checkpoint }
+    const progress = vi.fn()
+    const options = { calls: testnetCalls, account: ALICE, pendingScope: 'four-testnets', onComplete: checkpoint, onProgress: progress }
     await expect(runRelayrCalls(options)).rejects.toThrow('Completion storage failed')
     expect(posts).toHaveLength(1)
+    expect(progress.mock.calls.map(([event]) => event).filter(event => ['signing', 'signed'].includes(event.phase)))
+      .toEqual(TESTNETS.flatMap((chainId, index) => ['signing', 'signed'].map(phase => ({ phase, current: index + 1, total: 4, chainId }))))
     expect(posts[0].map(entry => entry.chain)).toEqual(TESTNETS)
     expect(mocks.wallet.signTypedData.mock.calls.map(([request]) => Number(request.domain.chainId))).toEqual(TESTNETS)
     expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()

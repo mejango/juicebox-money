@@ -35,7 +35,6 @@ import {
   type WriteHoldClient,
 } from '@bananapus/nana-sdk-core/review'
 import {
-  relayrRecordChain,
   relayrSupportsChains,
   type RelayrTransactionRecord,
 } from '@bananapus/nana-sdk-core/review/relayr'
@@ -47,6 +46,7 @@ import {
   runRelayrCalls,
   type RelayrCall,
   type RelayrProgress,
+  type RelayrStepProgress,
 } from '@/lib/relayr'
 import {
   hasSafeService,
@@ -113,6 +113,7 @@ export type AuthorityProgress = {
   message: string
   /** The call in `calls` this progress sends, when it is about one; never while checking. */
   index?: number
+  relayrProgress?: RelayrStepProgress
 }
 
 export type AuthorityResult = {
@@ -555,33 +556,34 @@ export async function runAuthorityCalls({
     })
   }
 
-  const reportRelayrProgress = (progress: RelayrProgress) => {
+  const priorOutcomes: Record<number, 'confirmed' | SafeCallResult['status']> = {}
+  const confirmGroup = (group: AuthorityCall[]) => {
+    for (const call of group) priorOutcomes[calls.indexOf(call)] = 'confirmed'
+  }
+  const reportRelayrProgress = (group: AuthorityCall[], progress: RelayrProgress) => {
     let message: string
     if (progress.phase === 'signing') {
       message = `Review and sign ${progress.current}/${progress.total} chain requests…`
+    } else if (progress.phase === 'signed') {
+      message = `Signed ${progress.current}/${progress.total} chain requests.`
     } else if (progress.phase === 'quoting') {
       message = 'Getting payment options…'
+    } else if (progress.phase === 'choosing') {
+      message = 'Choose where to pay the network fees.'
     } else if (progress.phase === 'paying') {
-      message = 'Review and confirm one payment…'
+      message = `Review and confirm one payment on ${chainName(progress.payment.chain)}…`
     } else if (progress.phase === 'payment-submitted') {
-      message = `Payment submitted (${progress.paymentHash.slice(0, 10)}…) | bundle ${progress.bundleUuid}. Do not pay again.`
+      message = 'Waiting for the network payment to confirm…'
     } else if (progress.phase === 'payment-confirmed') {
-      message = `Payment confirmed | bundle ${progress.bundleUuid}. Waiting for destination chains…`
-    } else {
-      const states = progress.records.map((record, index) => {
-        const chainId = relayrRecordChain(record)
-        const chain =
-          typeof chainId === 'number'
-            ? chainName(chainId)
-            : `Call ${index + 1}`
-        const state = record.status?.state || 'Pending'
-        return `${chain}: ${state}`
-      })
-      message = `Bundle ${progress.bundleUuid} | Reported status: ${progress.done}/${progress.total} complete; checking onchain${
-        states.length ? ` | ${states.join(' | ')}` : ''
-      }`
-    }
-    onProgress?.({ kind: 'relayr', message })
+      message = 'Waiting for destination transactions…'
+    } else if (progress.phase === 'executing') {
+      message = 'Checking destination transactions onchain…'
+    } else return
+    const callIndexes = group.map(call => calls.indexOf(call))
+    onProgress?.({
+      kind: 'relayr', message, relayrProgress: { event: progress, callIndexes, priorOutcomes: { ...priorOutcomes } },
+      ...(progress.phase === 'signing' ? { index: callIndexes[progress.current - 1] } : {}),
+    })
   }
 
   let relayrGroups = 0
@@ -622,7 +624,7 @@ export async function runAuthorityCalls({
       calls: toRelayrCalls(reviewed.calls),
       account: connected,
       pendingScope: reviewed.pendingScope,
-      onProgress: reportRelayrProgress,
+      onProgress: progress => reportRelayrProgress(reviewed.calls, progress),
       paymentChainId,
       preferredPaymentChainId: startChainId,
       // A paid bundle is proven first; its calls are rechecked only once every
@@ -634,6 +636,7 @@ export async function runAuthorityCalls({
       paymentHash: recovered.paymentHash,
       records: recovered.records,
     })
+    confirmGroup(reviewed.calls)
     reviewed.recovered = true
     relayrGroups += 1
   }
@@ -719,6 +722,7 @@ export async function runAuthorityCalls({
         : null
       if (existing) {
         await call.onSafePrepared?.(existing.tx)
+        priorOutcomes[calls.indexOf(call)] = 'queued'
         safeResults.push({
           chainId: call.chainId,
           mode: 'service',
@@ -807,13 +811,13 @@ export async function runAuthorityCalls({
         throw error
       }
       await requireHeldSettlement(hold, holdClient, receipt, { calls: [sentCall] })
+      confirmGroup(group)
       directResults.push(executionHash)
       directResultDetails.push({ chainId: call.chainId, hash: executionHash })
       continue
     }
     if (reviewed.mode === 'safe') {
-      safeResults.push(
-        ...(await runSafeCalls({
+      const results = await runSafeCalls({
           signer: connected,
           calls: group.map(call => ({
             chainId: call.chainId,
@@ -831,8 +835,9 @@ export async function runAuthorityCalls({
           })),
           onProgress: (message, index) => onProgress?.({ kind: 'safe', message, index: calls.indexOf(group[index]) }),
           signal,
-        })),
-      )
+      })
+      results.forEach((result, index) => { priorOutcomes[calls.indexOf(group[index])] = result.status })
+      safeResults.push(...results)
       continue
     }
 
@@ -891,6 +896,7 @@ export async function runAuthorityCalls({
         ...(plan ? { plan } : {}),
       }, reviewedSendDeps)
       if (result.status !== 'done') throw new Error('Connected wallet changed. Review this project action again.')
+      confirmGroup(group)
       directResults.push(...result.hashes)
       // Every completed step's hash, in the group's order.
       directResultDetails.push(...result.hashes.map((hash, step) => ({ chainId: group[step].chainId, hash })))
@@ -910,9 +916,10 @@ export async function runAuthorityCalls({
       paymentChainId,
       preferredPaymentChainId: startChainId,
       pendingScope,
-      onProgress: reportRelayrProgress,
+      onProgress: progress => reportRelayrProgress(reviewed.calls, progress),
       reverify: () => reverifyRelayrGroup(reviewed.calls),
     })
+    confirmGroup(group)
     relayrResults.push({
       bundleUuid: relayrResult.quote.bundle_uuid,
       paymentHash: relayrResult.paymentHash,

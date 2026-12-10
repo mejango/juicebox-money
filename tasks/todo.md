@@ -1285,3 +1285,20 @@ Three regressions reproduced the previous review before the fix. The updated tes
 ### Review
 
 Direct multichain and executed single-chain Safe reviews show the executed chain count. Pending Safe proposals keep their multisig heading. An executed and queued pair reports one of each. All 45 tests across five files, TypeScript, scoped ESLint and whitespace checks passed.
+
+## Plan refinement
+
+- **Objective:** Keep Back Office signing rows, footer count and the separate network payment in sync across a four-network token deployment and its recovery.
+- **System fit:** The local Relayr runner knows the request ordinal, network and returned signature. The authority adapter knows which reviewed call each group member represents. The shared authority hook owns the rendered request states. The wallet and onchain execution paths retain authority.
+- **Reuse and simplicity:** Pass typed progress through the existing callback and use the existing TxStep state and status presentation. Direct sends and Safe queueing keep their existing progress and outcome semantics.
+- **Evidence and unknowns:** The adapter drops the request index while the hook defaults to step zero. A returned signature proves authorization, while a provider's destination report alone cannot prove execution. A saved funding hash alone cannot prove that it confirmed.
+- **Verification:** Reproduce four incremental wallet callbacks, interrupted and recovered progress, repeated chain IDs or mixed group order, payment selection on another network, and direct and Safe behavior. Verify shared changes with the quote and site-wide progress owners before merging and checking production.
+- **Resource budget:** Keep call ordering and signing untouched, reuse the current release workflow and combine related review changes into one client release.
+
+- [x] Preserve and display per-call authorization and payment evidence.
+- [ ] Verify the reviewed flows and the combined release.
+
+
+### Review
+
+The four-chain runner emits each signature request and its returned signature. The UI checks the signed rows, highlights the actual request and displays the separate network payment. The original signed call order identifies the destination, including mixed Safe and relayed groups. The initial five focused suites passed 307 tests. The new mixed Safe regression, deterministic browser build and scoped lint also passed.

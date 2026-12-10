@@ -13,6 +13,7 @@ import {
 import { TxSteps, type TxStep } from '@/components/ui/TxSteps'
 import { LoadingText } from '@/components/ui/LoadingText'
 import { ReviewOpenContext } from '@/components/ui/reviewOpen'
+import type { RelayrStepProgress } from '@/lib/relayr'
 import { transactionMessage } from '@/lib/transaction-message'
 
 export type TxConfirmRow = {
@@ -53,6 +54,7 @@ export function TxProgress({
   steps,
   activeIndex,
   stepsIntro,
+  relayrProgress,
   hideSteps = false,
   start,
   startKey,
@@ -75,6 +77,7 @@ export function TxProgress({
   steps: readonly TxStep[]
   activeIndex: number
   stepsIntro?: string
+  relayrProgress?: RelayrStepProgress
   /** The final wallet action has been submitted; only its confirmation is outstanding. */
   hideSteps?: boolean
   /** Starts the action once it is open and prepared; its review is the one confirmation. */
@@ -169,6 +172,8 @@ export function TxProgress({
               {children}
               {!hideSteps ? <TxSteps
                 steps={steps}
+                relayrProgress={complete ? undefined : relayrProgress}
+                stopped={!busy}
                 activeIndex={complete ? steps.length : activeIndex}
                 intro={stepsIntro}
                 className="rounded-xl border border-smoke-200 bg-white p-3"

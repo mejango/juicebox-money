@@ -139,3 +139,5 @@ Let a payer acknowledge a completed attempt’s transient feedback in the panel.
 
 - Token review diffs use each selected, deployed contract’s reported name and symbol. A project-name default or missing token has no old value to display. Cover the actual review rows for deployment, renaming, and mixed chains alongside the raw call arguments.
 - An authority submission can contain pending Safe actions alongside confirmed executions. Use returned execution states for headings, and retain chain counts in completion status when changing the copy.
+
+- For multichain wallet progress, carry the typed signing event and original call positions all the way to the visible rows. Verify the fourth signature, quote choice, separate funding chain and destination receipt evidence in the same view.

@@ -837,8 +837,8 @@ export function clearRelayrPendingSession(scope: string): void {
 }
 
 export type RelayrProgress =
-  | { phase: 'signing'; current: number; total: number; chainId: number }
-  | { phase: 'quoting' }
+  | { phase: 'signing' | 'signed'; current: number; total: number; chainId: number }
+  | { phase: 'quoting' | 'choosing' }
   | { phase: 'paying'; payment: RelayrPayment }
   | {
       phase: 'payment-submitted'
@@ -859,7 +859,19 @@ export type RelayrProgress =
       records: RelayrTransactionRecord[]
       bundleUuid: string
       paymentHash: Hex | null
+      paymentChainId?: number | null
+      paymentStatus?: RelayrPendingSession['paymentStatus']
+      receiptConfirmed?: boolean
+      signedCount?: number
+      destinations?: readonly { chainId: number; hash: Hex | null }[]
     }
+
+/** Positions of one relay group's requests in the action's displayed call list, in signing order. */
+export type RelayrStepProgress = {
+  event: RelayrProgress
+  callIndexes: readonly number[]
+  priorOutcomes?: Readonly<Record<number, 'confirmed' | import('@/lib/safe').SafeCallResult['status']>>
+}
 
 /** Relayr requires an ordinary wallet in the context captured before review. */
 function captureRelayrWallet(account: Address, chainId: JBChainId): () => void {
@@ -1521,6 +1533,15 @@ async function verifySavedRelayrDestinations(
   })
 }
 
+/** Display only hashes reported for the quote's exact destination IDs, in request order. */
+function reportedDestinations(saved: RelayrPendingSession, records: RelayrTransactionRecord[]) {
+  return saved.expectedTransactions?.map(({ chain, txUuid }) => {
+    const matches = records.filter(record => record.tx_uuid?.toLowerCase() === txUuid.toLowerCase())
+    const record = matches.length === 1 && relayrRecordChain(matches[0]) === chain ? matches[0] : null
+    return { chainId: chain, hash: record ? relayrDestinationHash(record) : null }
+  })
+}
+
 /**
  * Resume a persisted payment attempt using only its original quote and exact
  * receipts. `reverted` is a read of a reverted session's bundle already made.
@@ -1549,7 +1570,8 @@ async function resumeSavedRelayrSession(
   const reportProgress = (records: RelayrTransactionRecord[]) => {
     const progress = relayrProgress(records, saved.expectedCount)
     onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-      records, bundleUuid: saved.bundleUuid, paymentHash: saved.paymentHash })
+      records, bundleUuid: saved.bundleUuid, paymentHash: saved.paymentHash, paymentChainId: saved.paymentChainId,
+      paymentStatus: saved.paymentStatus, signedCount: saved.publishedEntries?.length, destinations: reportedDestinations(saved, records) })
   }
   reportProgress(saved.records)
   if (saved.paymentStatus === 'unpaid') {
@@ -1875,6 +1897,7 @@ async function executeRelayrCalls({
       : await signForwardedRequest(calls[index], account, undefined, undefined, plan, locks)
     entries.push(signed.entry)
     nonces?.push(signed.nonce.toString())
+    onProgress?.({ phase: 'signed', current: index + 1, total: calls.length, chainId: calls[index].chainId })
     await reverify?.()
   }
   // Requests signed again need a new quote; the old one can no longer run.
@@ -1995,7 +2018,8 @@ async function executeRelayrCalls({
       if (pendingScope) session = await save(pendingScope, session)
       const progress = relayrProgress(next, calls.length)
       onProgress?.({ phase: 'executing', done: progress.confirmed, total: progress.total,
-        records: next, bundleUuid: quote.bundle_uuid, paymentHash })
+        records: next, bundleUuid: quote.bundle_uuid, paymentHash, paymentChainId: payment.chain,
+        paymentStatus: 'confirmed', receiptConfirmed: true, signedCount: entries.length, destinations: reportedDestinations(session, next) })
     }, 2_500, 5 * 60_000)
   } catch (error) {
     if (error instanceof RelayrExecutionError && error.records.length) records = error.records

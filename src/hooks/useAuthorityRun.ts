@@ -7,15 +7,18 @@ import {
   runAuthorityCalls,
   type AuthorityCall,
   type AuthorityResult,
+  type AuthorityProgress,
 } from '@/lib/authority'
 
 /** One reviewed multichain authority action, from its review to its outcome. */
+type RelayrRunProgress = Pick<AuthorityProgress, 'relayrProgress'>
+
 export type AuthorityRunState<P> =
   | { status: 'idle' }
   | { status: 'review'; plan: P }
-  | { status: 'running'; plan: P; step: number; line: string | null }
+  | ({ status: 'running'; plan: P; step: number; line: string | null } & RelayrRunProgress)
   | { status: 'done'; plan: P; step: number; line: string; result: AuthorityResult }
-  | { status: 'failed'; plan: P; step: number; line: string | null; error: string }
+  | ({ status: 'failed'; plan: P; step: number; line: string | null; error: string } & RelayrRunProgress)
 
 /**
  * The review dialog of an action sent through runAuthorityCalls: `review`
@@ -52,20 +55,22 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
     discard.capture(null)
     let step = 0
     let line: string | null = null
+    let relayrProgress: AuthorityProgress['relayrProgress']
     try {
       const result = await runAuthorityCalls({
         calls: current.calls,
         signal: flowSignal(),
         onProgress: progress => {
           line = progress.message
+          relayrProgress = progress.relayrProgress
           if (progress.index !== undefined) step = progress.index
-          setState({ status: 'running', plan: current, step, line })
+          setState({ status: 'running', plan: current, step, line, relayrProgress })
         },
       })
       onSuccess?.(result)
       setState({ status: 'done', plan: current, step, line: outcome(result, current), result })
     } catch (error) {
-      setState({ status: 'failed', plan: current, step, line, error: error instanceof Error ? error.message : failure })
+      setState({ status: 'failed', plan: current, step, line, relayrProgress, error: error instanceof Error ? error.message : failure })
       discard.capture(error)
     }
   }
@@ -89,6 +94,7 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
     discard,
     /** TxProgress's run props; `retryable` false disables Retry. */
     progress: (start: () => void, { retryable = true }: { retryable?: boolean } = {}) => ({
+      relayrProgress: state.status === 'running' || state.status === 'failed' ? state.relayrProgress : undefined,
       activeIndex: state.status === 'idle' || state.status === 'review' ? -1 : state.step,
       status: state.status === 'idle' || state.status === 'review' ? null : state.line,
       error: discard.active || state.status !== 'failed' ? null : state.error,
