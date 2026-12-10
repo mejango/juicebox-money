@@ -9,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import dynamic from "next/dynamic";
+import { normalizeProjectTokenSymbol, isProjectTokenSymbol, TOKEN_SYMBOL_INSTRUCTIONS } from "@/lib/project-token-symbol";
 import { MarkdownField } from "./MarkdownField";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import congratsIllustration from "@/assets/illustrations/congrats.png";
@@ -824,7 +825,7 @@ export function CreateForm() {
       (selected.length > 1 || createsAuthoritySafe) &&
       !safeConnection;
   const tickerOk =
-    flavor !== "revnet" || /^[A-Z0-9]{1,11}$/.test(ticker.trim());
+    flavor !== "revnet" || isProjectTokenSymbol(ticker.trim());
   const lastStage = stages[stages.length - 1];
   const lastDuration = stageDurationSeconds(lastStage);
   // "Afterwards" applies only when the last stage is timed (website/ parity).
@@ -1027,7 +1028,7 @@ export function CreateForm() {
     [ownerOk, createsAuthoritySafe
       ? `Complete the ${flavor === "revnet" ? "operator" : "owner"} multisig with unique signers and a valid approval policy.`
       : `Set the ${flavor === "revnet" ? "operator" : "owner"} on each chain, or leave empty for your wallet.`, 0],
-    [tickerOk, "Ticker: 1–11 letters or numbers.", 1],
+    [tickerOk, TOKEN_SYMBOL_INSTRUCTIONS, 1],
     [bridgeOk, "Native linking needs ETH on Ethereum and one L2. Otherwise use CCIP.", 0],
     [lpHookOk, `Market maker is unavailable on ${missingLpHookChains.map(chainName).join(", ")}. Remove its recipients or change chains.`, 0],
     [fundMarketPlacedOk, "Market maker accepts reserved tokens and payouts only. Remove it from shop recipients.", storeStep],
@@ -3527,12 +3528,7 @@ export function CreateForm() {
                     type="text"
                     value={ticker}
                     onChange={(e) =>
-                      setTicker(
-                        e.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z0-9]/g, "")
-                          .slice(0, 11),
-                      )
+                      setTicker(normalizeProjectTokenSymbol(e.target.value))
                     }
                     disabled={busy}
                     placeholder="TOKEN"
@@ -4158,10 +4154,7 @@ export function CreateForm() {
                     onChange={(e) =>
                       setStoreConfig((c) => ({
                         ...c,
-                        collectionSymbol: e.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z0-9]/g, "")
-                          .slice(0, 11),
+                        collectionSymbol: normalizeProjectTokenSymbol(e.target.value),
                       }))
                     }
                     disabled={busy}

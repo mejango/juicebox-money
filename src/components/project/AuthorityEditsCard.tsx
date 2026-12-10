@@ -12,6 +12,7 @@ import {
   type JBChainId,
 } from '@bananapus/nana-sdk-core'
 import { getAccount } from '@wagmi/core'
+import { normalizeProjectTokenSymbol, isProjectTokenSymbol, TOKEN_SYMBOL_INSTRUCTIONS } from '@/lib/project-token-symbol'
 import { getTokenAddress, hasPermissions, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -43,7 +44,6 @@ import {
 import { projectLogoUrl } from '@/lib/format'
 import {
   TOKEN_SAME_ADDRESS_NOTE,
-  TOKEN_SYMBOL_RE,
   legacyTokenSalt,
   omnichainTokenSalt,
   predictTokenAddress,
@@ -183,6 +183,14 @@ function valuesDiffer(values: (string | null)[]): boolean {
   return new Set(values.map(value => value?.toLowerCase() ?? 'unset')).size > 1
 }
 
+function tokenAction(rows: readonly Pick<EditChainState, 'token' | 'error'>[]) {
+  const editable = rows.filter(row => !row.error)
+  if (!editable.length) return 'Manage token'
+  if (editable.every(row => !row.token)) return 'Deploy ERC-20 token'
+  if (editable.every(row => row.token)) return 'Edit token metadata'
+  return 'Deploy or edit token'
+}
+
 /** The Edits-card outcome copy: executed counts shown, plural instruction. */
 function outcomeMessage(
   result: Awaited<ReturnType<typeof runAuthorityCalls>>,
@@ -222,6 +230,7 @@ export function AuthorityEditsCard({
   const [open, setOpen] = useState<'metadata' | 'token' | 'connect' | null>(null)
   const connectable = isRevnet ? [] : connectChainCandidates(rows.map(row => row.chainId))
   const uriDiffers = valuesDiffer(rows.map(row => row.uri))
+  const tokenLabel = tokenAction(rows)
   const tokenDiffers = valuesDiffer(
     rows.map(row =>
       row.token
@@ -268,10 +277,10 @@ export function AuthorityEditsCard({
           </EditRow>
 
           <EditRow
-            title="Set token metadata"
+            title={tokenLabel}
             description="Set the token’s name and symbol, deploying the ERC-20 on chains that still use credits."
             differs={tokenDiffers}
-            actionLabel="Edit token"
+            actionLabel={tokenLabel}
             open={open === 'token'}
             onToggle={() => setOpen(current => (current === 'token' ? null : 'token'))}
           >
@@ -1247,6 +1256,8 @@ export function TokenEditor({
   )
   const [name, setName] = useState(commonName)
   const [symbol, setSymbol] = useState(commonSymbol)
+  const chosen = rows.filter(row => selected.has(row.chainId))
+  const action = tokenAction(chosen)
   const [error, setError] = useState<string | null>(null)
   // The token calls have no recheck of their own: after Discard they go out only after a fresh review (ruling R114 (f)).
   const tokenRun = useAuthorityRun<{
@@ -1263,7 +1274,6 @@ export function TokenEditor({
 
   const buildReview = async () => {
     setError(null)
-    const chosen = rows.filter(row => selected.has(row.chainId))
     if (!chosen.length) {
       setError('Choose at least one chain.')
       return
@@ -1272,8 +1282,8 @@ export function TokenEditor({
       setError('Give the token a name.')
       return
     }
-    if (!TOKEN_SYMBOL_RE.test(symbol)) {
-      setError('Symbols are 1–8 uppercase letters or digits.')
+    if (!isProjectTokenSymbol(symbol)) {
+      setError(TOKEN_SYMBOL_INSTRUCTIONS)
       return
     }
     try {
@@ -1364,7 +1374,7 @@ export function TokenEditor({
   return (
     <div className="mt-4 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-ink">Edit token</p>
+        <p className="text-sm font-medium text-ink">{action}</p>
         <button
           type="button"
           onClick={onCancel}
@@ -1402,12 +1412,7 @@ export function TokenEditor({
           label="Symbol"
           value={symbol}
           onChange={value => {
-            setSymbol(
-              value
-                .toUpperCase()
-                .replace(/[^A-Z0-9]/g, '')
-                .slice(0, 8),
-            )
+            setSymbol(normalizeProjectTokenSymbol(value))
             invalidate()
           }}
           disabled={busy}
@@ -1418,10 +1423,10 @@ export function TokenEditor({
       <button
         type="button"
         onClick={() => void buildReview()}
-        disabled={busy || !name.trim() || !TOKEN_SYMBOL_RE.test(symbol) || !selected.size}
+        disabled={busy || !name.trim() || !isProjectTokenSymbol(symbol) || !selected.size}
         className="btn-primary mt-4 min-h-[44px] w-full text-sm"
       >
-        Save token details
+        {action}
       </button>
       {error && !review ? <ErrorNote message={error} /> : null}
 

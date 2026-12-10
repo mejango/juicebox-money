@@ -152,11 +152,25 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     await discardsInPlaceOfTheError()
   })
 
+  it.each([
+    [null, null, 'Deploy ERC-20 token'],
+    [TOKEN, TOKEN, 'Edit token metadata'],
+    [TOKEN, null, 'Deploy or edit token'],
+  ] as const)('labels the editable token state and keeps the full symbol', async (first, second, label) => {
+    const rows = PROJECTS.map((project, i) => ({ ...project, indexedAuthority: ALICE, authority: ALICE,
+      controller: CONTROLLER, uri: null, token: i === 0 ? first : second, tokenName: null, tokenSymbol: null, error: null }))
+    await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
+    const fields = renderer!.root.findAllByType('input').filter(input => input.props.type === 'text')
+    await act(async () => { fields[1].props.onChange({ target: { value: 'glamsterdamned' } }) })
+    expect(fields[1].props.value).toBe('GLAMSTERDAMNED')
+    expect(button(label)?.props.disabled).toBe(false)
+  })
+
   it('shows Discard in the token details review', async () => {
     const rows = PROJECTS.map(project => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
       uri: null, token: TOKEN, tokenName: 'Old token', tokenSymbol: 'OLD', error: null }))
     await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
-    await click('Save token details')
+    await click('Edit token metadata')
     await click('Confirm dialog')
     expect(mocks.run).toHaveBeenCalledOnce()
     await discardsInPlaceOfTheError()

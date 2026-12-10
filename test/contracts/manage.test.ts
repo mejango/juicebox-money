@@ -44,7 +44,7 @@ describe('owner-management requests', () => {
       chainId: 1,
       projectId: 42n,
       name: '  Example Token  ',
-      symbol: 'EXAMPLE',
+      symbol: 'GLAMSTERDAMNED',
       salt: SALT,
       controller,
     })
@@ -52,7 +52,7 @@ describe('owner-management requests', () => {
     const decoded = decodeFunctionData({ abi: request.abi, data })
 
     expect(data.slice(0, 10)).toBe('0x58178191')
-    expect(decoded.args).toEqual([42n, 'Example Token', 'EXAMPLE', SALT])
+    expect(decoded.args).toEqual([42n, 'Example Token', 'GLAMSTERDAMNED', SALT])
     expect(() =>
       buildDeployTokenRequest({
         chainId: 1,

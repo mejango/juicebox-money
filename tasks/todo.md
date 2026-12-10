@@ -1029,3 +1029,19 @@ The client and gallery both use a square-cornered 1px smoke-400 rectangle direct
 ### Review
 
 Verified four green checkmarks and connecting lines on the Launch screen at 320px and 1280px, plus navigation back to Look & Feel. All 42 launch validation and recovery tests passed, along with changed-file lint, the browser build and bundle budgets.
+
+## Plan refinement
+
+- **Objective:** Ship the published shared transaction-review prompt and launch recovery corrections on juicebox.money, and verify the deployed app revision and served review behavior.
+- **System fit:** The npm SDK owns the review prompt and simulation error classification, and the Juicebox review dialog consumes that SDK. Include the separately verified launch recovery UI, Latest feed click targets, post-payment progress and selected shop price alignment, ERC-20 settings labels and full-length project token symbols in the same release branch. Railway builds production from successful main CI.
+- **Reuse and simplicity:** Pin the exact confirmed published package and regenerate its lock entry with the project's npm. Preserve the existing review wrapper and wallet confirmation boundary.
+- **Evidence and unknowns:** The v6 token registry requires a nonempty symbol on deployment and metadata updates with no eight- or eleven-character ceiling. Preserve the uppercase-alphanumeric convention and the 32-character ticker capacity of the shared .jb file format. In project edits, token addresses distinguish credits-only, deployed and mixed sets. The current pin is 6.11.1. Await the authoritative published version, release contents and the UI commit before integration. Production exposes its revision through /api/healthz.
+- **Verification:** Verify the installed archive, copied review prompt, failed simulation recovery, feed click targets, post-payment progress and selected price alignment, credits-only/deployed/mixed token labels, exact GLAMSTERDAMNED round-trip and offline deploy/rename calldata, repo tests, build and bundle gates, and both GitHub CI jobs. Merge the checked revision, then verify health and the deployed review code without sending a transaction.
+- **Resource budget:** Use one fresh checkout from merged main, one pull request and one automatic Railway production release. Verify the live served bundle at its side-effect-free public entry point.
+
+- [ ] Confirm the published release, integrate UI recovery, verify and deploy.
+
+### Token settings review
+
+- [x] Credits-only chains display Deploy ERC-20 token. Deployed and mixed selections display their respective editing and deployment actions.
+- [x] The 14-character GLAMSTERDAMNED symbol survived typing and draft interchange, and both deployed-token metadata and new-token calldata decoded to the exact symbol offline. The shared draft format also round-tripped a 32-character ticker. All 102 targeted tests, scoped lint and TypeScript passed.

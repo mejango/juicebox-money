@@ -1,3 +1,4 @@
+import { isProjectTokenSymbol } from './project-token-symbol'
 import { readWalletSplit } from '@/lib/splits-types'
 import {
   emptyJbDraftItem,
@@ -449,8 +450,8 @@ export function fromJbDraft(file: JbDraft): CreateDraft {
   const funds = jbDraftTokenCurrency(tokens[0])
   const multi = tokens.length > 1
 
-  if (file.ticker !== file.ticker.toUpperCase().replace(/[^A-Z0-9]/g, '') || file.ticker.length > 11) {
-    refuse('a ticker that is not 1 to 11 capital letters and digits')
+  if (file.ticker && !isProjectTokenSymbol(file.ticker)) {
+    refuse('an unsupported ticker')
   }
   const supported = file.chains.every((id) =>
     SUPPORTED_CHAINS.some((chain) => chain.id === id),
