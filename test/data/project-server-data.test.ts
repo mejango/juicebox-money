@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BsProject } from '@/lib/bendystraw'
 
 const reads = vi.hoisted(() => ({
-  project: vi.fn(), shell: vi.fn(), siblings: vi.fn(), activity: vi.fn(), projectActivity: vi.fn(),
+  treasury: vi.fn(), project: vi.fn(), shell: vi.fn(), siblings: vi.fn(), activity: vi.fn(), projectActivity: vi.fn(),
 }))
 vi.mock('@/lib/bendystraw', async original => ({
   ...await original<typeof import('@/lib/bendystraw')>(),
@@ -10,6 +10,10 @@ vi.mock('@/lib/bendystraw', async original => ({
   getSuckerGroupProjects: reads.siblings,
   getProjectActivity: reads.activity,
   getProjectActivityByProject: reads.projectActivity,
+}))
+vi.mock('@/lib/project-treasury', async original => ({
+  ...await original<typeof import('@/lib/project-treasury')>(),
+  readChainTreasury: reads.treasury,
 }))
 vi.mock('@/lib/project-fallback', async original => ({
   ...await original<typeof import('@/lib/project-fallback')>(),
@@ -42,6 +46,25 @@ beforeEach(async () => {
 })
 
 describe('bounded server project display reads', () => {
+  it('reuses verified treasury reads with their original age and retries incomplete chains', async () => {
+    const failure = { chainId: 10, rows: [], verified: false }
+    reads.treasury.mockImplementation(async (_client, [chainId]) => ({ chainId, rows: [], verified: true }))
+    const start = Date.now()
+    await data.getProjectTreasuryDisplay([[1, 7]])
+    vi.setSystemTime(start + 1_000)
+    reads.treasury.mockResolvedValueOnce(failure)
+    const chains: [number, number][] = [[1, 7], [10, 8]]
+    expect(await data.getProjectTreasuryDisplay(chains)).toEqual({ value: { rows: [], failedChainIds: [10] }, updatedAt: start })
+    expect((await data.getProjectTreasuryDisplay(chains)).value.failedChainIds).toEqual([])
+    expect(reads.treasury).toHaveBeenCalledTimes(3)
+    vi.setSystemTime(start + 30_000)
+    await data.getProjectTreasuryDisplay(chains)
+    expect(reads.treasury).toHaveBeenCalledTimes(4)
+    await data.invalidateProjectDisplay(10, 8)
+    await data.getProjectTreasuryDisplay(chains)
+    expect(reads.treasury).toHaveBeenCalledTimes(5)
+  })
+
   it('shares concurrent body and preview identity reads and expires successful evidence after 30 seconds', async () => {
     const preview = await import('@/lib/project-link-preview')
     await Promise.all([data.getProjectPageData(1, 7), preview.getProjectLinkPreview(1, 7)])

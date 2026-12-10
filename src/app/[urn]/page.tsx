@@ -39,7 +39,7 @@ import {
   resolveProjectDeployments,
   suckerGroupAccountingToken,
 } from "@/lib/bendystraw";
-import { getProjectPageData as getPageDataCached, getShopItemPreview, getIndexedProjectDisplay, getProjectSiblings, getProjectMetadata as fetchProjectMetadata } from "@/lib/project-server-data";
+import { getProjectTreasuryDisplay, getProjectPageData as getPageDataCached, getShopItemPreview, getIndexedProjectDisplay, getProjectSiblings, getProjectMetadata as fetchProjectMetadata } from "@/lib/project-server-data";
 import type { ProjectPageData } from "@/lib/project-fallback";
 import { projectVolumeUsd } from "@/lib/project-stats";
 import {
@@ -426,6 +426,8 @@ async function ProjectPageContents({ urn, result: pending }: {
     p.projectId,
   ]);
 
+  const treasury = getProjectTreasuryDisplay(chainPairs);
+
   // The owner (custom) / operator (revnet) can DIFFER per chain, so resolve
   // it for every deployment — custom owners come from bendystraw per sibling,
   // revnet operators from the per-chain permissionHolders query.
@@ -488,7 +490,7 @@ async function ProjectPageContents({ urn, result: pending }: {
     <SafeBatchProvider home={[urn.chainId, project.projectId]} deployments={authorityDeployments} isRevnet={isRevnet}>
       <div className="mx-auto max-w-6xl px-4 pb-8 pt-6 sm:px-6 sm:pb-12">
         <Suspense fallback={<ProjectHeaderSkeleton hint={{ name: project.name?.trim() || `Project ${project.projectId}`, logoUri: project.logoUri, tagline: project.projectTagline }} />}>
-        <ProjectHeader project={project} metadata={metadata} urn={urn} chains={chains} chainPairs={chainPairs} isRevnet={isRevnet} authority={authority} totalRaisedUsd={totalRaisedUsd} paymentsCount={paymentsCount} />
+        <ProjectHeader treasury={treasury} incompleteGroup={siblings.error} project={project} metadata={metadata} urn={urn} chains={chains} chainPairs={chainPairs} isRevnet={isRevnet} authority={authority} totalRaisedUsd={totalRaisedUsd} paymentsCount={paymentsCount} />
         </Suspense>
         {siblings.error || operator === undefined ? (
           <ProjectDataStatus deployments={diagnosticDeployments} notice="partial" />

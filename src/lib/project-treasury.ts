@@ -20,13 +20,25 @@ type TreasuryRow = {
   balance: bigint
   /** 18-decimal fixed-point USD. Null means no trustworthy USD feed. */
   usd: bigint | null
+  priceUnavailable?: boolean
 }
 
-export type ChainTreasury = {
+type ChainTreasury = {
   chainId: number
   verified: boolean
   rows: TreasuryRow[]
 }
+
+export const TREASURY_FRESHNESS_MS = 30_000
+
+export function combineTreasuries(chains: ChainTreasury[]) {
+  return {
+    rows: chains.flatMap(chain => chain.rows),
+    failedChainIds: chains.filter(chain => !chain.verified).map(chain => chain.chainId),
+  }
+}
+
+export type TreasurySnapshot = { value: ReturnType<typeof combineTreasuries>; updatedAt: number }
 
 /**
  * The priced tokens' USD total, and the symbols of held tokens with no USD price, which it
@@ -94,7 +106,7 @@ export async function readChainTreasury(
   try {
     const projectId = BigInt(rawProjectId)
     const contexts = await readContexts(client, { chainId, projectId })
-    const rows = await Promise.all(
+    const results = await Promise.allSettled(
       contexts.map(async (context): Promise<TreasuryRow> => {
         const [balance, symbol] = await Promise.all([
           client.readContract({
@@ -106,9 +118,10 @@ export async function readChainTreasury(
           tokenSymbol(client, context.token, { chainId }),
         ])
 
-        const usdPrice =
-          balance === 0n ? 0n : await readTreasuryUsdPrice(client, prices, projectId, context.currency)
-        const usd = treasuryUsdValue({
+        // Keep the verified token amount visible even if the price RPC is down.
+        const usdPrice = balance === 0n ? 0n
+          : await readTreasuryUsdPrice(client, prices, projectId, context.currency).catch(() => undefined)
+        const usd = usdPrice === undefined ? null : treasuryUsdValue({
           balance,
           usdPrice,
           canonicalUsdc: isCanonicalUsdc(context.token, chainId),
@@ -121,11 +134,14 @@ export async function readChainTreasury(
           decimals: context.decimals,
           balance,
           usd,
+          ...(usdPrice === undefined && { priceUnavailable: true }),
         }
       }),
     )
 
-    return { chainId, verified: true, rows }
+    const rows = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+    const verified = rows.length === contexts.length && rows.every(row => !row.priceUnavailable)
+    return { chainId, verified, rows }
   } catch {
     return { chainId, verified: false, rows: [] }
   }

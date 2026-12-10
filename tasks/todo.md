@@ -1647,3 +1647,23 @@ The mounted payout review reproduced the unwanted retry prompt before the fix. A
 ### Review
 
 The four focused suites passed 119 tests, including partial and reverted rows, a confirmed receipt, its explorer link, and Done. TypeScript and lint passed. Chromium resumed a saved payout using a deterministic receipt at 390px and 1280px. The confirmed dialog fit both widths with a 20px check and a 44px Done button.
+
+## Project header balance on the first page load
+
+## Plan refinement
+
+- **Objective:** Stream verified treasury balances on a first visit to Juicebox SOS and other project pages while project identity and actions render independently.
+- **System fit:** The project route owns the verified deployment set. Start its authoritative terminal reads server-side, use the existing bounded display cache, and pass their timestamps and per-token evidence into the browser's existing refresh and receipt invalidation path.
+- **Reuse and simplicity:** Share the existing context, balance, token symbol and USD reader between server and client. Preserve the existing tooltip and recovery. The indexer can retain old balances or initialize a failed read to zero, so it cannot verify this number.
+- **Evidence and unknowns:** Production main 872c041 rendered the SOS route HTML in 672 ms with no balance. An independent fresh Chromium profile first showed $14.73 at 6.37 s. Four chains each accept two tokens. The Base terminal currently holds 0.01 ETH.
+- **Verification:** Check server markup, cold and repeat browser timings, separate header streaming, zero, unread chains, incomplete deployments, unpriced tokens, cache expiry and recovery. Run scoped tests and release checks, then verify the public route after deployment.
+- **Resource budget:** Reuse the existing short display cache and SDK reads. Limit changes to balance data, presentation and their checks. Confirm production with read-only requests.
+
+- [x] Move treasury reading to a shared owner and start it at the server header boundary.
+- [x] Preserve disclosure and recovery for partial, zero and unpriced holdings.
+- [ ] Verify tests, cold route timings and release through CI.
+
+
+### Review
+
+A production build reading public chain data showed 0.01 ETH on Base and a $14.68 all-chain total. A fresh browser on the first process-cache miss showed the header at 1.01 s and the balance at 1.62 s. Two more empty browser profiles showed the verified balance at 46 ms and 336 ms with the server cache warm. Streaming, TTL, invalidation, incomplete membership, partial RPC reads, USD availability and verified zero have regression coverage.
