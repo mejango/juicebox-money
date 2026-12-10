@@ -1,6 +1,6 @@
 import { JBCoreContracts, NATIVE_TOKEN, USDC_ADDRESSES, jbV6ContractAddress, jbControllerAbi, jbMultiTerminalAbi, jbTokensAbi, type JBChainId } from '@bananapus/nana-sdk-core'
 import { RESERVED_TOKEN_SPLIT_GROUP_ID } from '@bananapus/nana-sdk-core/v6'
-import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, zeroAddress, type Abi, type Address, type TransactionReceipt } from 'viem'
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, maxUint224, zeroAddress, type Abi, type Address, type TransactionReceipt } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ clientFor: vi.fn(), current: vi.fn(), contexts: vi.fn(), token: vi.fn(), permission: vi.fn(), identity: vi.fn() }))
@@ -13,13 +13,14 @@ vi.mock('@/lib/token-symbol', () => ({ tokenSymbol: async () => 'USDC' }))
 vi.mock('@bananapus/nana-sdk-core/v6', async original => ({ ...await original<typeof import('@bananapus/nana-sdk-core/v6')>(), getCurrentRuleset: mocks.current, getAccountingContexts: mocks.contexts, getTokenAddress: mocks.token, hasPermissions: mocks.permission }))
 
 import { distributionCall, distributionProjects, matchingPayoutToken, readPayoutOptions, reviewPayout, reviewReserved, reverifyDistribution, verifyDistributionCompletion } from '@/lib/project-distributions'
+import { payoutAvailability, payoutSplitAmounts } from '@/lib/payout-availability'
 
 const ACCOUNT = '0x1111111111111111111111111111111111111111' as Address
 const OTHER = '0x2222222222222222222222222222222222222222' as Address
 const RECIPIENT = '0x3333333333333333333333333333333333333333' as Address
 const projects = [{ chainId: 1 as JBChainId, projectId: 17 }, { chainId: 8453 as JBChainId, projectId: 303 }]
 const state = new Map<number, {
-  owner: Address; id: number; cycle: number; ownerOnly: boolean; pending: bigint; balance: bigint; limit: bigint; used: bigint; quote: bigint; recipient: Address; registered: boolean
+  owner: Address; id: number; cycle: number; ownerOnly: boolean; pending: bigint; balance: bigint; limit: bigint; used: bigint; quote: bigint; price?: bigint; recipient: Address; registered: boolean
 }>()
 const reads = new Map<number, ReturnType<typeof vi.fn>>()
 const simulations = new Map<number, ReturnType<typeof vi.fn>>()
@@ -46,6 +47,7 @@ beforeEach(() => {
       if (functionName === 'controllerOf') return jbV6ContractAddress[JBCoreContracts.JBController][chain]
       if (functionName === 'terminalsOf') return value.registered ? [jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chain]] : []
       if (functionName === 'balanceOf') return value.balance
+      if (functionName === 'pricePerUnitOf' && value.price !== undefined) return value.price
       if (functionName === 'pendingReservedTokenBalanceOf') { expect(args[0]).toBe(BigInt(project.projectId)); return value.pending }
       if (functionName === 'payoutLimitsOf') { expect(args[0]).toBe(BigInt(project.projectId)); expect(args[1]).toBe(BigInt(value.id)); return [{ amount: value.limit, currency: 2 }] }
       if (functionName === 'usedPayoutLimitOf') { expect(args[3]).toBe(BigInt(value.cycle)); return value.used }
@@ -63,6 +65,14 @@ beforeEach(() => {
 })
 
 describe('selected destination distributions', () => {
+  it('assigns payout rounding to subsequent splits before the project owner', () => {
+    expect(payoutSplitAmounts(5n, [{ percent: 500_000_000 }, { percent: 500_000_000 }]))
+      .toEqual({ amounts: [2n, 3n], leftover: 0n })
+    expect(payoutSplitAmounts(5n, [{ percent: 500_000_000 }, { percent: 350_000_000 }]))
+      .toEqual({ amounts: [2n, 2n], leftover: 1n })
+    expect(payoutSplitAmounts(5n, [])).toEqual({ amounts: [], leftover: 5n })
+  })
+
   it('only preselects verified native/USDC mappings and rejects conflicting linked project IDs', () => {
     expect(matchingPayoutToken(NATIVE_TOKEN, 1, 8453)).toBe(NATIVE_TOKEN)
     expect(matchingPayoutToken(USDC_ADDRESSES[1], 1, 8453)).toBe(USDC_ADDRESSES[8453])
@@ -74,13 +84,50 @@ describe('selected destination distributions', () => {
   it('wallet-action:distribute-payouts reads each payout token, ruleset, cycle and balance from its own deployment and encodes six-decimal units', async () => {
     for (const project of projects) {
       const options = await readPayoutOptions(project)
-      expect(options.contexts[0]).toMatchObject({ decimals: 6, token: USDC_ADDRESSES[project.chainId], balance: 30_000_000n, limits: [{ remaining: 97_000_000n }] })
+      expect(options.contexts[0]).toMatchObject({ decimals: 6, token: USDC_ADDRESSES[project.chainId], balance: 30_000_000n, limits: [{ remaining: 97_000_000n, available: { amount: 30_000_000n, gross: 30_000_000n } }] })
+      expect(reads.get(project.chainId)).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
       const review = await reviewPayout(project, USDC_ADDRESSES[project.chainId], 12_000_000n, 2, ACCOUNT)
       expect(review).toMatchObject({ quote: 12_000_000n, min: 12_000_000n })
       const call = distributionCall(review)
       expect(call.target).toBe(options.terminal)
       expect(decodeFunctionData({ abi: jbMultiTerminalAbi, data: call.data }).args).toEqual([BigInt(project.projectId), USDC_ADDRESSES[project.chainId], 12_000_000n, 2n, 12_000_000n])
       expect(simulations.get(project.chainId)).toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_call' }))
+    }
+  })
+
+  it('prices an unlimited limit against the actual six-decimal balance and keeps missing prices unknown', async () => {
+    const project = projects[1], value = state.get(project.chainId)!
+    value.limit = maxUint224
+    mocks.contexts.mockResolvedValue([{ token: USDC_ADDRESSES[project.chainId], currency: 9, decimals: 6 }])
+    const read = reads.get(project.chainId)!
+    value.price = 1_500_000_000_000_000_000n
+    const limit = async () => (await readPayoutOptions(project)).contexts[0].limits[0]
+    expect(await limit()).toMatchObject({ amount: maxUint224, remaining: maxUint224 - value.used, available: { amount: 45_000_000n, gross: 30_000_000n } })
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf', args: [303n, 2n, 9n, 18n] }))
+    value.limit = value.used + 15_000_000n
+    expect((await limit()).available).toEqual({ amount: 15_000_000n, gross: 10_000_000n })
+    value.price = undefined
+    expect((await limit()).available).toBeNull()
+    value.limit = value.used
+    read.mockClear()
+    expect((await limit()).available).toEqual({ amount: 0n, gross: 0n })
+    expect(read).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'pricePerUnitOf' }))
+  })
+
+  it('fills the most reachable token units and spends the least limit for that output', () => {
+    const scale = 10n ** 18n
+    for (const price of [scale / 3n, scale, scale * 3n / 2n, scale * 3n]) {
+      for (let balance = 0n; balance <= 8n; balance++) {
+        for (let remaining = 0n; remaining <= 12n; remaining++) {
+          let amount = 0n, gross = 0n
+          for (let input = 1n; input <= remaining; input++) {
+            const output = input * scale / price
+            if (output > balance) break
+            if (output > gross) { amount = input; gross = output }
+          }
+          expect(payoutAvailability(balance, remaining, price)).toEqual({ amount, gross })
+        }
+      }
     }
   })
 
