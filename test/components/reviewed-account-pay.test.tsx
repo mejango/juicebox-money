@@ -2317,7 +2317,7 @@ describe('NFT purchases and the active collection', () => {
     await waitUntil(() => wallet.openReviews === 1)
     const { held, hash } = await previousShopPayment()
     await confirmReview()
-    await waitUntil(() => !!button('Start a new payment', false) || !!receipt())
+    await waitUntil(() => !!button('Start a new payment', false))
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('Your previous payment was confirmed.')
     expect(button('Try again', false)).toBeUndefined()
