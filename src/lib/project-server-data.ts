@@ -1,5 +1,6 @@
 import { QueryClient, type QueryKey } from '@tanstack/query-core'
 import { cache } from 'react'
+import { createGate, OG_MAX_IN_FLIGHT } from './request-limits'
 import { ipfsUrl } from '@/lib/format'
 import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { readProjectMetadataJson } from '@/lib/metadata-json.server'
@@ -55,6 +56,24 @@ async function displayRead<T>(
     if (error instanceof IncompleteDisplayRead) return error.result
     throw error
   }
+}
+
+const shopPreviewGate = createGate(OG_MAX_IN_FLIGHT)
+
+/** The item page and both social themes share the same bounded, short-lived tier read. */
+export async function getShopItemPreview(chainId: number, projectId: number, isRevnet: boolean, item: { collection: string; tierId: number }) {
+  return (await displayRead(
+    ['project-display', 'shop-item', chainId, projectId, item.collection, item.tierId, isRevnet],
+    async () => {
+      const result = await shopPreviewGate(async () => {
+        const { readShopItemPreview } = await import('./shop-item-preview.server')
+        return { item: await readShopItemPreview(chainId, projectId, isRevnet, item) }
+      })
+      if (!result) throw new Error('Shop item previews are busy.')
+      return result.item
+    },
+    item => item !== null,
+  )).value
 }
 
 /**

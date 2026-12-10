@@ -70,6 +70,7 @@ import { usePayPublicClient } from "@/hooks/usePayPublicClient";
 import { getAccount, getPublicClient } from "@wagmi/core";
 import { useProjectTokenSymbol } from "@/hooks/useProjectTokenSymbol";
 import { revertedReceipt, reviewedCall, useReviewedAction, type TxRequest } from "@/hooks/useReviewedAction";
+import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
 import type { PaymentReceiptContext } from "@/components/project/ReviewedPaymentReceipt";
 import { useStepRun, type StepRunAction } from "@/hooks/useStepRun";
 import { useWallet } from "@/hooks/useWallet";
@@ -440,6 +441,7 @@ export function PayPanel({
   });
   // A recovered or Safe execution must settle the final payment call. A prior approval has its own hash and step.
   const paymentContext = tx.lastStepSent ? sentContext : submittedPayment?.hash === tx.hash ? submittedPayment.context : null;
+  const confirmingPayment = paymentContext?.mode === "pay" && (tx.phase === "receipt" || tx.phase === "held");
   const finalHash = tx.phase === "done" && paymentContext ? tx.hash : null;
   const [recoveredReceipt, setRecoveredReceipt] = useState<{ hash: Hex; receipt: TransactionReceipt | null } | null>(null);
   useEffect(() => {
@@ -1715,8 +1717,10 @@ export function PayPanel({
   // ---- Success view ----
   if (finalHash && paymentContext && !paid) {
     const url = explorerTxUrl(paymentContext.chainId, finalHash);
+    const readingPayment = !receipt && recoveredReceipt?.hash !== finalHash && paymentContext.mode === "pay";
     return <div className="space-y-3 text-sm">
-      <p role="status">{receipt?.status === "reverted" ? "Transaction reverted." :
+      {readingPayment ? <PaymentProcessingArtwork /> : null}
+      <p role="status" className={readingPayment ? "text-center" : undefined}>{receipt?.status === "reverted" ? "Transaction reverted." :
         recoveredReceipt?.hash === finalHash ? "The transaction receipt is unavailable." : "Reading the transaction receipt…"}</p>
       {url && <a className="underline" href={url} target="_blank" rel="noopener noreferrer">View transaction</a>}
       <button className="btn-secondary ml-3 min-h-11 px-4" onClick={reset}>Done</button>
@@ -2351,7 +2355,7 @@ export function PayPanel({
         <TxProgress
           open
           title={
-            sequenceComplete
+            confirmingPayment ? "Confirming payment" : sequenceComplete
               ? mode === "pay"
                 ? "Payment confirmed"
                 : "Added to the balance"
@@ -2360,6 +2364,7 @@ export function PayPanel({
                 : "Confirm add to balance"
           }
           rows={sequenceRows}
+          hideSteps={confirmingPayment}
           steps={sequenceActions.map(action => ({
             key: `${action.kind}:${action.label}`,
             title: action.label,
@@ -2398,6 +2403,7 @@ export function PayPanel({
             <AllowedDecreaseField bps={retryBps} onChange={setRetrySlippageBps} maxBps={Number(PAY_MAX_SLIPPAGE_BPS)} />
           ) : null}
           {mode === "pay" ? <PayNoticeNote view={noticeView} retry={() => void noticeRead.refetch()} /> : null}
+          {confirmingPayment ? <PaymentProcessingArtwork /> : null}
         </TxProgress>
       ) : null}
     </div>

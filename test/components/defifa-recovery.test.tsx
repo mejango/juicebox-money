@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { erc20Abi, erc721Abi, TransactionNotFoundError, type Address, type Hex } from 'viem'
+import { jbMultiTerminalAbi } from '@bananapus/nana-sdk-core'
 import { DefifaNftTransactionRevertedError } from '@bananapus/nana-sdk-core/v6'
 import { DefifaRecovery } from '@/components/project/DefifaRecovery'
 import { defifaWriteNamespace, readDefifaWriteRecovery, type DefifaWriteAction } from '@/lib/defifa-write-recovery'
@@ -44,8 +45,8 @@ const render = async (account = ACCOUNT, action: DefifaWriteAction = 'transfer')
   await settle()
 }
 /** A Defifa write as a reviewed run sends it: under the SDK hold of its namespace, its wallet reply saved when it returned one. */
-const save = async (known = true, safe = false, action: DefifaWriteAction = 'transfer', client: Record<string, unknown> = {}) => {
-  const sent = action === 'pay' ? { ...request, abi: erc20Abi, functionName: 'approve', args: [RECIPIENT, 7n] } as TxRequest : request
+const save = async (known = true, safe = false, action: DefifaWriteAction = 'transfer', client: Record<string, unknown> = {}, payment?: TxRequest) => {
+  const sent = payment ?? (action === 'pay' ? { ...request, abi: erc20Abi, functionName: 'approve', args: [RECIPIENT, 7n] } as TxRequest : request)
   const hold = writeHolds.open({ chainId: 8453, account: ACCOUNT, safe, namespace: defifaWriteNamespace({ ...scope, action }),
     call: { to: sent.address, data: encodeFunctionData(sent as never), value: 0n } })
   await hold.send({ getChainId: async () => 8453, getBlockNumber: async () => 100n, getTransactionCount: async () => 3, ...client } as never, async gate => {
@@ -150,6 +151,14 @@ describe('original native action recovery', () => {
     expect(host.querySelector('a')?.href).toContain(HASH)
   })
 
+  it('offers sharing when the recovered transaction verifies as a payment', async () => {
+    const paid = { ...request, abi: jbMultiTerminalAbi, functionName: 'pay', args: [27n, RECIPIENT, 1n, ACCOUNT, 0n, '', '0x'] }
+    m.restore.mockResolvedValue({ hook: HOOK, implementation: HOOK, account: ACCOUNT, transaction: paid })
+    await save(true, false, 'pay', {}, paid); await render(ACCOUNT, 'pay'); await click()
+    expect(host.textContent).toContain('Share payment')
+    expect(host.querySelector('a')?.href).toContain(HASH)
+  })
+
   it('retains the exact record on proof outages and permits only read-only rechecks', async () => {
     await save(); m.verify.mockRejectedValue(new Error('RPC unavailable')); await render(); await click()
     expect(host.textContent).toContain('RPC unavailable')
@@ -164,6 +173,7 @@ describe('original native action recovery', () => {
     await save(); m.verify.mockRejectedValue(new DefifaNftTransactionRevertedError(HASH, 8453)); await render(); await click()
     expect(readDefifaWriteRecovery(scope)).toBeNull()
     expect(host.textContent).toContain('Original transaction failed onchain')
+    expect(host.textContent).not.toContain('Share payment')
     expect(host.querySelector('a')?.href).toContain(HASH)
   })
 
@@ -221,5 +231,6 @@ describe('original native action recovery', () => {
     expect(m.verify).not.toHaveBeenCalled()
     expect(readDefifaWriteRecovery({ ...scope, action: 'pay' })).toBeNull()
     expect(host.textContent).toContain('Original transaction failed onchain')
+    expect(host.textContent).not.toContain('Share payment')
   })
 })

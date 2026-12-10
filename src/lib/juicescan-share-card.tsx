@@ -2,12 +2,13 @@ import { displayChainName } from './chainDisplay'
 import { boundedShareText, fitShareTitle } from './share-title-fit'
 
 /** The explorer's peach and teal scanning frame, with the same verified artwork as Juicebox. */
-export function JuicescanShareCard({ name, tagline, logoUrl, chainId, projectId }: {
+export function JuicescanShareCard({ name, tagline, logoUrl, chainId, projectId, tierId }: {
   name: string
   tagline?: string | null
   logoUrl: string | null
   chainId: number
   projectId: number
+  tierId?: number
 }) {
   const ink = '#2c2018'
   const teal = '#0b6262'
@@ -36,7 +37,7 @@ export function JuicescanShareCard({ name, tagline, logoUrl, chainId, projectId 
       </div>
     </div>
     <div style={{ display: 'flex', width: '100%', paddingTop: 18, borderTop: '3px solid #0b6262', justifyContent: 'space-between', fontSize: 38, color: teal }}>
-      <span>{displayChainName(chainId)}</span><span>PROJECT #{projectId}</span>
+      <span>{displayChainName(chainId)}</span><span>{tierId ? `ITEM #${tierId}` : `PROJECT #${projectId}`}</span>
     </div>
   </div>
 }

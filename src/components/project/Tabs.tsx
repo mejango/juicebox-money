@@ -6,6 +6,7 @@ import {
   ProjectOverflowIcon,
   ProjectTabIcon,
 } from '@/components/project/ProjectTabIcon'
+import { parseShopItem } from '@/lib/shop-item-link'
 import { requestProjectTabNavigation } from '@/providers/ProjectRouteContext'
 import { peekProjectHandleFromRoute, projectRouteSegmentFromPathname } from '@/lib/project-handle-route'
 
@@ -245,7 +246,8 @@ export function ProjectTabs({
   useEffect(() => {
     const singleColumnQuery = window.matchMedia('(max-width: 800px)')
     const apply = () => {
-      const [slug, child] = window.location.hash.replace('#', '').split('/')
+      const fragment = window.location.hash.slice(1) || (parseShopItem(new URLSearchParams(window.location.search)) ? 'shop' : '')
+      const [slug, child] = fragment.split('/')
       const singleColumn = singleColumnQuery.matches
       setIsSingleColumn(singleColumn)
 

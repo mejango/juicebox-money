@@ -857,3 +857,175 @@ Hosted Linux measured 1987.2 KiB of aggregate JavaScript, with main also above t
 ## Review
 
 On eight images rendered from real indexed data for Banny, Defifa Game Network, Juicebox Protocol V6 and Revnet Network, the seven already-fitting cards stayed byte-identical. The JuiceScan Defifa PNG now has two title lines and 59px of clear space between its tagline and the footer. The renderer regression samples a 30px clear strip for the actual Defifa text, a very wide tagline and a long unbroken name. Grapheme-safe fitting bounds work on untrusted metadata, including long combining sequences.
+
+## Shop links and payment sharing
+
+## Plan refinement
+
+- **Objective:** Give each shop item a link and branded share preview. Show the legacy orange during payment confirmation and offer voluntary sharing of the confirmed outcome.
+- **System fit:** ShopTab owns inventory and item details, project metadata and project-og own social cards, and the payment receipt supplies verified facts for sharing.
+- **Reuse and simplicity:** Reuse the project's canonical chain route, existing tier/media reads and project card rendering, receipt decoder, and the exact legacy artwork.
+- **Evidence and unknowns:** Current main 346a29f0 uses component state for item details, project-only link previews and a receipt without a share control. Compare canonical project and native-tier flows.
+- **Verification:** Test direct opening, collection mismatch, close and reopen, card output, pending and confirmed payment controls. Capture an item share preview in Chromium and run TypeScript and focused tests.
+- **Resource budget:** Work in one isolated tree, divide server rendering and payment presentation from shop navigation, reuse installed tooling and limit build workers.
+- [x] Link items, render branded previews, and verify browser navigation.
+- [x] Restore the legacy payment artwork and share confirmed outcomes.
+- [x] Review test and browser evidence.
+
+### Shop and payment review
+
+The Work Station permalink opens Base project 4, collection 0x37e35937ecF949d7a44a9Fe878107DE264618B8f, tier 5. Its card at 0.01 ETH matched an independent RPC and artwork render. Chromium exercised the shop link, Back, Forward, reload, share and close, with no cart mutation. Copy link works independently of native sharing. The original orange animation matches the legacy site's bytes. Both payment families use the final submitted payment state and a verified receipt to distinguish confirmation from sharing.
+
+The production browser build, TypeScript, ESLint, source and wallet inventory checks passed. Initial page sizes remain under the existing gzip budgets after isolating the server's tier display reads from the wallet modules. Create measures 412.4 KiB and project pages 550.5 KiB. Focused unit checks cover collection mismatch, both card themes, the receipt evidence and payment recovery. The full Chromium suite passed all 91 cases and its fixture audit. No wallets or funds were used.
+
+
+### Juicebox 404 illustration
+
+## Plan refinement
+
+- **Objective:** Restore the legacy orange tipping its ice cup on Juicebox Money’s 404 page.
+- **System fit:** The existing not-found route, optimized image and home link already own this screen. Replacing the 404-only image preserves navigation and excludes it from shop and payment flows.
+- **Reuse and simplicity:** Replace the only imported empty illustration with the original static PNG from the legacy site’s light theme. Keep the existing filename, size rules and decorative alt treatment.
+- **Evidence and unknowns:** The legacy EmptyScreen uses empty_orange_light.png. Both the live asset and pinned source hash to e22a5c760937169b2f1388d407c3a103f813c0e081ddf83ffa3fa16a5898d1e2. The asset called error404.png shows a different character.
+- **Verification:** Compare source bytes, check browser image decoding and page navigation at desktop and mobile widths, and capture the rendered missing-page route.
+- **Resource budget:** One static asset, the existing 404 browser test and the local application server suffice.
+
+- [x] Restore the original 404 cup artwork and verify both responsive layouts.
+
+### 404 review
+
+The source PNG matches the legacy site byte for byte. An unmatched URL returned HTTP 404 in Chromium at 1280 × 800 and 390 × 844. The orange decoded at 320 and 260 pixels wide respectively, fit inside both viewports, and the home button navigated to `/`. Desktop and mobile screenshots were visually reviewed.
+
+## Plan refinement
+
+- **Objective:** Show the orange and an accurate confirmation status once the final payment is submitted.
+- **System fit:** PayPanel already binds the payment context to the final submitted call. DefifaCheckout identifies the submitted mint separately from its allowance. TxProgress renders the wallet instruction list for both.
+- **Reuse and simplicity:** Reuse those existing submission facts to drive the title, artwork and step visibility together.
+- **Evidence and unknowns:** The current pending preview displays instructions for a wallet action that has already been sent.
+- **Verification:** Exercise ERC-20 approval, submitted payment, native mint and the real progress dialog, then recapture the pending screenshot.
+- **Resource budget:** Limit changes to the two checkout owners and the existing progress component.
+
+- [x] Verify pending payment, approval and signing displays and refresh the sample.
+
+### Pending payment review
+
+The checkout, Defifa mint and progress-dialog suites pass. ERC-20 approval keeps the wallet instructions while a submitted final payment displays the yo-yo and confirmation status. Chromium confirmed the old wallet instructions are absent from the refreshed pending preview.
+
+## Confirmed receipt artwork and carton
+
+## Plan refinement
+
+- **Objective:** Set the Juicebox carton beside the confirmation text, align each received item's unframed artwork with its caption, and put the pending status immediately below the orange.
+- **System fit:** ProjectPaymentReceipt and its Artwork renderer own ordinary, native and resumed confirmations. TxProgress presents the submitted ordinary and native payment states. The existing receipt data, action authority and share control carry through.
+- **Reuse and simplicity:** Use the official logo-icon.svg already used by site navigation and keep the existing missing-image fallback, item grid and overflow disclosure.
+- **Evidence and unknowns:** The receipt currently uses a green round check and width-filling artwork, with single and multiple items using different image sizes.
+- **Verification:** Exercise receipt and native payment tests, check browser geometry for single and multiple aspect ratios and the status placement below the orange at phone and desktop widths, refresh the sample receipt screenshot, and run the production build and bundle budget.
+- **Resource budget:** Change one presentation component and its focused assertions, then verify through the existing screenshot harness and app build.
+- [x] Implement, verify and capture the receipt.
+
+### Receipt review
+
+The owned receipt and payment suites passed 184 cases. Chromium verified the 20 px carton, left-aligned unframed artwork and matching caption edges at 320 and 600 px widths. Square and portrait art reached the 176 px cap, wide art fit its column, and small art retained its native dimensions. Both updated screenshots came from the production component styles. The submitted status sits below the orange and retains its live-region semantics. TypeScript, scoped ESLint, the production build and existing bundle budgets passed.
+
+## Remove the oval behind the 404 orange
+
+## Plan refinement
+
+- **Objective:** Place the original grayscale orange, cup, falling pieces and foot shadow directly on the cream 404 page.
+- **System fit:** The not-found page already owns the correct image dimensions, responsive layout and return link. Only the illustration background changes.
+- **Reuse and simplicity:** The upstream tree contains two flattened theme PNGs with ovals. Preserve the existing image placement and use the existing neutral artwork as the edit reference.
+- **Evidence and unknowns:** The circle is baked into the PNG. Check the transparent result against the original face, cup, pupils, falling pieces, shoes and shadow.
+- **Verification:** Compare the original with the cutout and inspect desktop and phone screenshots from the real 404 route on the cream background.
+- **Resource budget:** One image edit, one visual comparison and the existing Chromium acceptance run. Prefer a lossless mask on the original shape if regeneration changes the design.
+
+- [x] Remove the oval and inspect both 404 previews.
+
+### Transparent 404 illustration review
+
+The cutout retains the original 396 × 396 canvas, character, falling pieces and black ground shadow. Chromium rendered the art directly on cream at both 320px and 260px wide, including the openings inside the arm and between the legs. Both screenshots came from HTTP 404 responses, and the home link worked at both widths.
+
+## Plan refinement
+
+- **Objective:** Give the Juicebox payment post a playful, first-person voice that someone would use when sharing their purchase.
+- **System fit:** The confirmed receipt constructs the post once for native sharing and copy. The private gallery shows the same sample wording.
+- **Reuse and simplicity:** Change only that sentence and its fixture, keeping the existing project, payment, quantity and item inputs.
+- **Evidence and unknowns:** The screenshot selects the default payment message. A receipt may omit the amount or items, or name a different beneficiary.
+- **Verification:** Check native and copied text, optional receipt fields and the published sample.
+- **Resource budget:** Use the existing receipt tests and preview workflow.
+
+### Review
+
+Updated the payer’s share message and verified the matching Work Station example. All six receipt tests pass, including native sharing, clipboard fallback, no amount or items, and a purchase delivered to another wallet.
+
+## Plan refinement
+
+- **Objective:** Use “paid” and “got a Work Station” in the Juicebox share post.
+- **System fit:** Update the existing receipt and its private preview.
+- **Reuse and simplicity:** Keep the existing item list, currency and gift handling.
+- **Evidence and unknowns:** User supplied the exact two wording preferences.
+- **Verification:** Check a single purchase, counted items, plain and gift posts against the receipt tests.
+- **Resource budget:** Change the template, assertions and gallery example only.
+
+## Plan refinement
+
+- **Objective:** Show the exact confirmed payment post in a share sheet before it leaves the app. Keep receipt metadata upper left, center artwork and captions, and place receipt, payment-sharing and item-sharing actions on the right.
+- **System fit:** Both payment entry points use ProjectPaymentReceipt. Reuse its confirmed amount, chain transaction link and awarded tiers. Use the existing ModalShell and ShareButton for accessible dialogs, copy feedback and native sharing.
+- **Reuse and simplicity:** Keep the layout scoped to these three surfaces. Reuse one artwork list, one post string and existing copy recovery. Item actions are Copy link, Post on X and More options. Offer Email inside More options when the native chooser is unavailable.
+- **Evidence and unknowns:** Match the supplied Work Station sentence. Handle no amount, project-received-only amounts, multiple quantities and gifts without implying unverified spending or receipt by the payer.
+- **Verification:** Test open, exact preview, copy including its verified link, dismissal, native share cancellation, gifts, item sharing and clipboard denial. Check 320px and desktop layout, production build and route budgets.
+- **Resource budget:** Use focused receipt/item tests and the existing Chromium fixture before the production checks.
+
+- [x] Implement and verify confirmed receipt and item sharing feedback.
+
+### Review
+
+The confirmed receipt opens the real Share payment sheet. Its displayed sentence and verified explorer transaction match the copied and native post. Single, counted, gifted and missing-item receipts use their own confirmed facts. Item sharing exposes Copy link, Post on X and More options, with Email available when the native chooser is absent. The artwork and caption center within each column at their natural ratio, and the action groups align right.
+
+All 170 scoped receipt, ordinary checkout, native recovery and shop tests passed. Chromium verified the rendered layouts at 320 and 600 pixels, including a grid of portrait, panorama and thumbnail art, and the real Escape focus return. It also verified the item sheet at 320 and 870 pixels and opened its Email fallback. The production build, TypeScript, source invariants, changed-file ESLint and route budgets passed. The project route is 550.4 KiB gzipped and all scripts total 1997.7 KiB. The local dependency symlink produces the existing Next standalone file-tracing warning.
+
+## Plan refinement
+
+- **Objective:** Let buyers scroll through every purchased item on the confirmed receipt and payment share sheet. Add a fine outline that follows opaque pixels, including for a single purchase.
+- **System fit:** Both real views use the same receipt artwork owner. The gallery mirrors it using the existing six-item purchase.
+- **Reuse and simplicity:** Replace the grid and disclosure with one native focusable horizontal list and use an image filter for the contour. Retain intrinsic sizing, quantity captions and the existing share actions.
+- **Evidence and unknowns:** The basket includes an opaque background and transparent costume and prop art. Verify that multi-item scrolling stays local and the last item is reachable.
+- **Verification:** Check the single-item and six-item views at phone and desktop widths, horizontal keyboard scrolling, captions, payment sharing, build and route budgets. Compare transparent and opaque edges in Chromium.
+- **Resource budget:** One existing component, its scoped artwork rule, its focused tests and the corresponding gallery fixture. Reuse the browser samples and native overflow.
+
+- [x] Update and verify purchased artwork in both views.
+
+### Review
+
+The receipt and its share sheet now render all confirmed tiers in the same native horizontal list. The single-item version stays centered. A one-pixel shadow in each cardinal direction follows each image’s alpha with 32% ink. The gallery uses the same sizing, spacing and outline.
+
+Chromium reached the sixth item using the arrow keys and a horizontal wheel in both views at 320px and 870px in production components and the gallery. The six captions kept their quantities, each single image stayed centered, and the page width stayed within the viewport. A filtered/unfiltered pixel comparison on the transparent Astronaut Suit found 1,622 changed pixels while its empty corner stayed untouched. All 22 focused receipt and recovery tests, scoped ESLint, source invariants, TypeScript, the production build and budgets passed. Compiled CSS is 20,469 bytes gzipped against its 20,480-byte budget.
+
+## Plan refinement
+
+- **Objective:** Put a compact rectangular 1px neutral gray frame directly around each purchased image in the receipt and payment share sheet.
+- **System fit:** Both payment surfaces use the same artwork component. The gallery has its own matching image rule.
+- **Reuse and simplicity:** Replace the existing contour with the image border. Keep the horizontal strip and centered captions, with no additional padding or frame element.
+- **Evidence and unknowns:** The buyer clarified the desired rectangular geometry. Transparent Astronaut Suit and Doc Coat plus opaque Hay Field exercise both kinds of artwork.
+- **Verification:** Inspect the image box, its corner pixels, single and multiple items, horizontal scrolling and share on phone and desktop. Check focused receipt tests and production budgets.
+- **Resource budget:** Change the two artwork style owners, use the existing sample basket and repeat the scoped browser verification.
+
+- [x] Verify and deliver the compact image frame.
+
+### Review
+
+The client and gallery both use a square-cornered 1px smoke-400 rectangle directly on the image with zero inner padding. Chromium screenshots showed all four border edges continuously around the opaque Hay Field and transparent Astronaut Suit and Doc Coat on both the receipt and the share sheet. At 320px and 870px, single purchases remained centered and keyboard and horizontal wheel scrolling reached the sixth purchase. All 22 focused receipt and recovery tests passed, along with scoped lint, source invariants, TypeScript, the production build and its size budgets.
+
+## Plan refinement
+
+- **Objective:** Make completed steps green in the Juicebox Money launch wizard for every project flavor.
+- **System fit:** CreateForm already maps launch validation issues to wizard steps. Use that result for each completed circle, checkmark and outgoing connector.
+- **Reuse and simplicity:** Use the existing melon green and ink foreground from the launch tile. Prior steps with outstanding issues retain their neutral styling and step number.
+- **Evidence and unknowns:** The screenshot shows four completed black circles. The current component already colors completed steps separately, but displays a check for any prior step, including incomplete ones.
+- **Verification:** Exercise valid and incomplete prior steps, the current step and upcoming steps through the existing launch wizard tests.
+- **Resource budget:** Limit changes to the wizard stepper and its existing test coverage.
+
+- [x] Update the stepper colors and verify the wizard states.
+
+### Review
+
+Verified four green checkmarks and connecting lines on the Launch screen at 320px and 1280px, plus navigation back to Look & Feel. All 42 launch validation and recovery tests passed, along with changed-file lint, the browser build and bundle budgets.

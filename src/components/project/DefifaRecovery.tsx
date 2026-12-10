@@ -9,6 +9,7 @@ import { verifyReviewedWriteReceipt, writeExitMessage, writeHeldMessage, type Wr
 import { useHeldWrite } from '@bananapus/nana-sdk-core/review/react'
 import { DefifaNftTransactionRevertedError, restoreDefifaNftReceiptContext, verifyDefifaNftTransaction } from '@bananapus/nana-sdk-core/v6'
 import { reportedSafeExecution, waitForSafeExecutionHash } from '@/lib/safe-connector'
+import { ProjectPaymentReceipt } from './ProjectPaymentReceipt'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
 import { invalidateProjectDisplayQueries } from '@/lib/project-display-cache'
@@ -21,8 +22,8 @@ const actionLabel = { pay: 'NFT mint', 'cash-out': 'NFT cash out', transfer: 'NF
 const describe = (error: unknown) => error instanceof Error ? error.message : 'The original transaction could not be verified.'
 
 /** Reads the original SDK journal before another quote, including after a closed phase or remount. */
-export function DefifaRecovery({ chainId, projectId, account, hook, actions, active, children }: {
-  chainId: JBChainId; projectId: number; account?: Address; hook: Address
+export function DefifaRecovery({ chainId, projectId, projectName = `Project ${projectId}`, account, hook, actions, active, children }: {
+  chainId: JBChainId; projectId: number; projectName?: string; account?: Address; hook: Address
   actions: readonly DefifaWriteAction[]; active: boolean; children: ReactNode
 }) {
   const client = usePublicClient({ chainId }) as PublicClient | undefined
@@ -30,7 +31,7 @@ export function DefifaRecovery({ chainId, projectId, account, hook, actions, act
   const flowSignal = useUnmountSignal()
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [resolved, setResolved] = useState<{ hash: Hex; chainId: number; failed: boolean }>()
+  const [resolved, setResolved] = useState<{ hash: Hex; chainId: number; failed: boolean; payment: boolean }>()
   const identity = `${chainId}:${projectId}:${account ?? ''}:${actions.join(',')}`
   const actor = useRef({ identity, generation: 0 })
   if (actor.current.identity !== identity) actor.current = { identity, generation: actor.current.generation + 1 }
@@ -93,12 +94,14 @@ export function DefifaRecovery({ chainId, projectId, account, hook, actions, act
       }
       const receipt = await client.getTransactionReceipt({ hash: execution })
       let failed = false
+      let payment = false
       const approval = scope.action === 'pay' && record.call.data.startsWith(getFunctionSelector('approve(address,uint256)'))
       if (approval) failed = await verifyReviewedWriteReceipt(client, record, receipt) === 'failed'
       else {
         const context = await restoreDefifaNftReceiptContext(client, { chainId: scope.chainId, projectId: BigInt(scope.projectId), record, receipt, expectedHook: hook })
         try {
           await verifyDefifaNftTransaction(client, context, receipt)
+          payment = context.transaction.functionName === 'pay'
         } catch (reason) {
           if (!(reason instanceof DefifaNftTransactionRevertedError) || reason.chainId !== scope.chainId || reason.hash.toLowerCase() !== receipt.transactionHash.toLowerCase()) throw reason
           failed = true
@@ -111,7 +114,7 @@ export function DefifaRecovery({ chainId, projectId, account, hook, actions, act
         queries.invalidateQueries({ queryKey: DEFIFA_HOLDINGS_QUERY_PREFIX }),
         invalidateProjectDisplayQueries(queries, scope.chainId),
       ])
-      if (actor.current.generation === generation) setResolved({ hash: receipt.transactionHash, chainId: scope.chainId, failed })
+      if (actor.current.generation === generation) setResolved({ hash: receipt.transactionHash, chainId: scope.chainId, failed, payment })
     } catch (reason) { if (actor.current.generation === generation) setError(describe(reason)) }
     finally {
       if (actor.current.generation === generation) setChecking(false)
@@ -131,5 +134,7 @@ export function DefifaRecovery({ chainId, projectId, account, hook, actions, act
     {held.exitAction && shownHeld ? <p className="text-xs text-smoke-600">{held.warning || writeExitMessage(original.record.call, actionLabel[original.scope.action])}</p> : null}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
   </div>
+  if (resolved?.payment) return <ProjectPaymentReceipt projectName={projectName} chainId={resolved.chainId}
+    txHash={resolved.hash} onDone={() => setResolved(undefined)} />
   return <>{resolved ? <p className="mb-3 text-sm">{resolved.failed ? 'Original transaction failed onchain.' : 'Original transaction verified onchain.'} <a className="underline" target="_blank" rel="noopener noreferrer" href={explorerTxUrl(resolved.chainId, resolved.hash) ?? undefined}>View original transaction</a></p> : null}{children}</>
 }

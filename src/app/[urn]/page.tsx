@@ -39,7 +39,7 @@ import {
   resolveProjectDeployments,
   suckerGroupAccountingToken,
 } from "@/lib/bendystraw";
-import { getProjectPageData as getPageDataCached, getIndexedProjectDisplay, getProjectSiblings, getProjectMetadata as fetchProjectMetadata } from "@/lib/project-server-data";
+import { getProjectPageData as getPageDataCached, getShopItemPreview, getIndexedProjectDisplay, getProjectSiblings, getProjectMetadata as fetchProjectMetadata } from "@/lib/project-server-data";
 import type { ProjectPageData } from "@/lib/project-fallback";
 import { projectVolumeUsd } from "@/lib/project-stats";
 import {
@@ -53,6 +53,7 @@ import {
 import {
   canonicalHandleOf,
 } from "@/lib/project-handles";
+import { parseShopItem, shopItemHref } from "@/lib/shop-item-link";
 import { chainName, legacyHref, legacyPageExists, toUrn } from "@/lib/urn";
 import { resolveProjectRouteCached, projectRouteSnapshot, type ResolvedProjectRoute } from "@/lib/project-route.server";
 
@@ -132,9 +133,10 @@ const lookupCanonicalHandleCached = cache(
 
 
 export async function generateMetadata({
-  params,
+  params, searchParams,
 }: {
   params: Promise<{ urn: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   // Resolve here as well as in the page so metadata preserves the same
   // redirect/404 identity decisions when Next streams metadata separately.
@@ -145,10 +147,14 @@ export async function generateMetadata({
   if (!result) notFound();
   const project = result.project;
   const projectMetadata = await fetchProjectMetadata(project.metadataUri);
-  const name =
+  const projectName =
     projectMetadata?.name?.trim() ||
     project.name ||
     `Project ${project.projectId}`;
+  const search = await searchParams;
+  const item = parseShopItem({ get: key => typeof search?.[key] === "string" ? search[key] : null });
+  const tier = item ? await getShopItemPreview(urn.chainId, urn.projectId, project.isRevnet === true, item).catch(() => null) : null;
+  const name = tier?.name ?? projectName;
   const tagline = projectPreviewSlogan(
     projectMetadata?.projectTagline,
     projectMetadata?.description,
@@ -164,27 +170,34 @@ export async function generateMetadata({
     (railwayDomain && /^[a-z0-9.-]+$/iu.test(railwayDomain)
       ? `https://${railwayDomain}`
       : siteOrigin);
-  // The handle is always canonical when present, no matter which of the
-  // project's URLs — /@handle or any chain's URN — served this render.
+  // A shop item belongs to one chain's collection. Project pages use the verified handle.
   const canonicalHandle =
     urn.handle ??
-    (IS_DETERMINISTIC_BROWSER
+    (IS_DETERMINISTIC_BROWSER || item
       ? null
       : await lookupCanonicalHandleCached(urn.chainId, urn.projectId).catch(
           () => null,
         ));
-  const pagePath = canonicalHandle
+  const pagePath = item ? shopItemHref(urn.chainId, urn.projectId, item.collection, item.tierId) : canonicalHandle
     ? `/@${encodeURIComponent(canonicalHandle)}`
     : `/${toUrn(urn.chainId, urn.projectId)}`;
   const pageUrl = new URL(pagePath, siteOrigin).href;
   // Scrapers cache og:image by URL, so bake the rendered inputs into it: the card
   // refreshes whenever its design, name, tagline, logo or payment count changes.
-  const preview = await getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null);
-  const imageUrl = new URL(
+  const preview = tier ? {
+    name, tagline: projectName + " " + tier.price, logoUri: tier.logoUri,
+    volumeUsd: null, holders: null, isRevnet: project.isRevnet === true,
+  } : await getProjectLinkPreview(urn.chainId, urn.projectId, !item).catch(() => null);
+  const image = new URL(
     `/api/project-og/${urn.chainId}/${urn.projectId}?v=${previewVersion(preview)}`,
     assetOrigin,
-  ).href;
-  const description =
+  );
+  if (item) {
+    image.searchParams.set("item", String(item.tierId));
+    image.searchParams.set("collection", item.collection);
+  }
+  const imageUrl = image.href;
+  const description = tier ? (projectPreviewSlogan(tier.description) ?? `${name} from ${projectName}, ${tier.price}.`) :
     tagline ?? `Support ${name} on Juicebox — transparent, onchain funding.`;
   const imageAlt = `${name} on Juicebox`;
   return {

@@ -1,18 +1,11 @@
-import { BaseError, ContractFunctionRevertedError } from 'viem'
+import { BaseError } from 'viem'
 import { TransactionReviewCancelledError } from '@/lib/transaction-review'
 import { transactionMessage } from '@/lib/transaction-message'
 
 /** A failure with copy that's already user-ready: friendlyError shows it as it reads. */
 export class FlowError extends Error {}
 
-/** A revert means the chain answered, so a missing feed (or similar) is a fact about the
- *  protocol rather than about the network. */
-export function contractReverted(error: unknown): boolean {
-  return (
-    error instanceof BaseError &&
-    !!error.walk(cause => cause instanceof ContractFunctionRevertedError)
-  )
-}
+export { contractReverted } from './contract-reverted'
 
 /** viem's generic labels for errors it cannot classify; the transport's own text sits in `details`. */
 const GENERIC_RPC_LABEL =

@@ -17,7 +17,7 @@ import {
   getProjectNftInventory,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { zeroAddress, type Address, type PublicClient } from 'viem'
 import { hasPermissions, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
 import { usePublicClient, useReadContract, useReadContracts } from 'wagmi'
@@ -44,7 +44,7 @@ import {
 import { MintShopItemModal } from '@/components/project/MintShopItemModal'
 import { ShopItemModal, type ShopItemMode } from '@/components/project/ShopItemModal'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
-import { SubTabs } from '@/components/project/Tabs'
+import { pushProjectTabHash, replaceProjectTabHash, SubTabs } from '@/components/project/Tabs'
 import { useShopCart } from '@/components/project/ShopCartProvider'
 import {
   ModalCloseButton,
@@ -66,6 +66,8 @@ import {
 } from '@/lib/format'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { ShopMediaStatus, ShopReadFailed } from '@/components/project/ShopMediaStatus'
+import { ShopItemShare } from './ShopItemShare'
+import { parseShopItem, shopItemHref } from '@/lib/shop-item-link'
 import { chainName } from '@/lib/urn'
 import { useLinkedDeployments } from '@/lib/sucker-group'
 import { wagmiConfig } from '@/providers/Providers'
@@ -86,6 +88,7 @@ import { useActiveNftHook } from '@/hooks/useActiveNftHook'
 import { nftPurchaseStatus, sameCollection } from '@/lib/nft-checkout-authority'
 import { DefifaInventory } from '@/components/project/DefifaInventory'
 import dynamic from 'next/dynamic'
+
 import { isStickyHook } from '@/lib/sticky'
 import { StickyRecipient } from '@/components/project/StickyRecipient'
 
@@ -157,6 +160,35 @@ const flagDescriptions = (
   ],
 ]
 
+function subscribeItemUrl(update: () => void) {
+  window.addEventListener('hashchange', update)
+  window.addEventListener('popstate', update)
+  return () => {
+    window.removeEventListener('hashchange', update)
+    window.removeEventListener('popstate', update)
+  }
+}
+
+function currentItemSearch() {
+  return ['', '#shop', '#shop/inventory'].includes(window.location.hash) ? window.location.search : ''
+}
+
+function openItem(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  const params = new URLSearchParams(window.location.search)
+  const target = new URL(event.currentTarget.href)
+  target.searchParams.forEach((value, key) => params.set(key, value))
+  pushProjectTabHash(`?${params}#shop`)
+}
+
+function closeItem() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('item')
+  url.searchParams.delete('collection')
+  replaceProjectTabHash(`${url.pathname}${url.search}#shop`)
+}
+
 export function ShopTab({
   chainId,
   projectId,
@@ -178,7 +210,8 @@ export function ShopTab({
   const { count: cartCount, collection: cartCollection } = useShopCart()
   const [category, setCategory] = useState<number | null>(null)
   const [addItemsOpen, setAddItemsOpen] = useState(false)
-  const [detailTierId, setDetailTierId] = useState<number | null>(null)
+  const itemSearch = useSyncExternalStore(subscribeItemUrl, currentItemSearch, () => '')
+  const linked = parseShopItem(new URLSearchParams(itemSearch))
   const [mintTierId, setMintTierId] = useState<number | null>(null)
   const [itemEdit, setItemEdit] = useState<{ tierId: number; mode: ShopItemMode } | null>(null)
 
@@ -236,10 +269,9 @@ export function ShopTab({
       ? shop.tiers
       : shop.tiers.filter(tier => tier.category === activeCategory)
   }, [shop, activeCategory])
-  const detailTier =
-    detailTierId == null
-      ? null
-      : shop?.tiers.find(tier => tier.id === detailTierId) ?? null
+  const detailTier = linked && shop?.hook.toLowerCase() === linked.collection
+    ? shop.tiers.find(tier => tier.id === linked.tierId)
+    : undefined
   const mintTier =
     mintTierId == null
       ? null
@@ -324,8 +356,22 @@ export function ShopTab({
     )
   }
 
+  const missingItem = linked && !detailTier && !isError
+    ? <p role="status" className="card p-4 text-sm text-smoke-700">This item is no longer available in this shop.</p>
+    : null
+
   if (shop.protocol === 'defifa') {
-    return <div className="space-y-4"><DefifaInventory shop={shop} /><DefifaOwnedNfts chainId={chainId} projectId={projectId} shop={shop} /></div>
+    return (
+      <div className="space-y-4">
+        {missingItem}
+        <DefifaInventory shop={shop} chainId={chainId} projectId={projectId} onOpen={openItem} />
+        {detailTier ? (
+          <ShopItemShare chainId={chainId} projectId={projectId} hook={shop.hook} tierId={detailTier.id}
+            name={detailTier.name ?? `Tier #${detailTier.id}`} price={shopPriceLabel(detailTier, shop.pricing)} onClose={closeItem} />
+        ) : null}
+        <DefifaOwnedNfts chainId={chainId} projectId={projectId} shop={shop} />
+      </div>
+    )
   }
 
   const purchaseStatus = nftPurchaseStatus(authority, shop.hook)
@@ -436,7 +482,7 @@ export function ShopTab({
                 transfersPaused={
                   shop.transfersPaused && !!tier.flags?.transfersPausable
                 }
-                onOpen={() => setDetailTierId(tier.id)}
+                href={shopItemHref(chainId, projectId, shop.hook, tier.id)}
               />
             ))}
           </div>
@@ -513,17 +559,17 @@ export function ShopTab({
           onMint={
             detailTier.flags?.allowOwnerMint && detailTier.remaining > 0
               ? () => {
-                  setDetailTierId(null)
+                  closeItem()
                   setMintTierId(detailTier.id)
                 }
               : undefined
           }
           itemModes={itemModes.filter(mode => mode !== 'remove' || !detailTier.flags?.cantBeRemoved || chains.length > 1)}
           onEdit={mode => {
-            setDetailTierId(null)
+            closeItem()
             setItemEdit({ tierId: detailTier.id, mode })
           }}
-          onClose={() => setDetailTierId(null)}
+          onClose={closeItem}
         />
       ) : null}
 
@@ -558,6 +604,7 @@ export function ShopTab({
 
   return (
     <>
+    {missingItem}
     {pairLine ? <p role="alert" className="mb-3 text-xs text-error-500">{pairLine}</p> : null}
     <SubTabs
       hashParent="shop"
@@ -1417,7 +1464,7 @@ function TierCard({
   canAdd,
   pricing,
   transfersPaused,
-  onOpen,
+  href,
 }: {
   tier: ShopTier
   media: TierMedia | undefined
@@ -1427,7 +1474,7 @@ function TierCard({
   canAdd: boolean
   pricing: Shop['pricing']
   transfersPaused: boolean | null
-  onOpen: () => void
+  href: string
 }) {
   const {
     quantity,
@@ -1448,9 +1495,9 @@ function TierCard({
       } ${soldOut ? 'opacity-60' : ''}`}
     >
       <div className="relative aspect-square w-full bg-white">
-        <button
-          type="button"
-          onClick={onOpen}
+        <a
+          href={href}
+          onClick={openItem}
           aria-label={`View details for ${item.name}`}
           className="absolute inset-0 z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-bluebs-500"
         />
@@ -1478,13 +1525,13 @@ function TierCard({
       </div>
 
       <div className="flex-1 bg-split-25 p-3.5">
-        <button
-          type="button"
-          onClick={onOpen}
+        <a
+          href={href}
+          onClick={openItem}
           className="block w-full truncate text-left text-sm font-medium text-ink hover:underline"
         >
           {item.name}
-        </button>
+        </a>
 
         {media?.description ? (
           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-smoke-600">
@@ -1585,18 +1632,7 @@ function TierDetailModal({
     ? flagDescriptions(isRevnet, pausedEveryStage).filter(([flag]) => tier.flags![flag])
     : []
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [onClose])
+  const [sharing, setSharing] = useState(false)
 
   const supply = useKeptQuery({
     queryKey: ['shopTierSupply', chains, isRevnet, tier.id],
@@ -1655,6 +1691,9 @@ function TierDetailModal({
         }),
       ),
   })
+
+  if (sharing) return <ShopItemShare chainId={chainId} projectId={projectId} hook={hook} tierId={tier.id}
+    name={item.name} price={shopPriceLabel(tier, pricing)} onClose={() => setSharing(false)} />
 
   return (
     <ModalDialog
@@ -1726,6 +1765,7 @@ function TierDetailModal({
                 +
               </button>
               {soldOut ? <span className="ml-1 text-xs text-smoke-500">Sold out</span> : null}
+              <button type="button" onClick={() => setSharing(true)} className="ml-auto min-h-11 px-2 text-sm font-medium text-bluebs-700 hover:underline">Share</button>
             </div>
 
             <div className="mt-6 border-t border-smoke-200 pt-4">

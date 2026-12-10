@@ -53,6 +53,7 @@ export function TxProgress({
   steps,
   activeIndex,
   stepsIntro,
+  hideSteps = false,
   start,
   startKey,
   next,
@@ -74,6 +75,8 @@ export function TxProgress({
   steps: readonly TxStep[]
   activeIndex: number
   stepsIntro?: string
+  /** The final wallet action has been submitted; only its confirmation is outstanding. */
+  hideSteps?: boolean
   /** Starts the action once it is open and prepared; its review is the one confirmation. */
   start?: () => void
   /** A multi-step action's current step: a new key starts that step's review once it is ready. */
@@ -164,13 +167,13 @@ export function TxProgress({
                 </div>
               ) : null}
               {children}
-              <TxSteps
+              {!hideSteps ? <TxSteps
                 steps={steps}
                 activeIndex={complete ? steps.length : activeIndex}
                 intro={stepsIntro}
                 className="rounded-xl border border-smoke-200 bg-white p-3"
-              />
-              {status ? <p role="status" className="text-sm text-bluebs-700">{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</p> : null}
+              /> : null}
+              {status ? <p role="status" className={`text-sm text-bluebs-700${hideSteps ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</p> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}

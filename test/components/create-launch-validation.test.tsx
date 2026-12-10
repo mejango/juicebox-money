@@ -324,9 +324,12 @@ describe('multichain launch validation', () => {
     blank.name = ''
     const root = await mountDraft(blank)
     const nav = root.findByProps({ 'aria-label': 'Create steps' })
-    const tile = (label: string) => nav.findByProps({ 'aria-label': label }).findAllByType('span')[0].props.className
-    expect(tile('Look & Feel')).not.toContain('bg-ink')
-    expect(tile('Flavor')).toContain('bg-ink')
+    const tile = (label: string) => nav.findByProps({ 'aria-label': label }).findAllByType('span')[0]
+    expect(textOf(tile('Look & Feel'))).toBe('2')
+    expect(tile('Look & Feel').props.className).toContain('border-smoke-300')
+    expect(tile('Flavor').props.className).toContain('bg-melon-400')
+    expect(tile('Flavor').findAllByType('svg')).toHaveLength(1)
+    expect(textOf(tile('Launch'))).toBe('4')
   })
 
   it('offers a visible way to add a ruleset', async () => {

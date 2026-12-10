@@ -8,6 +8,8 @@ import { fitShareTitle } from '@/lib/share-title-fit'
 import { readBoundedBytes } from '@/lib/bounded-bytes'
 import { formatUsd18, isSafeInlineSvgMarkup, projectLogoUrl } from '@/lib/format'
 import { cachedOgCard, ogCardCacheKey } from '@/lib/og-card-cache'
+import { parseShopItem } from '@/lib/shop-item-link'
+import { getShopItemPreview } from '@/lib/project-server-data'
 import { getCardLinkPreview } from '@/lib/project-link-preview'
 import {
   createGate,
@@ -47,7 +49,7 @@ const brandWordmark = 'data:image/svg+xml;base64,' +
  * covers every format sharp reads and keeps the card independent of the
  * renderer's own network reach.
  */
-async function logoDataUri(source: string | null): Promise<string | null> {
+async function logoDataUri(source: string | null, itemArtwork: boolean): Promise<string | null> {
   if (!source) return null
   try {
     let bytes: Buffer
@@ -77,7 +79,11 @@ async function logoDataUri(source: string | null): Promise<string | null> {
     const svg = /<svg/iu.test(new TextDecoder('latin1').decode(bytes.subarray(0, 1024)))
     if (svg) {
       if (bytes.length > LOGO_MAX_SVG_BYTES) return null
-      if (!isSafeInlineSvgMarkup(new TextDecoder().decode(bytes))) return null
+      // Some collectible SVGs color paths through a stylesheet containing only class-to-hex-fill
+      // rules. Validate those palettes separately, then apply the ordinary static SVG check.
+      const markup = new TextDecoder().decode(bytes)
+      const withoutPalettes = itemArtwork ? markup.replace(/<style>(?:\s*\.[a-z][\w-]*\s*\{\s*fill\s*:\s*#[a-f0-9]{3,8}\s*;?\s*\})+\s*<\/style>/giu, '') : markup
+      if (!isSafeInlineSvgMarkup(withoutPalettes)) return null
     }
     const image = sharp(bytes, { animated: false, limitInputPixels: LOGO_MAX_PIXELS })
     // The sniff above is wider than libvips's own, and this holds if that ever changes.
@@ -167,61 +173,69 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   // Decided before the read: the explorer card draws no metrics, so its
   // preview skips the stats reads entirely.
   const explorer = request.nextUrl.searchParams.get('site') === 'juicescan'
-  const preview = await getCardLinkPreview(chainId, projectId, !explorer)
+  const item = parseShopItem(request.nextUrl.searchParams)
+  if (!item && (request.nextUrl.searchParams.has('item') || request.nextUrl.searchParams.has('collection'))) return new Response(null, { status: 400 })
+  const preview = await getCardLinkPreview(chainId, projectId, !explorer && !item)
     .then(project => ({ project, unavailable: false }))
     .catch(() => ({ project: null, unavailable: true }))
   if (preview.unavailable) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   const project = preview.project
   if (!project) return new Response(null, { status: 404 })
 
+  const tier = item ? await getShopItemPreview(chainId, projectId, project.isRevnet, item).catch(() => undefined) : null
+  if (tier === undefined) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  if (item && !tier) return new Response(null, { status: 404 })
+  const name = tier?.name ?? project.name
+  const tagline = tier ? project.name : project.tagline
+  const explorerTagline = tier ? `${project.name} — ${tier.price}` : tagline
   if (explorer && request.nextUrl.searchParams.get('format') === 'json') {
-    return Response.json({ name: project.name, tagline: project.tagline }, { headers: CARD_CACHE_HEADERS })
+    return Response.json({ name, tagline: explorerTagline }, { headers: CARD_CACHE_HEADERS })
   }
 
-  const resolvedLogo = projectLogoUrl(project.logoUri)
+  const resolvedLogo = projectLogoUrl(tier ? tier.logoUri : project.logoUri)
   // Not `request.nextUrl.origin`: behind the platform proxy that is the container's bind
   // address (https://0.0.0.0:8080/...), which this renderer cannot fetch, and the card
   // silently loses its logo.
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin
   const logoUrl = await logoDataUri(
-    resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo,
+    resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo, !!tier,
   )
   const imageOptions = { width: 1200, height: 630, fonts, headers: CARD_CACHE_HEADERS }
   if (explorer) {
     const renderKey = ogCardCacheKey(
       chainId,
       projectId,
-      JSON.stringify(['juicescan', project.name, project.tagline ?? '', logoUrl ?? '']),
+      JSON.stringify(['juicescan', name, explorerTagline ?? '', logoUrl ?? '', item?.tierId]),
     )
     return cachedOgCard(renderKey, async () =>
       new ImageResponse(
-        <JuicescanShareCard name={project.name} tagline={project.tagline} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
+        <JuicescanShareCard name={name} tagline={explorerTagline} tierId={item?.tierId} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
         imageOptions,
       ),
     )
   }
   // Whole code point, not charAt: half a surrogate pair draws as a broken glyph.
-  const initial = project.name.match(/^./su)?.[0].toUpperCase() || 'J'
+  const initial = name.match(/^./su)?.[0].toUpperCase() || 'J'
   // Each metric stands or falls on its own: a failed volume read never hides a
   // verified holder count, and the other way around.
   const volume = volumeFigure(project.volumeUsd)
   const holders = holdersFigure(project.holders, project.isRevnet)
-  const figures = [volume === null ? null : { value: volume, label: 'Payment volume' }, holders]
+  const figures = tier ? [{ value: tier.price, label: 'Item price' }] : [volume === null ? null : { value: volume, label: 'Payment volume' }, holders]
     .filter(figure => figure !== null)
   const figureSize = figures.reduce((length, figure) => length + figure.value.length, 0) > 12 ? 47 : 64
   // The typography column is 600px wide: 1200 minus the two 64px page
   // gutters, the 408px art column and the column's own 64px right padding.
-  const headline = fitShareTitle(project.name, {
+  const headline = fitShareTitle(name, {
     width: 600,
     tracking: 0,
-    startSize: nameFontSize(project.name),
+    startSize: nameFontSize(name),
     minSize: 44,
   })
 
   const renderKey = ogCardCacheKey(
     chainId,
     projectId,
-    JSON.stringify(['juicebox', project.name, project.tagline ?? '', logoUrl ?? '', volume ?? '', holders ?? '']),
+    JSON.stringify(['juicebox', name, tagline ?? '', logoUrl ?? '', volume ?? '', holders ?? '', tier?.price]),
   )
   return cachedOgCard(renderKey, async () =>
     new ImageResponse(
@@ -261,7 +275,7 @@ async function render(request: NextRequest, chainId: number, projectId: number):
           >
             {headline.text}
           </div>
-          {project.tagline ? (
+          {tagline ? (
             <div
               style={{
                 color: SMOKE,
@@ -275,7 +289,7 @@ async function render(request: NextRequest, chainId: number, projectId: number):
                 wordBreak: 'break-word',
               }}
             >
-              {project.tagline}
+              {tagline}
             </div>
           ) : null}
 
