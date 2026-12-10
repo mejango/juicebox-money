@@ -1263,9 +1263,12 @@ export function TokenEditor({
   const tokenRun = useAuthorityRun<{
     calls: AuthorityCall[]
     addressNote: string
+    rows: TxConfirmRow[]
+    subject: string
+    completed: string
   }>()
-  const review = tokenRun.plan?.calls ?? null
-  const { busy, done } = tokenRun
+  const review = tokenRun.plan
+  const { busy, state } = tokenRun
 
   const invalidate = () => {
     tokenRun.close()
@@ -1318,7 +1321,24 @@ export function TokenEditor({
         symbol,
         selected,
       )
+      const edits = chosen.some(row => row.token)
+      const fieldRows = (label: string, field: 'tokenName' | 'tokenSymbol', after: string) => {
+        const values = chosen.map(row => {
+          const before = row.token && row[field]
+          return before?.trim() && before !== after ? `${before} → ${after}` : after
+        })
+        return values.every(value => value === values[0])
+          ? [{ label, value: values[0] }]
+          : chosen.map((row, index) => ({ label: `${row.name}, ${label}`, value: values[index] }))
+      }
       tokenRun.review({
+        subject: !deploys ? 'token metadata' : edits ? 'ERC-20 deployment and metadata update' : 'ERC-20 deployment',
+        completed: !deploys ? 'Token metadata updated' : edits ? 'ERC-20 deployed and metadata updated' : 'ERC-20 deployed',
+        rows: [
+          ...fieldRows('Name', 'tokenName', name.trim()),
+          ...fieldRows('Symbol', 'tokenSymbol', symbol),
+          { label: 'On', value: chosen.map(row => row.name).join(', ') },
+        ],
         addressNote: !deploys
           ? ''
           : !anchor
@@ -1363,11 +1383,8 @@ export function TokenEditor({
   }
 
   const submit = () => void tokenRun.run({
-    outcome: (result, reviewed) => outcomeMessage(
-      result,
-      `Token metadata updated on ${reviewed.calls.length} chain${reviewed.calls.length === 1 ? '' : 's'}.`,
-    ),
-    failure: 'Could not update token metadata.',
+    outcome: (result, reviewed) => outcomeMessage(result, reviewed.completed),
+    failure: 'Could not complete the token action.',
     onSuccess: () => onDone(),
   })
 
@@ -1433,28 +1450,11 @@ export function TokenEditor({
       {review ? (
         <TxProgress
           open
-          title={done ? 'Token metadata updated' : 'Confirm token metadata'}
-          rows={[
-            {
-              label: 'Name',
-              value:
-                commonName === name.trim()
-                  ? name.trim()
-                  : `${reviewValue(commonName)} → ${name.trim()}`,
-            },
-            {
-              label: 'Symbol',
-              value:
-                commonSymbol === symbol
-                  ? symbol
-                  : `${reviewValue(commonSymbol)} → ${symbol}`,
-            },
-            {
-              label: 'On',
-              value: review.map(call => chainName(call.chainId)).join(', '),
-            },
-          ]}
-          steps={review.map(call => ({
+          title={state.status === 'done'
+            ? state.line === review.completed ? review.completed : 'Multisig action recorded'
+            : `Confirm ${review.subject}`}
+          rows={review.rows}
+          steps={review.calls.map(call => ({
             key: String(call.chainId),
             title: `${
               call.functionName === 'deployERC20For'
@@ -1469,7 +1469,7 @@ export function TokenEditor({
           {tokenRun.discard.element}
           <p className="text-xs leading-relaxed text-smoke-700">
             Existing balances are unchanged.
-            {tokenRun.plan?.addressNote}
+            {review.addressNote}
           </p>
         </TxProgress>
       ) : null}

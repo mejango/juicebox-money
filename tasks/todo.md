@@ -1240,3 +1240,33 @@ All 36 focused activity tests and 18 Chromium tests passed, including single sel
 ### Review
 
 The snapshot for Pay now removes the failed fee advisory and Retry action and restores its Pay button. All 14 review snapshots and six executable guide pin checks passed. Reusing the existing 4px gap for the chain and event filters also spaces wrapped rows. The deterministic budget and production checks run on the release PR.
+
+## Plan refinement
+
+- **Objective:** Let a payer acknowledge the inline cancellation or failed attempt with OK, keep the draft, and use the requested credit-and-items wording.
+- **System fit:** PayPanel presents SDK run outcomes and owns the payment sequence and draft. Keep acknowledgment in the sequence display state and use the new sequence's existing initialization to show future errors. Preserve the SDK's pending and partial-execution feedback and each explicit recovery or validation action.
+- **Reuse and simplicity:** Use the existing sequence reducer, an inline native button, existing focus and underline styles, and the current formatted shop-credit amount. Use the same introduction for one or many suggestions.
+- **Evidence and unknowns:** A declined review leaves the SDK cancelled outcome visible in the panel after the review closes. Resetting the SDK can clear receipt and hold data. The two changes are presentation only.
+- **Verification:** Cancel a reviewed cart twice. Acknowledge its inline alert, check accessible focus, amount, cart, memo and wallet calls. Exercise held, retry and validation paths and exact shop-credit wording in the related suite. Run production checks, merge the verified PR, then match its deployed revision and served client.
+- **Resource budget:** Scope edits to PayPanel and its component tests. Reuse the installed release toolchain, existing CI, and the production health endpoint.
+
+- [x] Implement and verify the acknowledgment and exact suggested-item introduction.
+
+### Review
+
+All 133 PayPanel tests passed. Two successive cancellations preserved both cart items, amount and note, returned keyboard focus and made no wallet writes. The dismissed network failure still offered its usual retry inside review. The new credit sentence passed for one and multiple suggestions, and the payment-only build passed the existing bundle budgets.
+
+## Plan refinement
+
+- **Objective:** Show the proposed name and full symbol for a new ERC-20 and genuine changes for existing tokens. Describe deployment accurately in the review and outcome.
+- **System fit:** TokenEditor owns the selected chains, their current token reads, review, and authority calls. Freeze the reviewed display with those calls. Preserve the existing Safe submission reporting.
+- **Reuse and simplicity:** Use the existing selected chain token state, confirmation rows, and authority call builders. Collapse identical rows across chains.
+- **Evidence and unknowns:** The review currently compares every chain against the first available values or the project name. A blank existing symbol produces a misleading arrow on deployment. A rename on another chain can have a different starting symbol.
+- **Verification:** Exercise deployment, existing metadata, and mixed selections in the authority component tests. Check headings, rows, full strings supplied to the transaction builders, and completion using a mocked runner.
+- **Resource budget:** Limit changes to the token editor and its existing tests. Run focused Vitest, lint and type checks with the installed toolchain. No transaction or build is needed for this check.
+
+- [x] Correct and verify the ERC-20 deployment review and existing-token comparisons.
+
+### Review
+
+Three regressions reproduced the previous review before the fix. The updated tests verify standalone deployment, different existing symbols, mixed deployment and rename, selecting only the undeployed chain, and a queued Safe outcome. All 26 focused tests, TypeScript, scoped ESLint and the whitespace check passed. Mocked authority calls matched the original project IDs, full names and symbols, and deployment salt shape.
