@@ -1395,4 +1395,19 @@ All 3,911 deterministic tests passed with coverage. The sign, pay, and resume sc
 - **Verification:** Inspect the actual metadata and token editors in Chromium at desktop and phone sizes with a long symbol. Measure right edges and touch targets, run sibling component tests, source lint, the production build and asset budgets. No wallet writes.
 - **Resource budget:** Limit source changes to Back Office form action rows. Use a deterministic local fixture for authority, reuse the pinned dependencies and hand one reviewed web-client PR to the release owner.
 
-- [ ] Right-align the Back Office form actions, verify the two reported examples, and record results.
+- [x] Right-align the Back Office form actions, verify the two reported examples, and record results.
+
+### Review
+
+The new Chromium regression opens the actual two editors on the project’s Operator tab. At 1280 and 390 pixels, the metadata action was 179 pixels wide and the token action 189 pixels wide. Both buttons lined up with the right edge of the adjacent field, with heights of 36 and 44 pixels respectively. The previous metadata button spanned 604 pixels on desktop and 316 pixels on mobile. Both baseline cases failed the new check. All 94 focused component tests and scoped ESLint passed. The entered symbol GLAMSTERDAMNED was preserved. No wallet calls were submitted.
+
+## Plan refinement
+
+- **Objective:** Release the Back Office form update together with the requested clearer Relayr wait, per-destination ERC-20 confirmations, submitted funding responsiveness fix and direct onchain wait artwork.
+- **System fit:** Integrate the changes from the owners of Relayr lifecycle data, reviewed wallet interactions and shared wait components. Preserve submitted funding identity and keep receipt verification behind every destination confirmation.
+- **Reuse and simplicity:** Use the reviewed changes from each owning branch and the existing orange artwork. Run the normal TypeScript, component, browser and client-budget gates on the combined head.
+- **Evidence and unknowns:** Local form measurements prove the compact phone and desktop footer. Independent owners are checking the frozen ERC-20 view, redundant progress messages and direct waiting surfaces. The release branch must include verified fixes and any clean conflict resolution.
+- **Verification:** Inspect the combined diff, preserve each focused regression, check browser interaction and actual rendering, run the combined production build and budgets, and report the precise PR head for the release owner.
+- **Resource budget:** Reuse one pull request and its hosted checks. Use bounded tests and fixtures with no live wallet writes. Limit integration edits to overlapping source, tests and shared task records.
+
+- [ ] Integrate the confirmed changes, run the combined checks and hand off the tested pull request.
