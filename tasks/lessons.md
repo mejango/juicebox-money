@@ -138,3 +138,4 @@ Base singular shop copy on exactly one available unit. A single row can offer mu
 Let a payer acknowledge a completed attempt’s transient feedback in the panel. Keep the draft and the SDK transaction record separate from this display choice, and test a second identical cancellation. Use the requested “in shop credits you could put toward these:” introduction for every nonempty list of eligible purchases.
 
 - Token review diffs use each selected, deployed contract’s reported name and symbol. A project-name default or missing token has no old value to display. Cover the actual review rows for deployment, renaming, and mixed chains alongside the raw call arguments.
+- An authority submission can contain pending Safe actions alongside confirmed executions. Use returned execution states for headings, and retain chain counts in completion status when changing the copy.

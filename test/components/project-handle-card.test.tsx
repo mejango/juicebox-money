@@ -31,7 +31,8 @@ vi.mock('@/hooks/useWallet', () => ({
   useWallet: () => ({ address: OWNER, openSignIn: mocks.openSignIn }),
 }))
 
-vi.mock('@/lib/authority', () => ({
+vi.mock('@/lib/authority', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/authority')>()),
   clientFor: () => ({}),
   readAuthorityOf: mocks.readAuthorityOf,
   runAuthorityCalls: mocks.runAuthorityCalls,

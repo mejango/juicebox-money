@@ -39,6 +39,7 @@ import {
   readAuthorityOf,
   runAuthorityCalls,
   safeOutcomeMessage,
+  hasUnexecutedSafeCall,
   type AuthorityCall,
 } from '@/lib/authority'
 import { projectLogoUrl } from '@/lib/format'
@@ -1383,7 +1384,10 @@ export function TokenEditor({
   }
 
   const submit = () => void tokenRun.run({
-    outcome: (result, reviewed) => outcomeMessage(result, reviewed.completed),
+    outcome: (result, reviewed) => outcomeMessage(
+      result,
+      `${reviewed.completed} on ${reviewed.calls.length} chain${reviewed.calls.length === 1 ? '' : 's'}.`,
+    ),
     failure: 'Could not complete the token action.',
     onSuccess: () => onDone(),
   })
@@ -1451,7 +1455,7 @@ export function TokenEditor({
         <TxProgress
           open
           title={state.status === 'done'
-            ? state.line === review.completed ? review.completed : 'Multisig action recorded'
+            ? hasUnexecutedSafeCall(state.result) ? 'Multisig action recorded' : review.completed
             : `Confirm ${review.subject}`}
           rows={review.rows}
           steps={review.calls.map(call => ({

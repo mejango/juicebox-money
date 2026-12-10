@@ -14,6 +14,7 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import {
   clientFor,
+  hasUnexecutedSafeCall,
   readAuthorityOf,
   runAuthorityCalls,
   safeOutcomeMessage,
@@ -120,12 +121,6 @@ function clearProjectHandleDraft(
 
 function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : 'Something went wrong.'
-}
-
-function hasUnexecutedSafeCall(
-  result: Awaited<ReturnType<typeof runAuthorityCalls>>,
-): boolean {
-  return result.safeResults.some(row => row.status !== 'executed')
 }
 
 function dedupeAddresses(addresses: readonly Address[]): Address[] {

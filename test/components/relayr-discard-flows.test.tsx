@@ -193,6 +193,7 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     expect(displayed.join(' ')).not.toMatch(/— →|Project →/)
     await click('Confirm dialog')
     expect(text(renderer!.root.findByType('h2'))).toBe(completed)
+    expect(renderer!.root.findAllByType('p').map(text)).toContain(`${completed} on 2 chains.`)
     expect(mocks.run.mock.calls[0][0].calls).toMatchObject(rows.map(row => ({
       chainId: row.chainId,
       functionName: row.token ? 'setTokenMetadataOf' : 'deployERC20For',
@@ -200,9 +201,12 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     })))
   })
 
-  it('reviews a deployment alone when the existing token chain is deselected and reports its queued Safe action', async () => {
+  it.each([
+    ['executed', 'ERC-20 deployed', 'ERC-20 deployed on 1 chain.'],
+    ['queued', 'Multisig action recorded', '1 queued'],
+  ])('reviews deployment alone with the existing token chain deselected and the Safe action %s', async (status, heading, outcome) => {
     mocks.read.mockResolvedValue(OTHER)
-    mocks.run.mockResolvedValue({ safeResults: [{ status: 'queued' }] })
+    mocks.run.mockResolvedValue({ safeResults: [{ status }] })
     const rows = PROJECTS.map((project, index) => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
       uri: null, token: index === 0 ? TOKEN : null, tokenName: index === 0 ? 'Old token' : null, tokenSymbol: index === 0 ? 'OLD' : null, error: null }))
     await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
@@ -216,8 +220,20 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     expect(renderer!.root.findAllByType('p').map(text)).toEqual(expect.arrayContaining(['Symbol: NEW', 'On: Optimism']))
     expect(text(renderer!.root)).not.toContain('→')
     await click('Confirm dialog')
+    expect(text(renderer!.root.findByType('h2'))).toBe(heading)
+    expect(text(renderer!.root)).toContain(outcome)
+  })
+
+  it('counts executed and queued Safe calls separately in a multi-chain review', async () => {
+    mocks.run.mockResolvedValue({ safeResults: [{ chainId: 1, status: 'executed' }, { chainId: 10, status: 'queued' }] })
+    const rows = PROJECTS.map(project => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
+      uri: null, token: TOKEN, tokenName: 'Token', tokenSymbol: 'TOK', error: null }))
+    await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
+    await click('Edit token metadata')
+    await click('Confirm dialog')
     expect(text(renderer!.root.findByType('h2'))).toBe('Multisig action recorded')
-    expect(text(renderer!.root)).toContain('1 queued')
+    expect(text(renderer!.root)).toContain('1 queued | 1 executed')
+    expect(text(renderer!.root)).not.toContain('updated on 2 chains')
   })
 
   it('shows Discard in the token details review', async () => {

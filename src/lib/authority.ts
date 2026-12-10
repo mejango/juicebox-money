@@ -223,6 +223,10 @@ export async function readAuthorityOf(
     .catch(() => (strict ? null : deployment.indexedAuthority))) as Address | null
 }
 
+export function hasUnexecutedSafeCall(result: AuthorityResult): boolean {
+  return result.safeResults.some(row => row.status !== 'executed')
+}
+
 /**
  * The status line shown after `runAuthorityCalls`: the caller's `completed`
  * message, unless any call went through a Safe — then a queued/waiting

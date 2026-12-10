@@ -1270,3 +1270,18 @@ All 133 PayPanel tests passed. Two successive cancellations preserved both cart 
 ### Review
 
 Three regressions reproduced the previous review before the fix. The updated tests verify standalone deployment, different existing symbols, mixed deployment and rename, selecting only the undeployed chain, and a queued Safe outcome. All 26 focused tests, TypeScript, scoped ESLint and the whitespace check passed. Mocked authority calls matched the original project IDs, full names and symbols, and deployment salt shape.
+
+## Plan refinement
+
+- **Objective:** Retain the executed-chain count in token completion messages and distinguish a queued Safe action from execution using its actual result.
+- **System fit:** The authority hook receives the transaction result. Keep it on the done state, and share the existing Safe execution predicate with the token and handle reviews.
+- **Reuse and simplicity:** Reuse the current Safe outcome formatter and its queued/waiting/executed summary. Count reviewed token calls where there is one call per selected chain.
+- **Evidence and unknowns:** The token title currently infers outcome by comparing message text. Other authority editors consume the hook and should retain their existing progress state.
+- **Verification:** Check executed and mixed Safe results, single and multi-chain counts, and retries. Run affected reviews, hook tests, TypeScript and scoped lint.
+- **Resource budget:** Use the existing component and hook tests with bounded workers. The parent owns the production build and release.
+
+- [x] Verify execution-based headings and counts in the token review.
+
+### Review
+
+Direct multichain and executed single-chain Safe reviews show the executed chain count. Pending Safe proposals keep their multisig heading. An executed and queued pair reports one of each. All 45 tests across five files, TypeScript, scoped ESLint and whitespace checks passed.
