@@ -43,6 +43,7 @@ import {
 import { useConfig, usePublicClient } from 'wagmi'
 import { FundsTabSkeleton } from '@/components/LoadingSkeletons'
 import { readTreasuryUsdPrice, treasuryTotal } from '@/components/project/ProjectStats'
+import { payoutAvailability, payoutSplitAmounts, readPayoutAvailability } from '@/lib/payout-availability'
 import { DistributionBatchFlow } from '@/components/project/DistributionBatchFlow'
 import { getPublicClient } from 'wagmi/actions'
 import { ChainIcon } from '@/components/ChainIcon'
@@ -58,6 +59,7 @@ import {
   excessDecimals,
   fmtPct,
   formatTokenAmount,
+  formatRemainingLimit,
   formatUsd18,
   treasuryUsdValue,
 } from '@/lib/format'
@@ -136,7 +138,7 @@ type ChainFundsSnapshot = {
   balance: bigint
   usd: bigint | null
   surplus: bigint
-  payoutLines: LimitLine[]
+  payoutLines: (LimitLine & { available: ReturnType<typeof payoutAvailability> })[]
   allowanceLines: LimitLine[]
   splits: readonly Split[]
   rulesetId: number
@@ -293,15 +295,17 @@ async function readChainFunds(
       }),
     ),
   )
-  const payoutLines = payoutLimits.map((limit, index) => {
-    const used = payoutUsage[index] ?? 0n
-    return {
-      amount: limit.amount,
-      currency: limit.currency,
-      used,
-      remaining: limit.amount > used ? limit.amount - used : 0n,
-    }
-  })
+  const usdPrice = pricesAddress
+    ? await readTreasuryUsdPrice(client, pricesAddress, pid, ctx.currency)
+    : null
+  const payoutLines = await Promise.all(payoutLimits.map(async (limit, index) => {
+    const used = payoutUsage[index]
+    const remaining = limit.amount > used ? limit.amount - used : 0n
+    const available = limit.currency === BASE_CURRENCY_USD && limit.currency !== ctx.currency
+      ? payoutAvailability(balance, remaining, usdPrice)
+      : await readPayoutAvailability(client, { chainId, projectId }, { currency: ctx.currency, balance }, remaining, limit.currency)
+    return { ...limit, used, remaining, available }
+  }))
   const allowanceLines = surplusAllowances.map((allowance, index) => {
     const used = allowanceUsage[index] ?? 0n
     return {
@@ -311,9 +315,6 @@ async function readChainFunds(
       remaining: allowance.amount > used ? allowance.amount - used : 0n,
     }
   })
-  const usdPrice = pricesAddress
-    ? await readTreasuryUsdPrice(client, pricesAddress, pid, ctx.currency)
-    : null
   const usd = treasuryUsdValue({
     balance,
     usdPrice,
@@ -346,28 +347,17 @@ async function readChainFunds(
   }
 }
 
-const UNLIMITED_FLOOR = 2n ** 200n
-
 function remainingLabel(
   lines: LimitLine[],
   ctx: JBAccountingContext,
   tokenSymbol: string,
-  balance?: bigint,
 ): string {
   const configured = lines.filter(line => line.amount > 0n)
   if (!configured.length) return 'None'
   return configured
     .map(line => {
       const label = currencyLabel(line.currency, ctx, tokenSymbol)
-      if (line.amount >= UNLIMITED_FLOOR) return `Unlimited ${label}`
-      const remaining =
-        balance !== undefined && line.currency === ctx.currency
-          ? bigintMin(line.remaining, balance)
-          : line.remaining
-      return `${formatTokenAmount(
-        remaining,
-        currencyDecimals(line.currency, ctx),
-      )} ${label}`
+      return formatRemainingLimit(line, currencyDecimals(line.currency, ctx), label, configured.length > 1)
     })
     .join(' + ')
 }
@@ -576,7 +566,6 @@ export function FundsTab({
                           snapshot.payoutLines,
                           snapshot.ctx,
                           snapshot.tokenSymbol,
-                          snapshot.balance,
                         )
                       : '—'}
                   </td>
@@ -609,7 +598,6 @@ export function FundsTab({
                 home.payoutLines,
                 home.ctx,
                 home.tokenSymbol,
-                home.balance,
               )}
             </p>
             <p className="mt-5 text-sm text-smoke-700">Payouts</p>
@@ -620,7 +608,6 @@ export function FundsTab({
                 activeLine={activePayoutLine}
                 ctx={home.ctx}
                 tokenSymbol={home.tokenSymbol}
-                balance={home.balance}
               />
             ) : (
               <p className="mt-1 text-sm text-ink">
@@ -629,7 +616,7 @@ export function FundsTab({
               </p>
             )}
             <div className="mt-4">
-              <DistributionBatchFlow kind="payouts" chainId={chainId} projectId={projectId} chains={chainPairs} homeToken={home.ctx.token} onDone={() => void refetch()} />
+              <DistributionBatchFlow key={home.ctx.token} kind="payouts" chainId={chainId} projectId={projectId} chains={chainPairs} homeToken={home.ctx.token} onDone={() => void refetch()} />
             </div>
           </section>
 
@@ -651,33 +638,20 @@ function PayoutsTable({
   activeLine,
   ctx,
   tokenSymbol,
-  balance,
 }: {
   chainId: JBChainId
   splits: readonly Split[]
-  activeLine: LimitLine | undefined
+  activeLine: ChainFundsSnapshot['payoutLines'][number] | undefined
   ctx: JBAccountingContext
   tokenSymbol: string
-  balance: bigint
 }) {
-  // Each recipient's share of what can still be paid out this cycle.
-  const distributable = activeLine
-    ? activeLine.currency === ctx.currency
-      ? bigintMin(activeLine.remaining, balance)
-      : activeLine.remaining
-    : 0n
-  const amountDecimals = activeLine
-    ? currencyDecimals(activeLine.currency, ctx)
-    : ctx.decimals
-  const amountLabel = activeLine
-    ? currencyLabel(activeLine.currency, ctx, tokenSymbol)
-    : tokenSymbol
-
+  const gross = activeLine?.available?.gross
   const totalPercent = splits.reduce((sum, split) => sum + split.percent, 0)
   const ownerPercent = Math.max(0, SPLITS_TOTAL_PERCENT - totalPercent)
-
-  const shareOf = (percent: number) =>
-    (distributable * BigInt(percent)) / BigInt(SPLITS_TOTAL_PERCENT)
+  const allocation = gross == null ? null : payoutSplitAmounts(gross, splits)
+  function shareLabel(amount: bigint | undefined) {
+    return amount === undefined ? 'Unavailable' : `${formatTokenAmount(amount, ctx.decimals)} ${tokenSymbol}`
+  }
 
   return (
     <div className="mt-4">
@@ -687,7 +661,7 @@ function PayoutsTable({
             <tr className="text-left text-xs text-smoke-500">
               <th className="pb-1.5 font-normal">Recipient</th>
               <th className="pb-1.5 text-right font-normal">Share</th>
-              <th className="pb-1.5 text-right font-normal">Would receive</th>
+              <th className="pb-1.5 text-right font-normal">Before fees</th>
             </tr>
           </thead>
           <tbody className="text-ink">
@@ -703,8 +677,7 @@ function PayoutsTable({
                   {formatPercent(split.percent)}
                 </td>
                 <td className="py-1.5 text-right">
-                  {formatTokenAmount(shareOf(split.percent), amountDecimals)}{' '}
-                  {amountLabel}
+                  {shareLabel(allocation?.amounts[i])}
                 </td>
               </tr>
             ))}
@@ -717,8 +690,7 @@ function PayoutsTable({
                   {formatPercent(ownerPercent)}
                 </td>
                 <td className="py-1.5 text-right">
-                  {formatTokenAmount(shareOf(ownerPercent), amountDecimals)}{' '}
-                  {amountLabel}
+                  {shareLabel(allocation?.leftover)}
                 </td>
               </tr>
             ) : null}

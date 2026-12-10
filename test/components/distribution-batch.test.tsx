@@ -1,7 +1,7 @@
-import { JBCoreContracts, USDC_ADDRESSES, jbV6ContractAddress, type JBChainId } from '@bananapus/nana-sdk-core'
+import { JBCoreContracts, NATIVE_TOKEN, USDC_ADDRESSES, jbV6ContractAddress, type JBChainId } from '@bananapus/nana-sdk-core'
 import { QueryClient } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { zeroAddress, type Address } from 'viem'
+import { maxUint224, zeroAddress, type Address } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -41,7 +41,7 @@ function reserved(chain: JBChainId): ReservedDistribution {
 }
 function payout(chain: JBChainId): PayoutDistribution {
   return { ...reserved(chain), kind: 'payouts', terminal: jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chain], symbol: 'USDC',
-    context: { token: USDC_ADDRESSES[chain], decimals: 6, currency: 2, symbol: 'USDC', balance: 50_000_000n, limits: [{ amount: 100_000_000n, currency: 2, used: 0n, remaining: 100_000_000n }] },
+    context: { token: USDC_ADDRESSES[chain], decimals: 6, currency: 2, symbol: 'USDC', balance: 50_000_000n, limits: [{ amount: 100_000_000n, currency: 2, used: 0n, remaining: 100_000_000n, available: { amount: 50_000_000n, gross: 50_000_000n } }] },
     amount: 12_000_000n, currency: 2, quote: 12_000_000n, min: 12_000_000n, hookFeeless: {} }
 }
 const text = (renderer: ReactTestRenderer) => JSON.stringify(renderer.toJSON())
@@ -78,6 +78,49 @@ afterEach(async () => {
 })
 
 describe('distribution batch reviews and recovery', () => {
+  it('shows ETH and USDC by symbol and clears a prior fill when the token or currency changes', async () => {
+    const usdc = payout(1).context
+    const eth = { ...usdc, token: NATIVE_TOKEN, symbol: 'ETH', decimals: 18, currency: 61166,
+      limits: [{ ...usdc.limits[0], currency: 1, available: { amount: 10n ** 18n, gross: 10n ** 18n } },
+        { ...usdc.limits[0], currency: 2, available: null }] }
+    mocks.options = [{ project: { chainId: 1, projectId: 17 }, payout: { contexts: [usdc, eth] } }]
+    const renderer = await mount('payouts')
+    await click(renderer, 'Distribute payouts')
+    const token = renderer.root.findByProps({ 'aria-label': 'Accounting token on Ethereum' })
+    const amount = () => renderer.root.findByProps({ 'aria-label': 'Payout amount on Ethereum' }).props.value
+    expect(token.findAllByType('option').map(item => item.children.join(''))).toEqual(['Choose a token', 'USDC', 'ETH'])
+    await click(renderer, 'Distribute all')
+    expect(amount()).toBe('50')
+    await act(async () => token.props.onChange({ target: { value: NATIVE_TOKEN } }))
+    expect(amount()).toBe('')
+    await click(renderer, 'Distribute all')
+    expect(amount()).toBe('1')
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Payout currency on Ethereum' }).props.onChange({ target: { value: '2' } }))
+    expect(amount()).toBe('')
+    expect(renderer.root.findAllByType('button').find(item => item.children.join('') === 'Distribute all')?.props.disabled).toBe(true)
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
+  it.each([[maxUint224, true], [maxUint224 - 1n, false]] as const)('fills only the verified maximum, and renders only the sentinel as unlimited (%s)', async (limit, unlimited) => {
+    const option = payout(1)
+    option.context.limits[0] = { amount: limit, currency: 2, used: 5n, remaining: limit - 5n, available: { amount: 12_345_678n, gross: 12_345_678n } }
+    const another = { ...option.context, token: OTHER }
+    mocks.options = [{ project: { chainId: 1, projectId: 17 }, payout: { contexts: [option.context, another] } }]
+    const renderer = await mount('payouts')
+    await click(renderer, 'Distribute payouts')
+    expect(renderer.root.findByType('dialog')).toBeDefined()
+    expect(text(renderer).includes('Unlimited')).toBe(unlimited)
+    const tokens = renderer.root.findByProps({ 'aria-label': 'Accounting token on Ethereum' })
+    expect(tokens.findAllByType('option').slice(1).map(item => item.children.join(''))).toEqual(['USDC (0xA0b8…eB48)', 'USDC (0x2222…2222)'])
+    await click(renderer, 'Distribute all')
+    expect(renderer.root.findByProps({ 'aria-label': 'Payout amount on Ethereum' }).props.value).toBe('12.345678')
+    expect(mocks.payout).not.toHaveBeenCalled()
+    expect(mocks.run).not.toHaveBeenCalled()
+    await click(renderer, 'Review selected distributions')
+    expect(mocks.payout).toHaveBeenCalledWith({ chainId: 1, projectId: 17 }, USDC_ADDRESSES[1], 12_345_678n, 2, ACCOUNT)
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
   it('rejects excess token precision instead of rounding the reviewed payout', async () => {
     const renderer = await mount('payouts')
     await click(renderer, 'Distribute payouts')

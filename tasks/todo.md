@@ -1552,3 +1552,23 @@ The compiled selector comparison removes three unused utilities, all matched in 
 ### Review
 
 All 179 focused tests passed across eleven suites, including paid and unpaid NFT mints, duplicate token IDs, collection-specific links, home and account polling, cross-chain grouping, and project streaming. TypeScript, scoped ESLint, Knip and the source invariant gate passed. A declaration comparison against 702d7ba7 confirmed the moved functions and components retained their original bodies. The combined production build owns the route and aggregate measurements.
+
+## Payout distribution form
+
+## Plan refinement
+
+- **Objective:** Open payout distribution in a spacious, responsive form; show recognizable accounting tokens and the protocol's unlimited limit, with an exact fill-all amount for each chain.
+- **System fit:** Funds and the distribution form read terminal accounting contexts and fund access limits. Use verified store balances, limit usage, and onchain currency conversion to size the selected payout. Submission still requires the existing reviewed transaction and live simulation.
+- **Reuse and simplicity:** Reuse the native modal shell, action styles, existing terminal read/simulation owners and token labels. Share the maximum/sentinel and conversion arithmetic between reads and presentation where needed.
+- **Evidence and unknowns:** The terminal converts amounts using the selected context's fixed-point scale, applies limits and verifies its token balance. Cross-currency and rounding require store-equivalent math. An unavailable price must never produce a fabricated maximum.
+- **Verification:** Test finite and unlimited limits, used and zero balances, 6/18 decimals, currency conversion, fees, unavailable quotes, single fill versus submission, and responsive browser layout at the normal Funds entry. Keep saved-batch handling and review controls intact.
+- **Resource budget:** One modal entry, focused Funds and arithmetic corrections, and existing regression suites. Isolate all tests from real wallet submissions.
+
+- [x] Verify the arithmetic and display for finite/unlimited, single/cross-currency limits.
+- [x] Exercise the real payout entry, token selection, form fill and review boundary on desktop and mobile.
+
+### Review
+
+All 43 focused tests passed, including exact payout and rounding cases, finite limits near the sentinel, missing prices, six-decimal token selection, and the separate review action. The real Funds tab filled 1250.25 USDC and opened the confirmation on desktop (1280 × 900) and mobile (390 × 844). Lint, source and wallet checks passed. The production build passed all client budgets, including 550.9 KiB on the project page and 1,995.5 KiB for all scripts.
+
+The integrated release passed all 3,929 tests and the production build. The combined project route measured 549.9 KiB gzip and all scripts measured 1,992.4 KiB gzip. All route, style and lazy-loading budgets passed.

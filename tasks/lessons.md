@@ -157,3 +157,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - Show the Juicebox Money yo-yo for each submitted onchain step, including approvals, funding and the outer transaction that executes a Safe proposal. Drive it from receipt evidence and keep its status below the illustration. Test direct, recovered and queued paths separately.
 
 - Payment activity artwork follows the mint log’s collection, chain, project, and tier. Count distinct NFT IDs and keep the actual purchased items with their payment when filtering. A replacement shop or a separate owner mint cannot supply its artwork. Check a real poster, a missing-art item, and an overflowing multi-item rail in the browser.
+
+- Show protocol-unlimited payout limits as “Unlimited” and fill the distribution field with the actual spendable gross amount. Reconcile the selected token, limit currency and decimals, and show both controls legibly on small screens.
