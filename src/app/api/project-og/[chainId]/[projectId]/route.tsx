@@ -8,6 +8,7 @@ import { fitShareTitle } from '@/lib/share-title-fit'
 import { readBoundedBytes } from '@/lib/bounded-bytes'
 import { formatUsd18, isSafeInlineSvgMarkup, projectLogoUrl } from '@/lib/format'
 import { cachedOgCard, ogCardCacheKey } from '@/lib/og-card-cache'
+import { PROJECT_TOTAL_LABEL } from '@/lib/project-stats'
 import { parseShopItem } from '@/lib/shop-item-link'
 import { getShopItemPreview } from '@/lib/project-server-data'
 import { getCardLinkPreview } from '@/lib/project-link-preview'
@@ -223,7 +224,7 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   // verified holder count, and the other way around.
   const volume = volumeFigure(project.volumeUsd)
   const holders = holdersFigure(project.holders, project.isRevnet)
-  const figures = tier ? [{ value: tier.price, label: 'Item price' }] : [volume === null ? null : { value: volume, label: 'Payment volume' }, holders]
+  const figures = tier ? [{ value: tier.price, label: 'Item price' }] : [volume === null ? null : { value: volume, label: PROJECT_TOTAL_LABEL }, holders]
     .filter(figure => figure !== null)
   const figureSize = figures.reduce((length, figure) => length + figure.value.length, 0) > 12 ? 47 : 64
   // The typography column is 600px wide: 1200 minus the two 64px page
