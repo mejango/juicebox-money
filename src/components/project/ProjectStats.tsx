@@ -3,15 +3,9 @@
 import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
-import {
-  JBCoreContracts,
-  USD_CURRENCY_ID,
-  jbV6ContractAddress,
-  jbPricesAbi,
-  jbTerminalStoreAbi,
-  type JBChainId,
-} from '@bananapus/nana-sdk-core'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { useQueryClient } from '@tanstack/react-query'
+import { readChainTreasury, treasuryTotal } from '@/lib/project-treasury'
 import {
   useEffect,
   useId,
@@ -20,7 +14,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { type Address, type PublicClient } from 'viem'
+import { type PublicClient } from 'viem'
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { ChainIcon } from '@/components/ChainIcon'
@@ -28,136 +22,12 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import {
   formatTokenAmount,
   formatUsd18,
-  treasuryUsdValue,
 } from '@/lib/format'
-import { contractReverted } from '@/lib/errors'
-import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
 import { PERSIST } from '@/lib/query-persist'
 import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
 import { distinctTokenHolders } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
-
-type TreasuryRow = {
-  chainId: number
-  symbol: string
-  decimals: number
-  balance: bigint
-  /** 18-decimal fixed-point USD. Null means no trustworthy USD feed. */
-  usd: bigint | null
-}
-
-type ChainTreasury = {
-  chainId: number
-  verified: boolean
-  rows: TreasuryRow[]
-}
-
-/**
- * The priced tokens' USD total, and the symbols of held tokens with no USD price, which it
- * leaves out. Null while any chain is unread: its holdings are unknown, not unpriced.
- */
-export function treasuryTotal(
-  rows: ReadonlyArray<Pick<TreasuryRow, 'symbol' | 'balance' | 'usd'>>,
-  failedChainIds: readonly number[],
-): { usd: bigint; unpriced: string[] } | null {
-  if (failedChainIds.length > 0) return null
-  return {
-    usd: rows.reduce((sum, row) => sum + (row.usd ?? 0n), 0n),
-    unpriced: [
-      ...new Set(
-        rows.filter(row => row.balance !== 0n && row.usd == null).map(row => row.symbol),
-      ),
-    ],
-  }
-}
-
-/**
- * The USD price of one whole accounting-token unit, at 18 decimals: JBPrices checks the project's
- * feeds first, then protocol defaults. Null when the chain answers that no feed exists. A read
- * that fails throws, since the token may well have a price: its chain is unread, not unpriced.
- */
-export async function readTreasuryUsdPrice(
-  client: PublicClient,
-  prices: Address,
-  projectId: bigint,
-  currency: number,
-): Promise<bigint | null> {
-  try {
-    return await client.readContract({
-      address: prices,
-      abi: jbPricesAbi,
-      functionName: 'pricePerUnitOf',
-      args: [projectId, BigInt(USD_CURRENCY_ID(6)), BigInt(currency), 18n],
-    })
-  } catch (error) {
-    if (contractReverted(error)) return null
-    throw error
-  }
-}
-
-async function readChainTreasury(
-  config: ReturnType<typeof useConfig>,
-  [rawChainId, rawProjectId]: [number, number],
-  queryClient: Pick<QueryClient, 'fetchQuery'>,
-): Promise<ChainTreasury> {
-  const chainId = rawChainId as JBChainId
-  const client = getPublicClient(config, { chainId }) as
-    | PublicClient
-    | undefined
-  const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][
-    chainId
-  ] as Address | undefined
-  const store = jbV6ContractAddress[JBCoreContracts.JBTerminalStore][
-    chainId
-  ] as Address | undefined
-  const prices = jbV6ContractAddress[JBCoreContracts.JBPrices][chainId] as
-    | Address
-    | undefined
-
-  if (!client || !terminal || !store || !prices) {
-    return { chainId, verified: false, rows: [] }
-  }
-
-  try {
-    const projectId = BigInt(rawProjectId)
-    const contexts = await queryClient.fetchQuery(accountingContextsQuery(client, { chainId, projectId }))
-    const rows = await Promise.all(
-      contexts.map(async (context): Promise<TreasuryRow> => {
-        const [balance, symbol] = await Promise.all([
-          client.readContract({
-            address: store,
-            abi: jbTerminalStoreAbi,
-            functionName: 'balanceOf',
-            args: [terminal, projectId, context.token],
-          }),
-          tokenSymbol(client, context.token, { chainId }),
-        ])
-
-        const usdPrice =
-          balance === 0n ? 0n : await readTreasuryUsdPrice(client, prices, projectId, context.currency)
-        const usd = treasuryUsdValue({
-          balance,
-          usdPrice,
-          canonicalUsdc: isCanonicalUsdc(context.token, chainId),
-          decimals: context.decimals,
-        })
-
-        return {
-          chainId,
-          symbol,
-          decimals: context.decimals,
-          balance,
-          usd,
-        }
-      }),
-    )
-
-    return { chainId, verified: true, rows }
-  } catch {
-    return { chainId, verified: false, rows: [] }
-  }
-}
 
 function Stat({
   label,
@@ -311,7 +181,11 @@ export function ProjectStats({
       query.state.data?.value.failedChainIds.length ? 20_000 : false,
     queryFn: async (reader) => {
       const chainResults = await Promise.all(
-        chains.map(pair => readChainTreasury(config, pair, reader)),
+        chains.map(pair => readChainTreasury(
+          getPublicClient(config, { chainId: pair[0] as JBChainId }) as PublicClient | undefined,
+          pair,
+          (client, project) => reader.fetchQuery(accountingContextsQuery(client, project)),
+        )),
       )
       const rows = chainResults.flatMap(result => result.rows)
       const failedChainIds = chainResults

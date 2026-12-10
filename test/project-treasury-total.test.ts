@@ -1,6 +1,6 @@
 import { BaseError, ContractFunctionRevertedError, zeroAddress, type PublicClient } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { readTreasuryUsdPrice, treasuryTotal } from '@/components/project/ProjectStats'
+import { readTreasuryUsdPrice, treasuryTotal } from '@/lib/project-treasury'
 
 const row = (symbol: string, balance: bigint, usd: bigint | null) => ({
   chainId: 1,

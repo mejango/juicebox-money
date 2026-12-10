@@ -42,7 +42,7 @@ import {
 } from 'viem'
 import { useConfig, usePublicClient } from 'wagmi'
 import { FundsTabSkeleton } from '@/components/LoadingSkeletons'
-import { readTreasuryUsdPrice, treasuryTotal } from '@/components/project/ProjectStats'
+import { readTreasuryUsdPrice, treasuryTotal } from '@/lib/project-treasury'
 import { payoutAvailability, payoutSplitAmounts, readPayoutAvailability } from '@/lib/payout-availability'
 import { DistributionBatchFlow } from '@/components/project/DistributionBatchFlow'
 import { getPublicClient } from 'wagmi/actions'
