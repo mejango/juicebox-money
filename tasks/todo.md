@@ -999,3 +999,18 @@ All 170 scoped receipt, ordinary checkout, native recovery and shop tests passed
 The receipt and its share sheet now render all confirmed tiers in the same native horizontal list. The single-item version stays centered. A one-pixel shadow in each cardinal direction follows each image’s alpha with 32% ink. The gallery uses the same sizing, spacing and outline.
 
 Chromium reached the sixth item using the arrow keys and a horizontal wheel in both views at 320px and 870px in production components and the gallery. The six captions kept their quantities, each single image stayed centered, and the page width stayed within the viewport. A filtered/unfiltered pixel comparison on the transparent Astronaut Suit found 1,622 changed pixels while its empty corner stayed untouched. All 22 focused receipt and recovery tests, scoped ESLint, source invariants, TypeScript, the production build and budgets passed. Compiled CSS is 20,469 bytes gzipped against its 20,480-byte budget.
+
+## Plan refinement
+
+- **Objective:** Put a compact rectangular 1px neutral gray frame directly around each purchased image in the receipt and payment share sheet.
+- **System fit:** Both payment surfaces use the same artwork component. The gallery has its own matching image rule.
+- **Reuse and simplicity:** Replace the existing contour with the image border. Keep the horizontal strip and centered captions, with no additional padding or frame element.
+- **Evidence and unknowns:** The buyer clarified the desired rectangular geometry. Transparent Astronaut Suit and Doc Coat plus opaque Hay Field exercise both kinds of artwork.
+- **Verification:** Inspect the image box, its corner pixels, single and multiple items, horizontal scrolling and share on phone and desktop. Check focused receipt tests and production budgets.
+- **Resource budget:** Change the two artwork style owners, use the existing sample basket and repeat the scoped browser verification.
+
+- [x] Verify and deliver the compact image frame.
+
+### Review
+
+The client and gallery both use a square-cornered 1px smoke-400 rectangle directly on the image with zero inner padding. Chromium screenshots showed all four border edges continuously around the opaque Hay Field and transparent Astronaut Suit and Doc Coat on both the receipt and the share sheet. At 320px and 870px, single purchases remained centered and keyboard and horizontal wheel scrolling reached the sixth purchase. All 22 focused receipt and recovery tests passed, along with scoped lint, source invariants, TypeScript, the production build and its size budgets.

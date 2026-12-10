@@ -46,13 +46,13 @@ function Artwork({ items }: { items: readonly ReceiptItem[] }) {
   const multiple = items.length > 1
   return (
     <ul aria-label="Items received" tabIndex={multiple ? 0 : undefined}
-      className={multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5 p-1'}>
+      className={multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5'}>
       {items.map(item => (
         <li key={item.tierId} className={multiple ? 'w-44 max-w-full shrink-0' : undefined}>
           <figure className="flex flex-col items-center text-center">
             {item.image ? (
               <NftCheckoutImage image={item.image} name={item.name} imageAlt=""
-                className="receipt-artwork mb-2 block h-auto max-h-44 w-auto max-w-full object-contain"
+                className="mb-2 block h-auto max-h-44 w-auto max-w-full border border-smoke-400 object-contain"
                 fallback={null} />
             ) : null}
             <figcaption className="wrap-anywhere text-sm font-medium leading-snug text-ink">
