@@ -64,7 +64,7 @@ it('reveals exact receipt amounts on demand, including small credit balances', a
 it('shares confirmed purchases with the execution link and keeps a manually copyable post if clipboard access fails', async () => {
   const txHash = `0x${'1'.repeat(64)}` as const
   const url = `https://basescan.org/tx/${txHash}`
-  const text = 'I supported Banny with 1 ETH on Juicebox. My payment included 2 × Hat.'
+  const text = 'Just backed Banny with 1 ETH and scored 2 × Hat on Juicebox 🧃'
   const share = vi.fn().mockResolvedValue(undefined)
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { share, clipboard: { writeText } })
@@ -85,4 +85,19 @@ it('shares confirmed purchases with the execution link and keeps a manually copy
   writeText.mockRejectedValueOnce(new Error('Clipboard disabled'))
   await act(async () => button.click())
   expect(host.querySelector('textarea')?.value).toBe(`${text}\n${url}`)
+})
+
+it.each([
+  { items: [], expected: 'Just backed Banny on Juicebox 🧃' },
+  { items: [{ tierId: 1, quantity: 1, name: 'Work Station' }], beneficiary: '0x1111111111111111111111111111111111111111' as const,
+    expected: 'Just backed Banny and sent Work Station to another wallet on Juicebox 🧃' },
+])('uses receipt facts in the post: $expected', async ({ items, beneficiary, expected }) => {
+  const share = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { share })
+  root = createRoot(host)
+  await act(async () => root.render(<ProjectPaymentReceipt projectName="Banny" chainId={8453} items={items}
+    beneficiary={beneficiary} txHash={`0x${'2'.repeat(64)}`} onDone={() => {}} />))
+  const button = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Share payment')!
+  await act(async () => button.click())
+  expect(share).toHaveBeenCalledWith(expect.objectContaining({ text: expected }))
 })

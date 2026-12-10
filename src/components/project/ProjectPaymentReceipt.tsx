@@ -72,7 +72,8 @@ export function ProjectPaymentReceipt({
   const amount = projectReceivedAmount ?? paidAmount
   const url = txHash && explorerTxUrl(chainId, txHash)
   const purchase = items.map(item => item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name).join(', ')
-  const post = `I supported ${projectName}${paidAmount ? ` with ${paidAmount}` : ''} on Juicebox.${purchase ? ` My payment included ${purchase}.` : ''}`
+  const pickup = beneficiary ? ` and sent ${purchase} to another wallet` : ` and scored ${purchase}`
+  const post = `Just backed ${projectName}${paidAmount ? ` with ${paidAmount}` : ''}${purchase ? pickup : ''} on Juicebox 🧃`
   return (
     <section aria-label="Payment receipt" className="min-w-0 text-left">
       <p role="status" className="flex items-center gap-2 text-sm font-medium text-smoke-700">

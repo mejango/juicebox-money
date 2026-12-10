@@ -114,3 +114,5 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - The legacy 404 orange belongs directly on Juicebox Money’s cream. Preserve its pose, falling ice and shadow when removing the oval baked into the archival illustration.
 
 - On confirmed Juicebox payment receipts, use the original carton beside the status. Left-align each received item's artwork with its caption, preserving its natural ratio and a maximum height of 176 px, including in multi-item grids. Keep the submitting status directly under the orange illustration while confirmation is pending.
+
+- Write payment shares in the payer’s voice. Use the project and actual purchase as the story, with a light Juicebox accent.
