@@ -129,3 +129,5 @@ A correct href can still feel unresponsive while the browser waits for a dynamic
 
 - For shop share previews, verify the actual pixels of the reported item against its detail artwork. PNG provenance metadata can contain SVG text. Classify the raster by its signature and retain decoder verification and limits.
 - Label price-based shop voting units “Same as price”. Explicit units are whole counts. For low-price ties, use the original AddTier configuration to distinguish custom units that happen to match the price.
+
+When one payment amount can become shop credit or buy suggested items, present those as alternatives above the Add controls. Check both the earned amount and eligible tiers again after a selection so the same purchasing power is never presented as two benefits.

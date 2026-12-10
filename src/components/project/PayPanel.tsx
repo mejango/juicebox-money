@@ -1372,7 +1372,9 @@ export function PayPanel({
     shop && selectedShopRoute?.pricePerUnit
       ? shopPaymentValue(amountRaw, selectedShopRoute.pricePerUnit, shop.pricing.decimals) - cartTotal : 0n;
   const allowsCredit = inventoryShop?.configFlags?.preventOverspending === false;
-  const earnedShopCredit = allowsCredit && shopCreditChange > 0n ? shopCreditChange : 0n;
+  const earnedCreditLabel = allowsCredit && shopCreditChange > 0n && shop
+    ? `${formatUnits(shopCreditChange, shop.pricing.decimals)} ${shop.pricing.symbol}`
+    : null;
   const shopCreditApplied = shopCreditChange < 0n && -shopCreditChange <= spendableShopCredit &&
     (allowsCredit || -shopCreditChange === shopCredits) ? -shopCreditChange : 0n;
   const cartKey = mode === "pay" ? tierIds.join(",") : "";
@@ -2080,7 +2082,7 @@ export function PayPanel({
             ) : null}
           </div>
         </div>
-      {showReceipt || earnedShopCredit > 0n ? (
+      {showReceipt || (earnedCreditLabel && !offered.length) ? (
           <div className="mt-3">
             <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : "You get at least"}</p>
             {(currentQuote || estimateKept) && prepared && prepared.preview.beneficiaryTokenCount > 0n ? (
@@ -2099,9 +2101,9 @@ export function PayPanel({
                 aria-label="Calculating token return"
               />
             ) : null}
-            {earnedShopCredit > 0n && shop ? (
+            {earnedCreditLabel && !offered.length ? (
               <p aria-live="polite" className="text-sm text-smoke-700">
-                {formatUnits(earnedShopCredit, shop.pricing.decimals)} {shop.pricing.symbol} of shop credits
+                {earnedCreditLabel} of shop credits
               </p>
             ) : null}
           </div>
@@ -2110,7 +2112,11 @@ export function PayPanel({
 
       {offered.length > 0 && shop ? (
         <div className="mt-3 space-y-2 text-sm">
-          <p>Paying could also get you</p>
+          <p aria-live="polite">
+            {earnedCreditLabel
+              ? `Keep ${earnedCreditLabel} in shop credit or put it toward ${offered.length === 1 ? "this item" : "these items"}.`
+              : "Paying could also get you"}
+          </p>
           <ul className="space-y-2">
             {offered.map(tier => {
               const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;

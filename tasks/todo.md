@@ -1178,3 +1178,18 @@ The production image displayed the B fallback. The local HTTP handler fetched th
 ### Review
 
 The open item uses the SDK voting mode and only requests its creation receipt when effective units and price are ambiguous. All 23 focused component tests passed against SDK PR #332, including explicit zero, maximum custom units, equal prices with distinct modes, direct links, and unavailable evidence. TypeScript, scoped lint and the registered operations against both live Bendystraw schemas passed. The Ethereum receipt for SOS tier 1 independently confirms price-based voting. The coordinated release pins the published SDK.
+
+## Plan refinement
+
+- **Objective:** Explain once when the payer can keep shop credit or use it toward suggested items, with clear text for either choice alone.
+- **System fit:** PayPanel already computes verified newly earned credit, the proposed quantities and explicit Add actions. Display those values together while retaining the existing cart, quote and transaction decisions.
+- **Reuse and simplicity:** Format the positive credit once in shop currency and reuse the current list, rows and selection-dependent offer calculation.
+- **Evidence and unknowns:** The current payment panel puts the earned credit below the token estimate, then separately introduces the same spending power above shop suggestions. Existing integration tests exercise both converted-credit and exact-spend shops.
+- **Verification:** Cover both choices, credit only, offers only, neither and changed quantities through the existing PayPanel tests. Verify the offer remains optional before review.
+- **Resource budget:** One component, existing payment suite and combined release gates. Add no new network calls or transaction preparation.
+
+- [x] Update the payment panel and verify credit and offer combinations.
+
+### Review
+
+All 132 reviewed-account payment tests passed, including credit only, suggestions only, both together and neither. Selecting items updates the copy and remaining credit while preserving the amount typed and requiring the payer to add an item before it enters review.
