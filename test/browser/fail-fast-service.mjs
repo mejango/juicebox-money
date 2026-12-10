@@ -25,6 +25,7 @@ import {
   erc20Abi,
   multicall3Abi,
   parseAbi,
+  toFunctionSelector,
   zeroAddress,
 } from 'viem'
 import { namehash } from 'viem/ens'
@@ -45,6 +46,7 @@ const SUPPORTED_CHAIN_IDS = [1, 10, 8453, 42161, 11155111, 11155420, 84532, 4216
 const PROJECT_ID = 1
 const USDC = USDC_ADDRESSES[CHAIN_ID]
 const OWNER = '0x1111111111111111111111111111111111111111'
+const SAFE_NONCE_SELECTOR = toFunctionSelector('nonce()')
 const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11'
 const addressOf = contract => jbV6ContractAddress[contract]?.[CHAIN_ID]
 const CONTROLLER = addressOf(JBCoreContracts.JBController)
@@ -1152,6 +1154,11 @@ function rpcResult(id, result) {
 }
 
 function contractReadResult(chainId, to, data, direct = true) {
+  // The Safe identity check can ask for nonce concurrently with code. This owner has no code.
+  if (to === OWNER && data === SAFE_NONCE_SELECTOR) {
+    increment(state.contracts, 'Owner.nonce')
+    return '0x'
+  }
   const candidates = contractFixtures.filter(
     fixture => fixture.address === to && fixture.chainIds.includes(chainId),
   )
