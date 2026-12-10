@@ -1724,8 +1724,9 @@ A production build reading public chain data showed 0.01 ETH on Base and a $14.6
 
 - [x] Reflect verified disabled cash outs in Accounts and the fungible action.
 - [x] Verify disabled, fallback and market behavior.
-- [ ] Pin the released SDK, merge and verify the public deployment.
+- [x] Pin the published SDK 6.11.4.
+- [ ] Verify the public deployment once the client release rolls out.
 
 ### Review
 
-A read-only production browser showed “Unavailable” for both example SOS holders despite verified balances of 200 tokens on Ethereum and 100 on Base. Regression tests cover the verified tax, independent market sale and failed reads. The deterministic production build and all JavaScript budgets passed against the release candidate. Publication and post-deployment verification follow the SDK release.
+A read-only production browser showed “Unavailable” for both example SOS holders despite verified balances of 200 tokens on Ethereum and 100 on Base. Regression tests cover the verified tax, independent market sale and failed reads. The deterministic production build and all JavaScript budgets passed against the release candidate. All 107 browser regressions passed. The updated client also showed “Cash outs off” on the real Ethereum and Base positions in View as mode and explained the 100% tax in each cash-out form.
