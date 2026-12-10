@@ -1163,3 +1163,18 @@ The deployed JBProjectHandles registry getter returned the ENSv1 registry. At bl
 ### Review
 
 The production image displayed the B fallback. The local HTTP handler fetched the real Ethereum tier and 1254×1254 IPFS poster. Chromium opened its item details, followed Share, decoded the 1200×630 card and confirmed that its bytes matched the crawler image for the canonical tier and collection. The 408px crop's mean channel difference from the source at 48×48 fell from 85.54 to 1.18 out of 255. The regression failed before the change and passed afterward. All 54 focused tests, TypeScript, targeted ESLint and diff checks passed. The combined release owner handles deployment and verification of existing public links.
+
+## Plan refinement
+
+- **Objective:** In the ordinary shop item Info sheet, show “Same as price” when a 721 tier inherits its votes, and the exact whole units for an explicit count including zero.
+- **System fit:** The store returns effective votes without the original mode. The SDK classifies its onchain bounds and decodes the hook’s creation event. The client locates the one event via Bendystraw when a low-price tie is ambiguous, verifies the receipt with the chain RPC, and displays the result. This affects no transaction permissions or actions.
+- **Reuse and simplicity:** Use the common SDK mode and event helpers, indexed query registry, and React Query in the detail modal. No extra reads for clearly inherited or custom values. An unavailable original event leaves the known effective count visible.
+- **Evidence and unknowns:** SOS Ethereum tier 1 has an AddTier with price 10^16, custom amount zero and useVotingUnits false. An explicit count equal to a low price is also possible. No equality heuristic can identify it.
+- **Verification:** Check the live example, explicit and inherited equal-price configurations, explicit zero, older cached tier objects and unavailable event evidence. Register the narrow query, run the affected component and schema checks, then integrate the published SDK.
+- **Resource budget:** Enrich only the open detail when needed. Bound the index lookup and receipt work to one chain, hook and tier. Use the fallback without scanning logs.
+
+- [x] Integrate the rule and verify the item detail.
+
+### Review
+
+The open item uses the SDK voting mode and only requests its creation receipt when effective units and price are ambiguous. All 23 focused component tests passed against SDK PR #332, including explicit zero, maximum custom units, equal prices with distinct modes, direct links, and unavailable evidence. TypeScript, scoped lint and the registered operations against both live Bendystraw schemas passed. The Ethereum receipt for SOS tier 1 independently confirms price-based voting. The coordinated release pins the published SDK.

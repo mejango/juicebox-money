@@ -15,6 +15,8 @@ import {
 import {
   DISCOUNT_DENOMINATOR,
   getProjectNftInventory,
+  nftTierVotingUnitsMode,
+  nftTierUseVotingUnitsFromReceipt,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
@@ -1624,6 +1626,21 @@ function TierDetailModal({
     discounted,
     item,
   } = useTierCartItem(tier, media, hook, canAdd)
+  const client = usePublicClient({ chainId })
+  const votingConfig = useQuery({
+    queryKey: ['shopTierVotingConfig', chainId, hook.toLowerCase(), tier.id],
+    enabled: !!client && nftTierVotingUnitsMode(tier) === 'unknown',
+    queryFn: async ({ signal }) => {
+      const { getShopTierCreationTx } = await import('@/lib/bendystraw')
+      const hash = await getShopTierCreationTx(chainId, hook, tier.id, signal)
+      if (!hash || !client || signal.aborted) return null
+      const receipt = await client.getTransactionReceipt({ hash })
+      return nftTierUseVotingUnitsFromReceipt(receipt.logs, hook, tier.id) ?? null
+    },
+    staleTime: query => typeof query.state.data === 'boolean' ? Infinity : 30_000,
+    retry: false,
+  })
+  const votingMode = nftTierVotingUnitsMode(tier, votingConfig.data ?? undefined)
   const pausedEveryStage =
     isRevnet &&
     !!transferPauseByStage?.length &&
@@ -1833,12 +1850,10 @@ function TierDetailModal({
                   value={`1 per ${tier.reserveFrequency} sold`}
                 />
               ) : null}
-              {tier.votingUnits > 0n ? (
-                <DetailFact
-                  label="Voting units"
-                  value={tier.votingUnits.toLocaleString('en-US')}
-                />
-              ) : null}
+              <DetailFact
+                label="Voting units"
+                value={votingMode === 'price' ? 'Same as price' : tier.votingUnits.toLocaleString('en-US')}
+              />
             </dl>
 
             {tier.splitPercent > 0 ? (

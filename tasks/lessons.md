@@ -128,3 +128,4 @@ A correct href can still feel unresponsive while the browser waits for a dynamic
 - ENS Manager and the deployed handle contract can resolve through different registries. Describe the contract’s ENSv1 requirement when the direct resolver is zero, and show unavailable reads separately so users can retry without changing their ENS configuration.
 
 - For shop share previews, verify the actual pixels of the reported item against its detail artwork. PNG provenance metadata can contain SVG text. Classify the raster by its signature and retain decoder verification and limits.
+- Label price-based shop voting units “Same as price”. Explicit units are whole counts. For low-price ties, use the original AddTier configuration to distinguish custom units that happen to match the price.
