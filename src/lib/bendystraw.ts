@@ -477,6 +477,7 @@ export type BsActivityEvent = {
     from: string
   } | null
   mintNftEvent?: {
+    hook: string
     tierId: string
     tokenId: string
     beneficiary: string
@@ -580,7 +581,7 @@ const ACTIVITY_EVENT_FIELDS = `
   }
   liquidateLoanEvent { borrowAmount collateral caller from }
   mintNftEvent {
-    tierId tokenId beneficiary totalAmountPaid from
+    hook tierId tokenId beneficiary totalAmountPaid from
   }
   deployErc20Event { symbol name token from }
   setUriEvent { uri caller from }
@@ -2089,7 +2090,7 @@ const BENEFICIARY_EVENT_SOURCES = [
   {
     list: 'mintNftEvents',
     field: 'mintNftEvent',
-    selection: 'tierId tokenId beneficiary totalAmountPaid',
+    selection: 'hook tierId tokenId beneficiary totalAmountPaid',
   },
   {
     list: 'bridgeClaimEvents',

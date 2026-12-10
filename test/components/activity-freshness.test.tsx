@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   groupActivity: vi.fn(),
   projectActivity: vi.fn(),
+  shop: vi.fn(),
+  media: vi.fn(),
 }))
 
 vi.mock('@/lib/bendystraw', () => ({
@@ -14,7 +16,7 @@ vi.mock('@/lib/bendystraw', () => ({
 vi.mock('next/image', () => ({
   default: (props: Record<string, unknown>) => createElement('img', { ...props, src: 'img' }),
 }))
-vi.mock('@/hooks/useShop721', () => ({ useShop721: vi.fn(), useShop721Media: vi.fn() }))
+vi.mock('@/hooks/useShop721', () => ({ useShop721: mocks.shop, useShop721Media: mocks.media }))
 vi.mock('@/hooks/useProjectTokenUnit', () => ({ useProjectTokenUnit: () => 'tokens' }))
 vi.mock('@/hooks/useEnsName', () => ({ useEnsName: () => ({ data: null }) }))
 
@@ -185,6 +187,42 @@ describe('activity freshness', () => {
     ])
     expect(view.root.findAllByType('button')).toHaveLength(0)
     expect(mocks.projectActivity).not.toHaveBeenCalled()
+  })
+
+  it('shows one linked frame per purchased collection and tier, counting each minted NFT once', async () => {
+    const hook = '0x62d31e021649e0bd229df1699a6a7058e0cfb705'
+    const historicalHook = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const buyer = '0x1111111111111111111111111111111111111111'
+    const txHash = '0x650bb1cea930d76f479db005ce26351e26dde68713410b5a8c1ead8270723eb2'
+    const base = { ...event('pay', NOW), projectId: 13, txHash, projectCreateEvent: null }
+    const pay = { ...base, payEvent: { amount: '10000000000000000', amountUsd: null, beneficiary: buyer, memo: null, newlyIssuedTokenCount: '0' } }
+    const mint = (tokenId: string, tierId: string, collection = hook, beneficiary = buyer, totalAmountPaid = pay.payEvent.amount) =>
+      ({ ...base, id: `${collection}:${tokenId}`, mintNftEvent: { hook: collection, tierId, tokenId, beneficiary, totalAmountPaid, from: buyer } })
+    const events = [pay, mint('1', '1'), mint('1', '1'), mint('2', '1'), mint('3', '2'),
+      mint('1', '1', historicalHook), mint('4', '3', hook, buyer, '0'), mint('5', '3', hook, historicalHook)]
+    mocks.shop.mockReturnValue({ data: { hook, tiers: [{ id: 1 }, { id: 2 }, { id: 3 }] } })
+    mocks.media.mockReturnValue({ data: { 1: { name: 'Believe In Something', image: '/poster.png' }, 2: { name: 'Print' } } })
+    const view = await render({ projectId: 13, isRevnet: false, events, initialEventsUpdatedAt: NOW })
+    const gallery = view.root.findByProps({ 'aria-label': 'Items received' })
+    expect(gallery.props.tabIndex).toBe(0)
+    expect(gallery.findAllByType('figcaption').map(node => node.children.join(''))).toEqual(['2 × Believe In Something', 'Print', 'Shop item #1'])
+    expect(gallery.findAllByType('a').map(node => node.props.href)).toEqual([
+      `/eth:13?item=1&collection=${hook}#shop`, `/eth:13?item=2&collection=${hook}#shop`, `/eth:13?item=1&collection=${historicalHook}#shop`,
+    ])
+    expect(gallery.findAllByType('img')).toHaveLength(1)
+    const image = gallery.findByType('img')
+    expect(image.props).toMatchObject({ src: '/poster.png', alt: '', loading: 'lazy' })
+    await act(async () => image.props.onError())
+    expect(gallery.findAllByType('img')).toHaveLength(0)
+    expect(gallery.findAllByType('figcaption')[0].children.join('')).toBe('2 × Believe In Something')
+    expect(view.root.findAllByType('a').some(node => node.props.href === `https://etherscan.io/tx/${txHash}`)).toBe(true)
+    expect(mocks.media.mock.calls.every(args => args.length === 2 && args[0] === 1 && args[1].hook === hook)).toBe(true)
+    // Keep the purchase with its payment after excluding standalone NFT mint events.
+    const mintFilter = view.root.findAllByType('label').find(label => label.children.includes('NFT mints'))!
+    await act(async () => mintFilter.findByType('input').props.onChange())
+    expect(view.root.findByProps({ 'aria-label': 'Items received' }).findAllByType('figcaption')).toHaveLength(3)
+    expect(JSON.stringify(view.toJSON())).not.toContain('minted shop item #3')
+
   })
 
   it('aborts a prior scope and ignores its late response after the project changes', async () => {
