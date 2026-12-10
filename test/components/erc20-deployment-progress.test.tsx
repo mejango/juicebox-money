@@ -7,7 +7,7 @@ import { TokenEditor } from '@/components/project/AuthorityEditsCard'
 import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import { runAuthorityCalls, type AuthorityResult } from '@/lib/authority'
 import type { RelayrProgress } from '@/lib/relayr'
-import { deploymentChains, deploymentExecution, deploymentFeeHash, submittedDeploymentFee } from '../support/erc20-deployment-progress'
+import { deploymentChains, deploymentExecution, deploymentFeeHash, submittedDeploymentFee } from '@/app/tall-confirm-proof/deployment-fixture'
 
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: {}, SUPPORTED_CHAINS: [] }))
 vi.mock('@/lib/authority', async original => ({ ...await original<typeof import('@/lib/authority')>(), runAuthorityCalls: vi.fn() }))

@@ -16,7 +16,7 @@ export const submittedDeploymentFee: RelayrProgress = {
 /** Reported destinations can have transaction hashes while their receipts are still being checked. */
 export function deploymentExecution(proven: readonly number[], reported: readonly number[]): RelayrProgress {
   return {
-    phase: 'executing', done: reported.length, total: deploymentChains.length, signedCount: deploymentChains.length,
+    phase: 'executing', done: proven.length, total: deploymentChains.length, signedCount: deploymentChains.length,
     records: [], bundleUuid, paymentChainId: 1, paymentHash: deploymentFeeHash, paymentStatus: 'confirmed', receiptConfirmed: true,
     destinations: deploymentChains.map(({ chainId }) => ({
       chainId,

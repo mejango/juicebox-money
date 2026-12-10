@@ -11,7 +11,7 @@
 
 import { useEffect, useState } from 'react'
 import { TxProgress } from '@/components/ui/TxProgress'
-import { deploymentChains, deploymentExecution } from '../../../test/support/erc20-deployment-progress'
+import { deploymentChains, deploymentExecution } from './deployment-fixture'
 
 export default function TallConfirmProofPage() {
   const [ready, setReady] = useState(false)
