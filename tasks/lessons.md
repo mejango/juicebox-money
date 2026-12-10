@@ -121,3 +121,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 
 - In project settings, name the ERC-20 action from the selected chains’ token addresses. Verify credits-only, deployed and mixed selections. Keep a user-entered project ticker intact through creation, draft import, deployment and metadata updates up to the 32 characters supported by the shared .jb file format.
 - In a multichain launch, show a saved signature as a completed authorization step. Only a verified destination receipt confirms the project. Describe the signature deadline separately from the onchain check that permits cancellation.
+- Switch launch progress to payment confirmation as soon as the wallet returns a hash. During bundle polling, show each created project as soon as its bound transaction, receipt and project ID verify. Keep unresolved destinations pending.

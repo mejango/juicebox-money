@@ -1061,3 +1061,19 @@ Verified four green checkmarks and connecting lines on the Launch screen at 320p
 ### Review
 
 All 139 launch validation, recovery and execution tests passed. The production build and all 34 launch and site browser tests passed, including partial signatures, four saved signatures, an uncertain payment, and expiry before and after onchain verification. Scoped lint, source invariants and every route budget passed. With SDK 6.11.1 this checkout measured 2001.2 KiB against the 1999 KiB aggregate JavaScript budget. The existing shop build measured 2000.9 KiB of shipped chunks with the same gzip computation. The client release will check the combined build with the published SDK pin.
+
+## Plan refinement
+
+- **Objective:** After the wallet returns a funding hash, immediately show the payment explorer link and Juicebox yo-yo, then show each destination project when confirmed.
+- **System fit:** The funding callback already persists the hash. A polling callback receives bundle records, while the existing receipt verifier authenticates a mined destination and its project ID. Only terminal reconciliation owns retry decisions.
+- **Reuse and simplicity:** Reuse the payment illustration with reduced motion, transaction explorer links, quote UUID bindings and exact receipt checks. Keep payment and project confirmation distinct.
+- **Evidence and unknowns:** A submitted payment currently leaves the initial approval message on screen. Poll callbacks currently persist without reporting verified results to the launch dialog. An unavailable provider may return no useful status for a chain.
+- **Verification:** Delay the funding receipt, deliver destinations out of order, and check saved and live dialog states, existing recovery safeguards and browser rendering.
+- **Resource budget:** Limit work to launch tracking, the create dialog and focused tests. Release with the existing client rollout.
+
+- [x] Update the submitted payment and partial launch progress with their existing evidence.
+- [x] Verify deferred completion and hand off the client changes.
+
+### Review
+
+The launch now shows its funding transaction as soon as the wallet returns a hash. The existing Juicebox yo-yo accompanies payment and destination confirmation. During polling, a project ID appears as soon as the exact destination receipt verifies, even when an earlier chain is still pending. All 370 focused launch and payment tests passed, including delayed funding and out-of-order completion. The production build, TypeScript, scoped lint and source invariants passed. Chromium verified the submitted and partially completed dialogs, their explorer links and the yo-yo.

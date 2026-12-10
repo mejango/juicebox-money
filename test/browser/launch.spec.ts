@@ -167,6 +167,34 @@ for (const state of ['partially signed', 'published', 'funding recovery', 'past 
   })
 }
 
+for (const phase of ['submitted', 'executing'] as const) {
+  test(`shows the launch payment and each destination while ${phase}`, async ({ page }) => {
+    const hash = `0x${'34'.repeat(32)}`
+    await page.addInitScript(({ account, salt, hash, phase }) => {
+      const chains = [1, 8453, 42161, 10]
+      localStorage.setItem('jbm-launch-pending-v1', JSON.stringify({
+        account, salt, transport: 'relayr', projectUri: 'ipfs://QmPendingLaunch', store: {},
+        plans: Object.fromEntries(chains.map(id => [id, { projectName: 'My launch' }])), chains, createdAt: Date.now(),
+        statuses: Object.fromEntries(chains.map(id => [id, id === 8453 && phase === 'executing'
+          ? { phase: 'done', projectId: 42, txHash: hash, indexed: true } : { phase: 'pending' }])),
+        relayr: { account, phase, published: true, signed: [], records: [], paymentChainId: 1, paymentHash: hash },
+      }))
+    }, { account, salt, hash, phase })
+    await page.goto('/create')
+    const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
+    await expect(dialog.getByText(phase === 'executing' ? /Payment confirmed\./ : /Payment submitted on Ethereum\./)).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'View payment on Ethereum' })).toHaveAttribute('href', `https://etherscan.io/tx/${hash}`)
+    await expect(dialog.locator('img[src="/assets/orange-juice-yoyo.webp"]')).toBeVisible()
+    const waiting = dialog.locator('li[data-state="pending"]')
+    await expect(waiting).toHaveCount(phase === 'executing' ? 3 : 4)
+    await expect(waiting.first()).toContainText(phase === 'executing' ? 'Awaiting launch' : 'Awaiting payment confirmation')
+    if (phase === 'executing') {
+      await expect(dialog.locator('li[data-state="complete"]')).toContainText('Launched — Project #42')
+      await expect(dialog.getByRole('link', { name: `View ${hash} on Base` })).toBeVisible()
+    }
+  })
+}
+
 test('cancels a failed deployment from the form and keeps its draft editable', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.addInitScript(({ account, salt }) => {

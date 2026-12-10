@@ -1421,7 +1421,8 @@ async function holdUnprovenSession(locks: TabLocks, scope: string, saved: Relayr
 export async function relayrPoll(
   uuid: string,
   expectedCount: number,
-  onUpdate?: (records: RelayrTransactionRecord[]) => void | Promise<void>,
+  /** Return true when the caller has independently proved every destination onchain. */
+  onUpdate?: (records: RelayrTransactionRecord[]) => boolean | void | Promise<boolean | void>,
   intervalMs = 2_500,
   timeoutMs = 5 * 60_000,
 ): Promise<RelayrTransactionRecord[]> {
@@ -1455,7 +1456,7 @@ export async function relayrPoll(
       const records = read && read !== 'not-found' ? read.records : null
       if (records) {
         lastRecords = records
-        await onUpdate?.(records)
+        if (await onUpdate?.(records) === true) return records
         if (
           records.length === expectedCount &&
           records.every(record => relayrStateIsSuccess(record.status?.state))

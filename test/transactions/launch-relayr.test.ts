@@ -223,7 +223,7 @@ beforeEach(() => {
       payment_info: offeredPaymentChains.map(chain => paymentFor(chain, Math.floor(Date.now() / 1000) + 600)),
       transactions: signed.map((entry, i) => ({ tx_uuid: `tx-${i}`, request: entry })),
       expectedTransactions: signed.map((entry, i) => ({ txUuid: `tx-${i}`, chain: entry.chain, entry })) }
-    records = signed.map((entry, i) => ({ tx_uuid: `tx-${i}`, status: { state: 'Confirmed', data: { hash: hashFor(entry.chain) } } }))
+    records = signed.map((entry, i) => ({ tx_uuid: `tx-${i}`, status: { state: 'Completed', data: { hash: hashFor(entry.chain) } } }))
     return quote
   })
   m.pay.mockImplementation(async ({ payment, destinationChainIds, reverify, onSending, onSent }) => {
@@ -560,6 +560,38 @@ describe('relayed launch execution and recovery', () => {
     expect(m.pay.mock.calls[0][0].planned).toBeUndefined()
   })
 
+  it('shows the submitted payment before its receipt and confirms a later chain while the first still waits', async () => {
+    const paid = Promise.withResolvers<void>()
+    const polled = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const pay = m.pay.getMockImplementation()!
+    m.pay.mockImplementationOnce(async args => {
+      const sent = await pay(args)
+      await paid.promise
+      return sent
+    })
+    m.poll.mockImplementationOnce(async (_uuid, _count, update) => {
+      await update([records[1]])
+      polled.resolve()
+      await finish.promise
+      return records
+    })
+    const onProgress = vi.fn()
+    const pending = runRelayrLaunch({ session: session(), account: m.account, onStatus: vi.fn(), onProgress })
+    await vi.waitFor(() => expect(onProgress).toHaveBeenCalledWith('Payment submitted on Base. Confirming onchain…'))
+    expect(onProgress).toHaveBeenCalledWith('Waiting for your wallet to return the payment transaction on Base.')
+    expect(loadLaunchSession()?.relayr).toMatchObject({ phase: 'submitted', paymentHash: HASH })
+    expect(m.poll).not.toHaveBeenCalled()
+    paid.resolve()
+    await polled.promise
+    expect(loadLaunchSession()?.statuses[10]).toMatchObject({ phase: 'done', projectId: 110, txHash: hashFor(10) })
+    expect(loadLaunchSession()?.statuses[1]?.phase).toBe('pending')
+    finish.resolve()
+    await pending
+    expect(loadLaunchSession()?.statuses[1]?.phase).toBe('done')
+    expect(m.pay).toHaveBeenCalledTimes(1)
+  })
+
   it('waits for the quote before showing any funding choices or persisting a preferred chain', async () => {
     const makeQuote = m.quote.getMockImplementation()!
     let release!: () => void
@@ -806,7 +838,8 @@ describe('relayed launch execution and recovery', () => {
     })
     await expect(run()).rejects.toThrow('unfinished')
     expect(loadLaunchSession()?.statuses[10].phase).toBe('uncertain')
-    expect(m.projectId).toHaveBeenCalledTimes(1)
+    expect(m.projectId).toHaveBeenCalledWith(expect.anything(), 1)
+    expect(m.projectId).not.toHaveBeenCalledWith(expect.anything(), 10)
   })
 
   it('rejects a receipt whose block is no longer canonical', async () => {

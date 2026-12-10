@@ -160,6 +160,7 @@ import {
 } from "./ui";
 import { MultiChainSelect } from "@/components/ChainSelect";
 import { ChainIcon } from "@/components/ChainIcon";
+import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import {
@@ -2738,10 +2739,21 @@ export function CreateForm() {
   const activeLaunchSession = loadLaunchSession() ?? restoredSessionRef.current;
   const journal = activeLaunchSession?.relayr;
   const relayrFundingStarted = journal && relayrLaunchInFlight(journal.phase);
+  const waitingForLaunch = journal?.phase === "submitted" || journal?.phase === "executing";
+  const fundingName = journal?.paymentChainId ? chainName(journal.paymentChainId) : undefined;
+  const fundingUrl = journal?.paymentChainId && journal.paymentHash ? etherscanTxUrl(journal.paymentChainId, journal.paymentHash) : null;
   const showSignatures = usesRelayr && !relayrFundingStarted &&
     selected.every(id => !statuses[id] || ["pending", "signing"].includes(statuses[id].phase));
   const launchSteps = selected.map((chainId): TxStep => {
     const s = statuses[chainId];
+    if (waitingForLaunch && (!s || s.phase === "pending" || s.phase === "signing")) {
+      return {
+        key: String(chainId),
+        title: `Launch on ${chainName(chainId)}`,
+        state: "pending",
+        status: journal.phase === "submitted" ? "Awaiting payment confirmation" : "Awaiting launch",
+      };
+    }
     if (usesRelayr && (!s || s.phase === "pending" || s.phase === "signing")) {
       const signed = journal?.signed?.some(request => request?.chainId === chainId);
       return {
@@ -2900,7 +2912,16 @@ export function CreateForm() {
           : undefined
       }
       activeIndex={launchActiveIndex}
-      status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
+      status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : waitingForLaunch ? (
+        <>
+          <PaymentProcessingArtwork />
+          <span className="mt-2 block text-center">
+            {journal.phase === "executing" ? "Payment confirmed." : `Payment submitted${fundingName ? ` on ${fundingName}` : ""}.`}{" "}
+            {launchLocked ? (journal.phase === "executing" ? "Checking each launch onchain." : "Confirming onchain…") : "Check again for the latest status."}
+          </span>
+          {fundingUrl ? <a href={fundingUrl} target="_blank" rel="noreferrer" className="mt-1 block text-center underline">View payment{fundingName ? ` on ${fundingName}` : ""}</a> : null}
+        </>
+      ) : relayrProgress}
       error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
       busy={launchLocked}
       cancelLabel={phase === "failed" ? "Close" : undefined}
@@ -2921,7 +2942,7 @@ export function CreateForm() {
       {launchRecovery ? (
         <SavedAttemptRecovery key={launchRecovery.chainId} attempt={launchRecovery.attempt} checkNext="Launch again" onRetired={onLaunchRetired} onFollow={onLaunchFollow} />
       ) : null}
-      {usesRelayr && phase !== "done" && relayrFundingStarted && activeLaunchSession?.relayr?.paymentChainId ? (
+      {usesRelayr && phase !== "done" && journal?.phase === "payment-signing" && activeLaunchSession?.relayr?.paymentChainId ? (
         <p className="text-sm text-smoke-700">
           Checking the saved payment on {chainName(activeLaunchSession.relayr.paymentChainId)}.
         </p>
