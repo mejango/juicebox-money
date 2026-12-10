@@ -1,3 +1,8 @@
+import { JB_CHAINS, type JBChainId } from '@bananapus/nana-sdk-core'
+import { getAccountingContexts } from '@bananapus/nana-sdk-core/v6'
+import { createPublicClient } from 'viem'
+import { jbCenterRpcTransport } from './jbcenter-rpc'
+import { combineTreasuries, readChainTreasury, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from './project-treasury'
 import { QueryClient, type QueryKey } from '@tanstack/query-core'
 import { cache } from 'react'
 import { createGate, OG_MAX_IN_FLIGHT } from './request-limits'
@@ -55,6 +60,26 @@ async function displayRead<T>(
   } catch (error) {
     if (error instanceof IncompleteDisplayRead) return error.result
     throw error
+  }
+}
+
+/** One terminal read per deployment per TTL, shared across concurrent visitors and project URLs. */
+export async function getProjectTreasuryDisplay(chains: [number, number][]): Promise<TreasurySnapshot> {
+  const results = await Promise.all(chains.map(async ([chainId, projectId]) =>
+    displayRead(
+      ['project-display', 'treasury', chainId, projectId],
+      () => {
+        const chain = JB_CHAINS[chainId as JBChainId]?.chain
+        const client = chain && createPublicClient({ chain, transport: jbCenterRpcTransport(chainId, 4_000) })
+        return readChainTreasury(client, [chainId, projectId], getAccountingContexts)
+      },
+      treasury => treasury.verified,
+      TREASURY_FRESHNESS_MS,
+    ).catch(() => ({ value: { chainId, verified: false, rows: [] }, updatedAt: 0 })),
+  ))
+  return {
+    value: combineTreasuries(results.map(result => result.value)),
+    updatedAt: results.length ? Math.min(...results.map(result => result.updatedAt)) : 0,
   }
 }
 

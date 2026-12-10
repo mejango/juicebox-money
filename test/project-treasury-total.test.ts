@@ -1,6 +1,7 @@
 import { BaseError, ContractFunctionRevertedError, zeroAddress, type PublicClient } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { readTreasuryUsdPrice, treasuryTotal } from '@/components/project/ProjectStats'
+import { NATIVE_TOKEN, USDC_ADDRESSES } from '@bananapus/nana-sdk-core'
+import { readChainTreasury, readTreasuryUsdPrice, treasuryTotal } from '@/lib/project-treasury'
 
 const row = (symbol: string, balance: bigint, usd: bigint | null) => ({
   chainId: 1,
@@ -43,4 +44,18 @@ describe('a balance token\'s USD price', () => {
   it('leaves the chain unread when the read itself fails, so the total is unknown and not $0.00', async () => {
     await expect(read(clientThat(async () => { throw new Error('429') }))).rejects.toThrow('429')
   })
+})
+
+it('preserves readable token amounts when a balance or price RPC fails on that chain', async () => {
+  const client = { readContract: vi.fn(async ({ functionName, args }) => {
+    if (functionName === 'balanceOf' && args[2] === NATIVE_TOKEN) return 10n ** 16n
+    throw new Error('RPC unavailable')
+  }) } as unknown as PublicClient
+  const result = await readChainTreasury(client, [1, 13], async () => [
+    { token: NATIVE_TOKEN, decimals: 18, currency: 1 },
+    { token: USDC_ADDRESSES[1], decimals: 6, currency: 2 },
+  ])
+  expect(result).toMatchObject({ chainId: 1, verified: false, rows: [
+    { symbol: 'ETH', balance: 10n ** 16n, usd: null, priceUnavailable: true },
+  ] })
 })

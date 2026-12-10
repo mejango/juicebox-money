@@ -1,3 +1,4 @@
+import type { TreasurySnapshot } from '@/lib/project-treasury'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,9 +10,9 @@ vi.mock('@tanstack/react-query', async original => ({
   useQueryClient: () => ({}),
   useQuery: () => ({ data: undefined, isLoading: false }),
 }))
-import { ProjectStats } from '@/components/project/ProjectStats'
+import { ProjectBalance, ProjectStats } from '@/components/project/ProjectStats'
 
-const render = () => renderToStaticMarkup(<ProjectStats totalRaisedUsd="0" raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet />)
+const render = () => renderToStaticMarkup(<ProjectStats balance={null} totalRaisedUsd="0" raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet />)
 describe('holder availability', () => {
   beforeEach(() => { mocks.participants = { data: undefined, isLoading: false, isError: false, isFetching: false } })
 
@@ -38,7 +39,7 @@ describe('holder availability', () => {
 
 describe('total by chain', () => {
   it('keeps a missing deployment total unknown in the header and its breakdown', () => {
-    const html = renderToStaticMarkup(<ProjectStats totalRaisedUsd={null} raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet={false} />)
+    const html = renderToStaticMarkup(<ProjectStats balance={null} totalRaisedUsd={null} raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet={false} />)
     expect(html).not.toContain('$0.00')
     expect(html).toMatch(/—[\s\S]*total</)
   })
@@ -47,6 +48,7 @@ describe('total by chain', () => {
   it('shows the accounting-token amount above the USD when the indexer knows the token', () => {
     const html = renderToStaticMarkup(
       <ProjectStats
+        balance={null}
         totalRaisedUsd="1200000000000000000000"
         raisedByChain={[
           { chainId: 8453, usd: '1188740000000000000000', volume: '460670000000000000', symbol: 'ETH', decimals: 18 },
@@ -61,5 +63,29 @@ describe('total by chain', () => {
     expect(html).toContain('0.4607 ETH')
     expect(html).toContain('$1,188.74')
     expect(html).toContain('$12.18')
+  })
+})
+
+describe('first rendered treasury balance', () => {
+  const renderBalance = (rows: TreasurySnapshot['value']['rows'], failedChainIds: number[] = [], incompleteGroup = false) =>
+    renderToStaticMarkup(<ProjectBalance chains={[[1, 13], [8453, 45]]} incompleteGroup={incompleteGroup}
+      initial={{ value: { rows, failedChainIds }, updatedAt: 123 }} />)
+  const eth = { chainId: 1, symbol: 'ETH', decimals: 18, balance: 10n ** 16n, usd: 15n * 10n ** 18n }
+  const stable = { chainId: 8453, symbol: 'USDC', decimals: 6, balance: 2_000_000n, usd: 2n * 10n ** 18n }
+
+  it('renders the verified multi-token total before hydration with each token in its own units', () => {
+    const html = renderBalance([eth, stable])
+    for (const value of ['$17.00', '0.01 ETH', '2 USDC']) expect(html).toContain(value)
+    expect(renderBalance([])).toContain('$0.00')
+  })
+
+  it('withholds a total for an unread chain, incomplete membership, and wholly unpriced holdings', () => {
+    expect(renderBalance([eth], [8453])).toContain('Unavailable')
+    expect(renderBalance([eth], [8453])).toMatch(/—[\s\S]*balance/)
+    expect(renderBalance([], [], true)).not.toContain('$0.00')
+    const unpriced = { ...stable, usd: null }
+    expect(renderBalance([unpriced])).toContain('2 USDC')
+    expect(renderBalance([unpriced])).not.toContain('$0.00')
+    expect(renderBalance([eth, unpriced])).toContain('$15.00 priced')
   })
 })

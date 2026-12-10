@@ -15,7 +15,7 @@ vi.mock('@/components/ProjectLink', () => ({ ProjectLink: () => null }))
 vi.mock('@/components/ChainIcon', () => ({ ChainIcon: () => null }))
 vi.mock('@/components/ui/AddressLink', () => ({ AddressLink: () => null }))
 vi.mock('@/hooks/useProjectNftProtocol', () => ({ useProjectNftProtocol: () => ({ isSuccess: true, data: null }) }))
-vi.mock('@/components/project/ProjectStats', () => ({ ProjectStats: () => null }))
+vi.mock('@/components/project/ProjectStats', () => ({ ProjectStats: () => null, ProjectBalanceLoading: () => null, ProjectBalance: () => null }))
 
 import { ProjectTreasury, ProjectOverview, ProjectExtras, ProjectBackOffice, ProjectHeader } from '@/app/[urn]/ProjectMetadataSections'
 const project = { chainId: 1, projectId: 7, name: 'Indexed name', projectTagline: 'Indexed tagline', logoUri: null, suckerGroupId: null } as BsProject
@@ -38,7 +38,7 @@ describe('project metadata section extraction', () => {
     renderToStaticMarkup(await ProjectTreasury({ ...base, metadata: null }))
     expect(capture.treasury).toHaveBeenLastCalledWith(expect.objectContaining({ projectName: 'Indexed name', payDisclosure: undefined }))
     const urn = { chainId: 1, projectId: 7, handle: null, verifiedAuthority: null, verifiedIsRevnet: null } as ComponentProps<typeof ProjectHeader>['urn']
-    const html = renderToStaticMarkup(await ProjectHeader({ project, metadata: { name: '</script>Current' }, urn, chains: [project], chainPairs: [[1, 7]], isRevnet: false, authority: null, totalRaisedUsd: '0', paymentsCount: 0 }))
+    const html = renderToStaticMarkup(await ProjectHeader({ treasury: Promise.resolve({ value: { rows: [], failedChainIds: [] }, updatedAt: 0 }), incompleteGroup: false, project, metadata: { name: '</script>Current' }, urn, chains: [project], chainPairs: [[1, 7]], isRevnet: false, authority: null, totalRaisedUsd: '0', paymentsCount: 0 }))
     expect(html).toContain('\\u003c/script>Current')
     expect(html).not.toContain('"name":"</script>')
     expect(html).toContain('&lt;/script&gt;Current')

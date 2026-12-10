@@ -1,6 +1,6 @@
 import { ProjectFlavor } from '@/components/project/ProjectFlavor'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
-import type { ComponentProps } from 'react'
+import { Suspense, type ComponentProps } from 'react'
 import Image from 'next/image'
 import { ChainIcon } from '@/components/ChainIcon'
 import { TreasuryCard } from '@/components/TreasuryCard'
@@ -9,9 +9,10 @@ import { ProjectLink } from '@/components/ProjectLink'
 import { AddressLink } from '@/components/ui/AddressLink'
 import { CopyProjectAuditPrompt } from '@/components/project/CopyProjectAuditPrompt'
 import { OverviewTab } from '@/components/project/OverviewTab'
-import { ProjectStats } from '@/components/project/ProjectStats'
+import { ProjectBalance, ProjectBalanceLoading, ProjectStats } from '@/components/project/ProjectStats'
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
 import { raisedByChainRows, type BsProject } from '@/lib/bendystraw'
+import type { TreasurySnapshot } from '@/lib/project-treasury'
 import type { ProjectMetadata } from '@/lib/project-server-data'
 import type { ResolvedProjectRoute } from '@/lib/project-route.server'
 import { formatDate, ipfsUrl, projectLogoUrl } from '@/lib/format'
@@ -140,7 +141,14 @@ function projectMetadataView(project: BsProject, metadata: ProjectMetadata | nul
   return { name, tagline, logoUri, description, descriptionFallback, socialLinks, coverImage, profile }
 }
 
-export async function ProjectHeader({ project, metadata: pending, urn, chains, chainPairs, isRevnet, authority, totalRaisedUsd, paymentsCount }: MetadataSectionProps & {
+async function StreamedBalance({ chains, snapshot, incompleteGroup }: {
+  chains: [number, number][]; snapshot: Promise<TreasurySnapshot>; incompleteGroup: boolean
+}) {
+  return <ProjectBalance chains={chains} initial={await snapshot} incompleteGroup={incompleteGroup} />
+}
+
+export async function ProjectHeader({ project, metadata: pending, urn, chains, chainPairs, isRevnet, authority, totalRaisedUsd, paymentsCount, treasury, incompleteGroup }: MetadataSectionProps & {
+  treasury: Promise<TreasurySnapshot>; incompleteGroup: boolean;
   urn: ResolvedProjectRoute; chains: BsProject[]; chainPairs: [number, number][];
   isRevnet: boolean; authority: string | null | undefined; totalRaisedUsd: string | null; paymentsCount: number;
 }) {
@@ -189,6 +197,11 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
               </p>
             ) : null}
             <ProjectStats
+              balance={
+                <Suspense fallback={<ProjectBalanceLoading />}>
+                  <StreamedBalance chains={chainPairs} snapshot={treasury} incompleteGroup={incompleteGroup} />
+                </Suspense>
+              }
               totalRaisedUsd={totalRaisedUsd}
               raisedByChain={raisedByChainRows(chains)}
               paymentsCount={paymentsCount}

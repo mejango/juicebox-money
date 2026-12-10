@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { BsProject } from '@/lib/bendystraw'
 
-const reads = vi.hoisted(() => ({ indexed: vi.fn(), item: vi.fn(), project: vi.fn(), activity: vi.fn(), metadata: vi.fn(), siblings: vi.fn(), connection: vi.fn() }))
+const reads = vi.hoisted(() => ({ indexed: vi.fn(), item: vi.fn(), project: vi.fn(), activity: vi.fn(), treasury: vi.fn(), metadata: vi.fn(), siblings: vi.fn(), connection: vi.fn() }))
 vi.mock('next/server', () => ({ connection: reads.connection }))
 vi.mock('@/lib/project-server-data', () => ({
   getShopItemPreview: reads.item, getIndexedProjectDisplay: reads.indexed, getProjectPageData: reads.project,
+  getProjectTreasuryDisplay: reads.treasury,
   getProjectActivityDisplay: reads.activity, getProjectMetadata: reads.metadata,
   getProjectSiblings: reads.siblings,
 }))
@@ -34,7 +35,11 @@ vi.mock('@/components/ChainIcon', () => ({ ChainIcon: () => null }))
 vi.mock('@/hooks/useProjectNftProtocol', () => ({ useProjectNftProtocol: () => ({ isSuccess: true, data: null }) }))
 vi.mock('@/components/ui/AddressLink', () => ({ AddressLink: () => null }))
 vi.mock('@/components/TreasuryCard', () => ({ TreasuryCard: ({ payDisclosure }: { payDisclosure?: string }) => <p>Payment panel {payDisclosure}</p> }))
-vi.mock('@/components/project/ProjectStats', () => ({ ProjectStats: () => null }))
+vi.mock('@/components/project/ProjectStats', () => ({
+  ProjectStats: ({ balance }: { balance: ReactNode }) => <>{balance}</>,
+  ProjectBalanceLoading: () => <span>Loading project balance</span>,
+  ProjectBalance: () => <span>Verified project balance</span>,
+}))
 vi.mock('@/components/project/ProjectHandleCardLazy', () => ({ ProjectHandleCard: () => null }))
 vi.mock('@/components/project/ProjectDataStatus', () => ({ ProjectDataStatus: () => <p>Some project details are unavailable</p> }))
 vi.mock('@/components/project/ProjectContractWarning', () => ({ ProjectContractWarning: () => null }))
@@ -69,6 +74,7 @@ function stream() {
 }
 
 beforeEach(() => {
+  reads.treasury.mockResolvedValue({ value: { rows: [], failedChainIds: [] }, updatedAt: 1 })
   reads.connection.mockResolvedValue(undefined)
   reads.activity.mockResolvedValue({ value: { items: [], totalCount: 0 }, updatedAt: 1234 })
   reads.indexed.mockResolvedValue(project)
@@ -78,6 +84,22 @@ beforeEach(() => {
 })
 
 describe('project server streaming', () => {
+  it('streams a slow treasury independently of project identity, payment controls and activity', async () => {
+    let finish!: (result: unknown) => void
+    reads.treasury.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const rendered = stream()
+    try {
+      await vi.waitFor(() => expect(rendered.html()).toContain('Loading project balance'))
+      expect(rendered.html()).toContain('Current identity')
+      expect(rendered.html()).toContain('Payment panel')
+      expect(rendered.html()).toContain('Activity ready')
+      expect(rendered.html()).not.toContain('Verified project balance')
+      finish({ value: { rows: [], failedChainIds: [] }, updatedAt: 1 })
+      await vi.waitFor(() => expect(rendered.html()).toContain('Verified project balance'))
+      expect(rendered.errors).toEqual([])
+    } finally { rendered.abort() }
+  })
+
   it('advertises the item URL and the matching artwork to social crawlers', async () => {
     const collection = '0x1111111111111111111111111111111111111111'
     reads.item.mockResolvedValue({ name: 'Work Station', price: '0.01 ETH', logoUri: null })

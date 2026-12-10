@@ -1683,3 +1683,32 @@ The project header and its card use one label. The existing group sum still trea
 ### Review
 
 At Base block 68,723,229, the indexed SOS holder owned 100 ERC-20s and 0 credits. Both the previous surplus read and the holder-specific cash-out preview reverted. The 390px production page reproduced the missing position. Touch and keyboard scrolling reached the last column, so the table layout is preserved. All 131 focused tests, TypeScript, touched-file lint and Knip pass. The mounted card tests cover mixed results, quote retry, failed total and loan reads, and a confirmed zero. With live reads at local widths of 390px and 1280px, the Base row showed 100 tokens, 0 credits, 100 ERC-20s, an unavailable cash-out estimate, and retry. All four rows rendered. The LP column was reachable at both widths.
+
+## Project header balance on the first page load
+
+## Plan refinement
+
+- **Objective:** Stream verified treasury balances on a first visit to Juicebox SOS and other project pages while project identity and actions render independently.
+- **System fit:** The project route owns the verified deployment set. Start its authoritative terminal reads server-side, use the existing bounded display cache, and pass their timestamps and per-token evidence into the browser's existing refresh and receipt invalidation path.
+- **Reuse and simplicity:** Share the existing context, balance, token symbol and USD reader between server and client. Preserve the existing tooltip and recovery. The indexer can retain old balances or initialize a failed read to zero, so it cannot verify this number.
+- **Evidence and unknowns:** Production main 872c041 rendered the SOS route HTML in 672 ms with no balance. An independent fresh Chromium profile first showed $14.73 at 6.37 s. Four chains each accept two tokens. The Base terminal currently holds 0.01 ETH.
+- **Verification:** Check server markup, cold and repeat browser timings, separate header streaming, zero, unread chains, incomplete deployments, unpriced tokens, cache expiry and recovery. Run scoped tests and release checks, then verify the public route after deployment.
+- **Resource budget:** Reuse the existing short display cache and SDK reads. Limit changes to balance data, presentation and their checks. Confirm production with read-only requests.
+
+- [x] Move treasury reading to a shared owner and start it at the server header boundary.
+- [x] Preserve disclosure and recovery for partial, zero and unpriced holdings.
+- [ ] Verify tests, cold route timings and release through CI.
+
+
+### Review
+
+A production build reading public chain data showed 0.01 ETH on Base and a $14.68 all-chain total. A fresh browser on the first process-cache miss showed the header at 1.01 s and the balance at 1.62 s. Two more empty browser profiles showed the verified balance at 46 ms and 336 ms with the server cache warm. Streaming, TTL, invalidation, incomplete membership, partial RPC reads, USD availability and verified zero have regression coverage.
+
+## Plan refinement
+
+- **Objective:** Pass the existing aggregate and per-route JavaScript budgets while retaining the measured first-load balance improvement.
+- **System fit:** The production budget found 2,000.0 KiB against the 1,999 KiB ceiling. Project stats, project cards and loading routes use the same USD/token formatter. Four emitted chunks contain the entire formatter module.
+- **Reuse and simplicity:** Use the existing webpack splitChunks configuration to share the original formatting module. Keep its callers, outputs and budget thresholds.
+- **Evidence and unknowns:** Counting module 58252 across the built application found about 6.8 KiB of duplicate gzip payload. Webpack chunk reassignment can affect per-route costs, so the deterministic build and route budgets must pass.
+- **Verification:** Build, measure aggregate JS and check every route budget in CI. Existing tests and read-only route measurements verify the formatter and balance behavior.
+- **Resource budget:** Change one build rule scoped to the measured module and rerun the existing artifact tests.

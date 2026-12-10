@@ -3,15 +3,9 @@
 import { useProjectParticipants } from '@/hooks/useProjectParticipants'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
-import {
-  JBCoreContracts,
-  USD_CURRENCY_ID,
-  jbV6ContractAddress,
-  jbPricesAbi,
-  jbTerminalStoreAbi,
-  type JBChainId,
-} from '@bananapus/nana-sdk-core'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { useQueryClient } from '@tanstack/react-query'
+import { combineTreasuries, readChainTreasury, treasuryTotal, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from '@/lib/project-treasury'
 import {
   useEffect,
   useId,
@@ -20,7 +14,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { type Address, type PublicClient } from 'viem'
+import { type PublicClient } from 'viem'
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { ChainIcon } from '@/components/ChainIcon'
@@ -28,136 +22,11 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import {
   formatTokenAmount,
   formatUsd18,
-  treasuryUsdValue,
 } from '@/lib/format'
-import { contractReverted } from '@/lib/errors'
-import { isCanonicalUsdc, tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
-import { PERSIST } from '@/lib/query-persist'
 import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
 import { distinctTokenHolders, PROJECT_TOTAL_LABEL } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
-
-type TreasuryRow = {
-  chainId: number
-  symbol: string
-  decimals: number
-  balance: bigint
-  /** 18-decimal fixed-point USD. Null means no trustworthy USD feed. */
-  usd: bigint | null
-}
-
-type ChainTreasury = {
-  chainId: number
-  verified: boolean
-  rows: TreasuryRow[]
-}
-
-/**
- * The priced tokens' USD total, and the symbols of held tokens with no USD price, which it
- * leaves out. Null while any chain is unread: its holdings are unknown, not unpriced.
- */
-export function treasuryTotal(
-  rows: ReadonlyArray<Pick<TreasuryRow, 'symbol' | 'balance' | 'usd'>>,
-  failedChainIds: readonly number[],
-): { usd: bigint; unpriced: string[] } | null {
-  if (failedChainIds.length > 0) return null
-  return {
-    usd: rows.reduce((sum, row) => sum + (row.usd ?? 0n), 0n),
-    unpriced: [
-      ...new Set(
-        rows.filter(row => row.balance !== 0n && row.usd == null).map(row => row.symbol),
-      ),
-    ],
-  }
-}
-
-/**
- * The USD price of one whole accounting-token unit, at 18 decimals: JBPrices checks the project's
- * feeds first, then protocol defaults. Null when the chain answers that no feed exists. A read
- * that fails throws, since the token may well have a price: its chain is unread, not unpriced.
- */
-export async function readTreasuryUsdPrice(
-  client: PublicClient,
-  prices: Address,
-  projectId: bigint,
-  currency: number,
-): Promise<bigint | null> {
-  try {
-    return await client.readContract({
-      address: prices,
-      abi: jbPricesAbi,
-      functionName: 'pricePerUnitOf',
-      args: [projectId, BigInt(USD_CURRENCY_ID(6)), BigInt(currency), 18n],
-    })
-  } catch (error) {
-    if (contractReverted(error)) return null
-    throw error
-  }
-}
-
-async function readChainTreasury(
-  config: ReturnType<typeof useConfig>,
-  [rawChainId, rawProjectId]: [number, number],
-  queryClient: Pick<QueryClient, 'fetchQuery'>,
-): Promise<ChainTreasury> {
-  const chainId = rawChainId as JBChainId
-  const client = getPublicClient(config, { chainId }) as
-    | PublicClient
-    | undefined
-  const terminal = jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][
-    chainId
-  ] as Address | undefined
-  const store = jbV6ContractAddress[JBCoreContracts.JBTerminalStore][
-    chainId
-  ] as Address | undefined
-  const prices = jbV6ContractAddress[JBCoreContracts.JBPrices][chainId] as
-    | Address
-    | undefined
-
-  if (!client || !terminal || !store || !prices) {
-    return { chainId, verified: false, rows: [] }
-  }
-
-  try {
-    const projectId = BigInt(rawProjectId)
-    const contexts = await queryClient.fetchQuery(accountingContextsQuery(client, { chainId, projectId }))
-    const rows = await Promise.all(
-      contexts.map(async (context): Promise<TreasuryRow> => {
-        const [balance, symbol] = await Promise.all([
-          client.readContract({
-            address: store,
-            abi: jbTerminalStoreAbi,
-            functionName: 'balanceOf',
-            args: [terminal, projectId, context.token],
-          }),
-          tokenSymbol(client, context.token, { chainId }),
-        ])
-
-        const usdPrice =
-          balance === 0n ? 0n : await readTreasuryUsdPrice(client, prices, projectId, context.currency)
-        const usd = treasuryUsdValue({
-          balance,
-          usdPrice,
-          canonicalUsdc: isCanonicalUsdc(context.token, chainId),
-          decimals: context.decimals,
-        })
-
-        return {
-          chainId,
-          symbol,
-          decimals: context.decimals,
-          balance,
-          usd,
-        }
-      }),
-    )
-
-    return { chainId, verified: true, rows }
-  } catch {
-    return { chainId, verified: false, rows: [] }
-  }
-}
 
 function Stat({
   label,
@@ -270,6 +139,116 @@ export function HoverBreakdownStat({
   )
 }
 
+export function ProjectBalanceLoading() {
+  return <Stat label="balance" className="border-l border-smoke-200 pl-4" value={
+    <Skeleton as="span" role="status" aria-label="Loading project balance" className="inline-block h-7 w-24 rounded align-middle" />
+  } />
+}
+
+export function ProjectBalance({ chains, initial, incompleteGroup }: {
+  chains: [number, number][]
+  initial: TreasurySnapshot
+  incompleteGroup: boolean
+}) {
+  const config = useConfig()
+  const queryClient = useQueryClient()
+  const treasuryTooltipId = useId()
+  const query = useKeptQuery(projectDisplayQuery(queryClient, {
+    staleTime: TREASURY_FRESHNESS_MS,
+    initialData: { value: initial.value, expiresAt: initial.value.failedChainIds.length ? 0 : initial.updatedAt + TREASURY_FRESHNESS_MS },
+    initialDataUpdatedAt: initial.updatedAt,
+    // A later server read (including a failed peer) must supersede this browser's old snapshot.
+    queryKey: ['projectTreasuryUsd', chains, initial.updatedAt, initial.value.failedChainIds],
+    retry: 1,
+    // A chain that couldn't be read is read again until the total is known.
+    refetchInterval: (query: { state: { data?: { value: { failedChainIds: number[] } } } }) =>
+      query.state.data?.value.failedChainIds.length ? 20_000 : false,
+    queryFn: async (reader) => {
+      const chainResults = await Promise.all(
+        chains.map(pair => readChainTreasury(
+          getPublicClient(config, { chainId: pair[0] as JBChainId }) as PublicClient | undefined,
+          pair,
+          (client, project) => reader.fetchQuery(accountingContextsQuery(client, project)),
+        )),
+      )
+      return combineTreasuries(chainResults)
+    },
+  }))
+
+  const data = query.data ?? initial.value
+  const treasury = chains.length > 0 && !incompleteGroup ? treasuryTotal(data.rows, data.failedChainIds) : null
+  const hasBreakdown = data.rows.length > 0 || data.failedChainIds.length > 0 || incompleteGroup
+  const treasuryValue = !treasury ? '—' : treasury.unpriced.length
+    ? (treasury.usd > 0n ? `${formatUsd18(treasury.usd)} priced` : '—')
+    : formatUsd18(treasury.usd)
+
+  return hasBreakdown ? (
+    <HoverBreakdownStat
+      label="balance"
+      value={treasuryValue}
+      tooltipId={treasuryTooltipId}
+      className="border-l border-smoke-200 pl-4"
+      pending={query.isFetching && !!query.data}
+    >
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-smoke-500">
+        Balance breakdown
+      </p>
+      <div className="space-y-2">
+        {data.rows.filter(row => row.balance !== 0n).map((row, index) => (
+          <div
+            key={`${row.chainId}-${row.symbol}-${index}`}
+            className="flex items-start justify-between gap-4 text-xs"
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-smoke-600">
+              <ChainIcon chainId={row.chainId} size={17} />
+              <span className="truncate">{chainName(row.chainId)}</span>
+            </span>
+            <span className="shrink-0 text-right tabular-nums text-ink">
+              <span className="block">
+                {formatTokenAmount(row.balance, row.decimals)} {row.symbol}
+              </span>
+              <span className="block text-[11px] text-smoke-500">
+                {row.priceUnavailable ? 'USD price unavailable' : row.usd == null
+                  ? 'No USD price'
+                  : formatUsd18(row.usd)}
+              </span>
+            </span>
+          </div>
+        ))}
+        {data.failedChainIds.map(chainId => (
+          <div
+            key={`failed-${chainId}`}
+            className="flex items-center justify-between gap-4 text-xs text-smoke-500"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChainIcon chainId={chainId} size={17} />
+              {chainName(chainId)}
+            </span>
+            <span>Unavailable</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-4 border-t border-smoke-200 pt-2 text-xs font-medium text-ink">
+        <span>All chains</span>
+        <span className="tabular-nums">{treasuryValue}</span>
+      </div>
+      {incompleteGroup ? <p className="mt-1 text-xs text-smoke-500">Other deployments could not be verified.</p> : null}
+      {treasury?.unpriced.length ? (
+        <p className="mt-1 text-[11px] text-smoke-500">
+          Excludes {treasury.unpriced.join(', ')}: no USD price
+        </p>
+      ) : null}
+    </HoverBreakdownStat>
+  ) : (
+    <Stat
+      label="balance"
+      value={treasuryValue}
+      className="border-l border-smoke-200 pl-4"
+      pending={query.isFetching && !!query.data}
+    />
+  )
+}
+
 export function ProjectStats({
   totalRaisedUsd,
   raisedByChain,
@@ -277,6 +256,7 @@ export function ProjectStats({
   suckerGroupId,
   chains,
   isRevnet,
+  balance,
 }: {
   /** Bendystraw's indexed, 18-decimal fixed-point USD volume. */
   totalRaisedUsd: string | null
@@ -296,31 +276,9 @@ export function ProjectStats({
   /** [chainId, projectId] pairs across the sucker group. */
   chains: [number, number][]
   isRevnet: boolean
+  balance: ReactNode
 }) {
-  const config = useConfig()
-  const queryClient = useQueryClient()
   const raisedTooltipId = useId()
-  const treasuryTooltipId = useId()
-  const { data, isLoading, isFetching: treasuryFetching } = useKeptQuery(projectDisplayQuery(queryClient, {
-    staleTime: 30000,
-    queryKey: ['projectTreasuryUsd', chains],
-    meta: PERSIST,
-    retry: 1,
-    // A chain that couldn't be read is read again until the total is known.
-    refetchInterval: (query: { state: { data?: { value: { failedChainIds: number[] } } } }) =>
-      query.state.data?.value.failedChainIds.length ? 20_000 : false,
-    queryFn: async (reader) => {
-      const chainResults = await Promise.all(
-        chains.map(pair => readChainTreasury(config, pair, reader)),
-      )
-      const rows = chainResults.flatMap(result => result.rows)
-      const failedChainIds = chainResults
-        .filter(result => !result.verified)
-        .map(result => result.chainId)
-      return { rows, failedChainIds }
-    },
-  }))
-
   const {
     data: participantData,
     isLoading: holdersLoading,
@@ -341,15 +299,6 @@ export function ProjectStats({
       ? '—'
       : `${holders.count.toLocaleString('en-US')}${holders.exact ? '' : '+'}`
 
-  // From the rows at render, so a persisted answer from an older build still reads.
-  const treasury = data ? treasuryTotal(data.rows, data.failedChainIds) : null
-  const hasBreakdown =
-    !!data && (data.rows.length > 0 || data.failedChainIds.length > 0)
-  const treasuryValue = isLoading
-    ? <Skeleton as="span" className="inline-block h-7 w-24 rounded align-middle" />
-    : treasury
-      ? formatUsd18(treasury.usd)
-      : '—'
 
   return (
     <div
@@ -399,70 +348,7 @@ export function ProjectStats({
           </div>
         </HoverBreakdownStat>
 
-        {hasBreakdown ? (
-          <HoverBreakdownStat
-            label="balance"
-            value={treasuryValue}
-            tooltipId={treasuryTooltipId}
-            className="border-l border-smoke-200 pl-4"
-            pending={treasuryFetching && !!data}
-          >
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-smoke-500">
-              Balance breakdown
-            </p>
-            <div className="space-y-2">
-              {data?.rows.filter(row => row.balance !== 0n).map((row, index) => (
-                <div
-                  key={`${row.chainId}-${row.symbol}-${index}`}
-                  className="flex items-start justify-between gap-4 text-xs"
-                >
-                  <span className="inline-flex min-w-0 items-center gap-1.5 text-smoke-600">
-                    <ChainIcon chainId={row.chainId} size={17} />
-                    <span className="truncate">{chainName(row.chainId)}</span>
-                  </span>
-                  <span className="shrink-0 text-right tabular-nums text-ink">
-                    <span className="block">
-                      {formatTokenAmount(row.balance, row.decimals)} {row.symbol}
-                    </span>
-                    <span className="block text-[11px] text-smoke-500">
-                      {row.usd == null
-                        ? 'No USD price'
-                        : formatUsd18(row.usd)}
-                    </span>
-                  </span>
-                </div>
-              ))}
-              {data?.failedChainIds.map(chainId => (
-                <div
-                  key={`failed-${chainId}`}
-                  className="flex items-center justify-between gap-4 text-xs text-smoke-500"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <ChainIcon chainId={chainId} size={17} />
-                    {chainName(chainId)}
-                  </span>
-                  <span>Unavailable</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-4 border-t border-smoke-200 pt-2 text-xs font-medium text-ink">
-              <span>All chains</span>
-              <span className="tabular-nums">{treasuryValue}</span>
-            </div>
-            {treasury?.unpriced.length ? (
-              <p className="mt-1 text-[11px] text-smoke-500">
-                Excludes {treasury.unpriced.join(', ')}: no USD price
-              </p>
-            ) : null}
-          </HoverBreakdownStat>
-        ) : (
-          <Stat
-            label="balance"
-            value={treasuryValue}
-            className="border-l border-smoke-200 pl-4"
-            pending={treasuryFetching && !!data}
-          />
-        )}
+        {balance}
       </div>
 
       <div className="flex items-center gap-x-4 md:contents">

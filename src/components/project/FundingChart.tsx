@@ -8,7 +8,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { formatUnits, type Address, type PublicClient } from 'viem'
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
-import { readTreasuryUsdPrice } from '@/components/project/ProjectStats'
+import { readTreasuryUsdPrice } from '@/lib/project-treasury'
 import {
   getDeploymentTokenBalanceMoments,
   getSuckerGroupAddToBalance,

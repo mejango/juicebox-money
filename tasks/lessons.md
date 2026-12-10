@@ -171,3 +171,6 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - Use the same lifetime payment label in the project summary and social image. Check the current versioned PNG alongside the page before attributing an older embed to missing chains.
 
 - A clipped final column in a screenshot can be the starting position of a horizontally scrollable table. Check the last cell with touch and keyboard before redesigning a responsive table.
+
+
+- Project header balance needs a fresh-browser check on the normal URL. Measure both header and balance paint. Stream short-lived terminal evidence independently of identity and payment controls, and show a zero only when the whole deployment set and its balances are known.
