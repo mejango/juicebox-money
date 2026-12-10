@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { cache } from 'react'
+import { CARD_DESIGN_VERSION } from './share-card-version'
 import {
   projectGroupIsIncomplete,
   getShareCardParticipants,
@@ -85,9 +86,6 @@ export const getProjectLinkPreview = linkPreview(getProjectPageData, getProjectS
 
 /** The share card route's preview: each indexer read is asked once. */
 export const getCardLinkPreview = linkPreview(getPreviewPageData, getPreviewSiblings)
-
-/** Bumped whenever the card's drawing changes, so scrapers refetch a cached URL. */
-export const CARD_DESIGN_VERSION = 5
 
 /** Cache key for the share card: changes exactly when the rendered card does. */
 export function previewVersion(preview: ProjectLinkPreview | null): string {

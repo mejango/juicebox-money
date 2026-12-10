@@ -1,6 +1,6 @@
+import { CARD_DESIGN_VERSION } from '@/lib/share-card-version'
 import { describe, expect, it } from 'vitest'
 import {
-  CARD_DESIGN_VERSION,
   previewVersion,
   projectPreviewSlogan,
 } from '@/lib/project-link-preview'

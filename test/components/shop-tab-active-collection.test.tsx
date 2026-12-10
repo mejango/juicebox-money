@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CARD_DESIGN_VERSION } from '@/lib/share-card-version'
 import { act, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -139,7 +140,7 @@ describe('item details', () => {
       const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Share')!
       button.click()
     })
-    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}`)
+    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}&v=${CARD_DESIGN_VERSION}`)
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
     expect(writeText).toHaveBeenCalledWith(link.href)
     expect(share).not.toHaveBeenCalled()

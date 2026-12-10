@@ -1147,3 +1147,19 @@ Live reads for Ethereum 13, Base 45, Optimism 15 and Arbitrum 16 confirmed the S
 ### Review
 
 The deployed JBProjectHandles registry getter returned the ENSv1 registry. At block 0x195e4b2 the ENSv2 registry reported the name as registered, and Universal Resolver returned an Ethereum address and an empty `juicebox` record. The ENSv1 direct resolver and owner were zero. Confirmed empty, unsupported and unreadable cases, retry recovery and existing authority/transaction behavior in 65 tests. TypeScript, scoped lint, transaction inventory and source invariants passed.
+
+## Plan refinement
+
+- **Objective:** Make the SOS Believe In Something poster appear in both its share sheet and the OG card returned to crawlers for Ethereum project 13, tier 1.
+- **System fit:** Both views consume the same project-og PNG. The resolver already returns the correct IPFS artwork. Change its server-side image-format detection, retaining exact item binding, safe sources, stream and pixel limits, SVG checks, and fallback behavior.
+- **Reuse and simplicity:** Recognize a PNG by its standard signature before inspecting for SVG markup and keep Sharp's independent decoded-format check and PNG re-encode. Invalidate cached public previews through their existing design version.
+- **Evidence and unknowns:** Production serves B. Chain metadata links QmVMGhrm88opq5yePF1yoJJfMHHPwxPW6oKEAriJyzFVhQ, a 1,460,418-byte 1254×1254 PNG whose C2PA provenance metadata contains an SVG tag at byte 305. The current sniff classifies the PNG as SVG, then rejects it against the SVG byte limit.
+- **Verification:** Exercise a metadata-bearing raster alongside existing SVG/gzip/oversize and missing-art cases. Compare the actual OG crop with the IPFS poster, render the real share modal, and check the versioned card and canonical item URL.
+- **Resource budget:** One image owner and its cache consumers. Reuse the installed toolchain and hand the tested commit to the combined client release owner. Revnet has the same sniff, and Juicescan consumes this renderer.
+
+- [x] Fix and test the format check and invalidate existing card URLs.
+- [x] Check the original poster and real item share previews, then deliver to the release owner.
+
+### Review
+
+The production image displayed the B fallback. The local HTTP handler fetched the real Ethereum tier and 1254×1254 IPFS poster. Chromium opened its item details, followed Share, decoded the 1200×630 card and confirmed that its bytes matched the crawler image for the canonical tier and collection. The 408px crop's mean channel difference from the source at 48×48 fell from 85.54 to 1.18 out of 255. The regression failed before the change and passed afterward. All 54 focused tests, TypeScript, targeted ESLint and diff checks passed. The combined release owner handles deployment and verification of existing public links.
