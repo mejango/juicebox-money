@@ -37,11 +37,11 @@ describe('holder availability', () => {
   })
 })
 
-describe('raised by chain', () => {
+describe('total by chain', () => {
   it('keeps a missing deployment total unknown in the header and its breakdown', () => {
     const html = renderToStaticMarkup(<ProjectStats balance={null} totalRaisedUsd={null} raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet={false} />)
     expect(html).not.toContain('$0.00')
-    expect(html).toMatch(/—[\s\S]*raised/)
+    expect(html).toMatch(/—[\s\S]*total</)
   })
 
 

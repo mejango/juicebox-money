@@ -25,7 +25,7 @@ import {
 } from '@/lib/format'
 import { chainName } from '@/lib/urn'
 import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-display-queries'
-import { distinctTokenHolders } from '@/lib/project-stats'
+import { distinctTokenHolders, PROJECT_TOTAL_LABEL } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
 
 function Stat({
@@ -307,13 +307,13 @@ export function ProjectStats({
     >
       <div className="flex items-center gap-x-4 md:contents">
         <HoverBreakdownStat
-          label="raised"
+          label={PROJECT_TOTAL_LABEL}
           value={raisedValue}
           tooltipId={raisedTooltipId}
           align="left"
         >
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-smoke-500">
-            Raised by chain
+            Total by chain
           </p>
           <div className="space-y-2">
             {raisedByChain.filter(row => BigInt(row.usd) !== 0n || BigInt(row.volume ?? 0) !== 0n).map(row => (

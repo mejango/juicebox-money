@@ -1,5 +1,7 @@
 import type { BsParticipant, BsProject } from './bendystraw'
 
+export const PROJECT_TOTAL_LABEL = 'total'
+
 /** Indexed lifetime USD volume is an 18-decimal integer per deployment. */
 export function projectVolumeUsd(deployments: ReadonlyArray<Pick<BsProject, 'volumeUsd'>>): string | null {
   if (!deployments.length || deployments.some(row => typeof row.volumeUsd !== 'string' || !/^\d+$/u.test(row.volumeUsd))) return null

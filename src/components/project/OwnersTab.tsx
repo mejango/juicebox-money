@@ -6,7 +6,7 @@ import { useKeptQuery } from '@/hooks/useKeptQuery'
 import { projectDisplayKey } from '@/lib/project-display-cache'
 
 import {
-  accountingContextsQuery,
+  accountingContextSymbolsQuery,
   allRulesetsQuery,
   currentRulesetQuery,
   projectDisplayQuery,
@@ -17,23 +17,20 @@ import {
   jbV6ContractAddress,
   jbControllerAbi,
   jbDirectoryAbi,
-  jbMultiTerminalAbi,
   jbSplitsAbi,
-  jbTerminalStoreAbi,
   jbTokensAbi,
   type JBChainId,
 } from '@bananapus/nana-sdk-core'
 import {
   RESERVED_TOKEN_SPLIT_GROUP_ID,
-  cashOutCountAfterRevnetFee,
+  getHookAwareCashOutQuote,
   getBorrowableAmount,
   getCreditBalance,
   getTokenAddress,
-  revnetCashOutFeeApplies,
-  revnetCashOutFeeTerminalExists,
+  resolvePaymentTerminal,
   type JBRulesetWithMetadata,
 } from '@bananapus/nana-sdk-core/v6'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { erc20Abi, type Address, type PublicClient } from 'viem'
 import { usePublicClient, useReadContract } from 'wagmi'
@@ -74,14 +71,12 @@ import { useProjectTokenSymbol } from '@/hooks/useProjectTokenSymbol'
 import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
 import { clientFor } from '@/lib/authority'
-import { netOfCashOutFee } from '@/lib/cashOut'
 import {
   compactTokenTotal,
   fmtPct,
   formatTokenAmount,
 } from '@/lib/format'
 import { netLoanProceeds } from '@/lib/loanFees'
-import { tokenSymbol as readTokenSymbol } from '@/lib/token-symbol'
 import { byChainOrder } from '@/lib/chainDisplay'
 import { holderActionChains } from '@/lib/holder-action-chains'
 import { chainName } from '@/lib/urn'
@@ -264,46 +259,47 @@ function YouCard({
 
   const multiChain = chains.length > 1
 
-  const { data: heldByChain } = useQuery({
-    queryKey: ['youHeldByChain', address, chains],
-    enabled: !!address,
-    staleTime: 30_000,
-    retry: 1,
-    queryFn: () =>
-      Promise.all(
-        chains.map(([cid, pid]) =>
-          clientFor(cid as JBChainId).readContract({
-            abi: jbTokensAbi,
-            address: jbV6ContractAddress[JBCoreContracts.JBTokens][cid as JBChainId] as Address,
-            functionName: 'totalBalanceOf',
-            args: [address!, BigInt(pid)],
-          }),
-        ),
-      ),
+  const balances = useQueries({
+    queries: chains.map(([cid, pid]) => ({
+      queryKey: ['yourPosition', cid, pid, address, 'balance'],
+      enabled: !!address,
+      staleTime: 15_000,
+      retry: 1,
+      queryFn: () => clientFor(cid as JBChainId).readContract({
+        abi: jbTokensAbi,
+        address: jbV6ContractAddress[JBCoreContracts.JBTokens][cid as JBChainId],
+        functionName: 'totalBalanceOf',
+        args: [address!, BigInt(pid)],
+      }),
+    })),
   })
-  // Only a settled zero on every chain hides the actions: a failed read keeps them.
-  const holdsNothing = !!heldByChain?.every(balance => balance === 0n)
+  const heldByChain = balances.map(read => read.isSuccess ? read.data : undefined)
+  const holdsNothing = heldByChain.length > 0 && heldByChain.every(balance => balance === 0n)
 
-  // Credits claim as an ERC-20 only where the project has one.
-  const { data: claimableByChain } = useQuery({
-    queryKey: ['youClaimableByChain', address, chains],
-    enabled: !!address && !isRevnet,
-    staleTime: 30_000,
-    retry: 1,
-    queryFn: () =>
-      Promise.all(
-        chains.map(async ([cid, pid]) => {
-          const client = clientFor(cid as JBChainId)
-          const pair = { chainId: cid as JBChainId, projectId: BigInt(pid) }
-          const [credits, token] = await Promise.all([
-            getCreditBalance(client, { ...pair, holder: address! }),
-            getTokenAddress(client, pair),
-          ])
-          return !!token && credits > 0n
-        }),
-      ),
+  // Reuse the row's credit and token data to decide whether a claim is available.
+  const credits = useQueries({
+    queries: chains.map(([cid, pid]) => ({
+      queryKey: ['yourPosition', cid, pid, address, 'credits'],
+      enabled: !!address,
+      staleTime: 15_000,
+      retry: 1,
+      queryFn: () => getCreditBalance(clientFor(cid as JBChainId), {
+        chainId: cid as JBChainId, projectId: BigInt(pid), holder: address!,
+      }),
+    })),
   })
-  const nothingToClaim = !!claimableByChain?.every(claimable => !claimable)
+  const tokens = useQueries({
+    queries: chains.map(([cid, pid]) => ({
+      queryKey: ['yourPosition', cid, pid, 'token'],
+      enabled: !!address,
+      staleTime: 60_000,
+      retry: 1,
+      queryFn: () => getTokenAddress(clientFor(cid as JBChainId), { chainId: cid as JBChainId, projectId: BigInt(pid) }),
+    })),
+  })
+  const nothingToClaim = credits.every((read, i) =>
+    (read.isSuccess && read.data === 0n) || (tokens[i].isSuccess && !tokens[i].data),
+  )
 
   // Cash out, loan and burn run on one chain. The holder picks among the chains they hold on, starting from the
   // page's chain when they hold there. An unread balance keeps its chain listed.
@@ -384,7 +380,7 @@ function YouCard({
                 </tr>
               </thead>
               <tbody>
-                {chains.map(([cid, pid]) => (
+                {chains.map(([cid, pid], index) => (
                   <YourChainRow
                     key={cid}
                     chainId={cid as JBChainId}
@@ -392,6 +388,9 @@ function YouCard({
                     holder={address!}
                     isRevnet={isRevnet}
                     tokenSymbol={collateralSymbol}
+                    balance={balances[index]}
+                    credits={credits[index]}
+                    token={tokens[index]}
                     chains={chains}
                   />
                 ))}
@@ -477,281 +476,112 @@ function YouCard({
   )
 }
 
-/** Everything the YOU card shows for one chain, read in one pass. */
-type Position = {
-  /** Credits + ERC-20, 18-dec fixed point (JBTokens.totalBalanceOf). */
-  balance: bigint
-  credits: bigint
-  erc20Balance: bigint
-  /** The project's ERC-20, or null when only credits exist. */
-  token: Address | null
-  /** What the full balance would reclaim from surplus right now, net of the
-   *  protocol cash-out fee, or null when the project has no accounting
-   *  context on this chain. */
-  cashOutValue: bigint | null
-  cashOutDecimals: number
-  cashOutSymbol: string
-  /** Minimum-fee proceeds from the currently-borrowable amount against the
-   *  full balance (revnet only), in the accounting token's decimals; null when
-   *  not a revnet or unreadable. 0 while the cash-out delay is active. */
-  maxLoan: bigint | null
-}
-
 function YourChainRow({
-  chainId,
-  projectId,
-  holder,
-  isRevnet,
-  tokenSymbol,
-  chains,
+  chainId, projectId, holder, isRevnet, tokenSymbol, balance, credits, token, chains,
 }: {
   chainId: JBChainId
   projectId: number
   holder: Address
   isRevnet: boolean
   tokenSymbol: string
-  /** Every (chainId, projectId) pair in the group — the LP modal spans them all. */
+  balance: UseQueryResult<bigint>
+  credits: UseQueryResult<bigint>
+  token: UseQueryResult<Address | null>
   chains: [number, number][]
 }) {
-  const queryClient = useQueryClient()
-  const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
-
-  const {
-    data: position,
-    isLoading,
-    isError,
-  } = useQuery(projectDisplayQuery(queryClient, {
-    queryKey: ['yourPosition', chainId, projectId, holder, isRevnet],
-    enabled: !!publicClient,
-
+  const client = usePublicClient({ chainId }) as PublicClient | undefined
+  const project = { chainId, projectId: BigInt(projectId) }
+  const key = ['yourPosition', chainId, projectId, holder]
+  const erc20 = useQuery({
+    queryKey: [...key, 'erc20', token.data],
+    enabled: !!client && !!token.data,
+    staleTime: 15_000,
     retry: 1,
-    queryFn: async (reader): Promise<Position> => {
-      const client = publicClient!
-      const tokensAddress = jbV6ContractAddress[JBCoreContracts.JBTokens][
-        chainId
-      ] as Address | undefined
-      const terminal = jbV6ContractAddress[
-        JBCoreContracts.JBMultiTerminal
-      ][chainId] as Address | undefined
-      const store = jbV6ContractAddress[JBCoreContracts.JBTerminalStore][
-        chainId
-      ] as Address | undefined
-      if (!tokensAddress || !terminal || !store) {
-        throw new Error(`Unsupported chain ${chainId}`)
-      }
-      const [balance, credits, token, contexts, ruleset] = await Promise.all([
-        client.readContract({
-          abi: jbTokensAbi,
-          address: tokensAddress,
-          functionName: 'totalBalanceOf',
-          args: [holder, BigInt(projectId)],
-        }),
-        getCreditBalance(client, {
-          chainId,
-          projectId: BigInt(projectId),
-          holder,
-        }),
-        getTokenAddress(client, { chainId, projectId: BigInt(projectId) }),
-        reader.fetchQuery(accountingContextsQuery(client, {
-          chainId,
-          projectId: BigInt(projectId),
-        })),
-        reader.fetchQuery(currentRulesetQuery(client, {
-          chainId,
-          projectId: BigInt(projectId),
-        })).catch(() => null),
-      ])
-      const erc20Balance = token
-        ? await client.readContract({
-            abi: erc20Abi,
-            address: token,
-            functionName: 'balanceOf',
-            args: [holder],
-          })
-        : 0n
-
-      // Cash-out value: what the FULL balance would reclaim from surplus
-      // right now, denominated in the primary accounting token and net of
-      // the protocol's exact 2.5% cash-out fee (a non-zero tax rate fees
-      // EVERY cash out; a zero tax rate fees only the fee-free surplus).
-      const primary = contexts[0]
-      let cashOutValue: bigint | null = null
-      let cashOutSymbol = ''
-      let cashOutDecimals = 18
-      if (primary) {
-        cashOutDecimals = primary.decimals
-        cashOutSymbol = await readTokenSymbol(client, primary.token, {
-          chainId,
-        })
-        // Unreadable ruleset or fee-free surplus assume the full fee, so
-        // the shown value never overstates what a cash out would pay.
-        const cashOutTaxRate = ruleset
-          ? BigInt(ruleset.metadata.cashOutTaxRate)
-          : null
-        // A revnet first cashes out a fortieth of the tokens for the fee revnet;
-        // an unreadable fee terminal assumes that fee too.
-        const reclaimCount = cashOutCountAfterRevnetFee(
-          balance,
-          isRevnet &&
-            balance > 0n &&
-            revnetCashOutFeeApplies({
-              cashOutTaxRate: cashOutTaxRate ?? 1n,
-              feeTerminalExists: await revnetCashOutFeeTerminalExists(client, {
-                chainId,
-                token: primary.token,
-              }).catch(() => true),
-            }) === true,
-        )
-        const gross =
-          balance > 0n
-            ? ((await client.readContract({
-                abi: jbTerminalStoreAbi,
-                address: store,
-                functionName: 'currentReclaimableSurplusOf',
-                args: [
-                  BigInt(projectId),
-                  reclaimCount,
-                  // Empty arrays mean ALL terminals / ALL accounting contexts
-                  // (JBTerminalStore.sol:860-885). Naming only the canonical
-                  // terminal underreports every project holding a balance in
-                  // another one.
-                  [],
-                  [],
-                  BigInt(primary.decimals),
-                  BigInt(primary.currency),
-                ],
-              })) as bigint)
-            : 0n
-        const feeFreeSurplus =
-          gross > 0n && cashOutTaxRate === 0n
-            ? await client
-                .readContract({
-                  abi: jbMultiTerminalAbi,
-                  address: terminal,
-                  functionName: 'feeFreeSurplusOf',
-                  args: [BigInt(projectId), primary.token],
-                })
-                .catch(() => gross)
-            : gross
-        cashOutValue = netOfCashOutFee({
-          gross,
-          cashOutTaxRate: cashOutTaxRate ?? 1n,
-          feeFreeSurplus,
-        })
-      }
-
-      // Max loan: what the full balance can currently borrow against via
-      // REVLoans, in the primary accounting token's terms. Revnet-only —
-      // custom projects have no REVLoans, so it stays null ("—"). 0 while the
-      // revnet's cash-out delay locks loans.
-      let maxLoan: bigint | null = null
-      if (isRevnet && primary && balance > 0n) {
-        maxLoan = await getBorrowableAmount(client, {
-          chainId,
-          revnetId: BigInt(projectId),
-          collateralCount: balance,
-          decimals: BigInt(primary.decimals),
-          currency: BigInt(primary.currency),
-        })
-          .then(r => netLoanProceeds(r.borrowableNow))
-          .catch(() => null)
-      }
-
-      return {
-        balance,
-        credits,
-        erc20Balance,
-        token,
-        cashOutValue,
-        cashOutDecimals,
-        cashOutSymbol,
-        maxLoan,
-      }
+    queryFn: () => client!.readContract({ abi: erc20Abi, address: token.data!, functionName: 'balanceOf', args: [holder] }),
+  })
+  const queryClient = useQueryClient()
+  const contexts = useQuery({ ...accountingContextSymbolsQuery(client!, queryClient, project), enabled: !!client })
+  const primary = contexts.data?.[0]
+  const held = balance.isSuccess ? balance.data : undefined
+  const quoteKey = [...key, primary?.token, held?.toString()]
+  const canQuote = !!client && !!primary && held !== undefined && held > 0n
+  const cashOut = useQuery({
+    queryKey: [...quoteKey, 'cashOut'],
+    enabled: canQuote,
+    staleTime: 15_000,
+    retry: 1,
+    queryFn: async () => {
+      const terminal = await resolvePaymentTerminal(client!, { ...project, token: primary!.token })
+      const route = await getHookAwareCashOutQuote(client!, {
+        ...project, holder, cashOutCount: held!, tokenToReclaim: primary!.token, terminal: terminal.address,
+      })
+      return route.expectedReturn
     },
-  }))
+  })
+  const loan = useQuery({
+    queryKey: [...quoteKey, 'loan', primary?.decimals, primary?.currency],
+    enabled: canQuote && isRevnet,
+    staleTime: 15_000,
+    retry: 1,
+    queryFn: async () => {
+      const amount = await getBorrowableAmount(client!, {
+        chainId, revnetId: project.projectId, collateralCount: held!,
+        decimals: BigInt(primary!.decimals), currency: BigInt(primary!.currency),
+      })
+      return netLoanProceeds(amount.borrowableNow)
+    },
+  })
+  const failed = [balance, credits, token, erc20, contexts, cashOut, loan].filter(read => read.isError)
+  const loading = <Skeleton className="ml-auto h-4 w-16 rounded" />
+  const unavailable = <span className="text-smoke-500">Unavailable</span>
+  const showCredits = credits.isError || balance.isError || (credits.isSuccess && credits.data > 0n)
+    || (!isRevnet && (!!token.data || token.isError))
+  const showErc20 = !!token.data || token.isError
+  function estimate(read: UseQueryResult<bigint>, isLoan = false) {
+    if (balance.isError || contexts.isError || read.isError) return unavailable
+    if (balance.isPending || contexts.isPending) return loading
+    if (!primary || (isLoan && held === 0n)) return '—'
+    if (held === 0n) return `~0 ${primary.symbol}`
+    if (read.isPending) return loading
+    return `~${formatTokenAmount(read.data, primary.decimals)} ${primary.symbol}`
+  }
 
   return (
-    <>
-      <tr className="border-b border-smoke-100 last:border-0">
-        <td className="whitespace-nowrap px-4 py-3">
-          <span className="flex items-center gap-2 text-sm text-smoke-700">
-            <ChainIcon chainId={chainId} size={16} />
-            {chainName(chainId)}
-          </span>
-        </td>
-        {isLoading ? (
-          <>
-            {Array.from({ length: 4 }, (_, index) => (
-              <td key={index} className="px-4 py-3">
-                <Skeleton className="ml-auto h-4 w-20 rounded" />
-              </td>
-            ))}
-          </>
-        ) : isError || !position ? (
-          <td colSpan={4} className="px-4 py-3 text-right text-smoke-500">
-            Couldn&apos;t load your position here.
-          </td>
-        ) : (
-          <>
-            <td className="whitespace-nowrap px-4 py-3 text-right align-top">
-              <p className="font-medium text-ink">
-                {formatTokenAmount(position.balance)} {tokenSymbol}
-              </p>
-              {position.token ? (
-                <p className="mt-0.5 text-xs text-smoke-500">
-                  {!isRevnet ? (
-                    <>{formatTokenAmount(position.credits)} credits | </>
-                  ) : null}
-                  {formatTokenAmount(position.erc20Balance)} ERC-20
-                </p>
-              ) : !isRevnet && position.credits > 0n ? (
-                <p className="mt-0.5 text-xs text-smoke-500">Credits only</p>
-              ) : null}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">
-              {position.cashOutValue === null ? (
-                '—'
-              ) : (
-                <>
-                  ~
-                  {formatTokenAmount(
-                    position.cashOutValue,
-                    position.cashOutDecimals,
-                  )}{' '}
-                  {position.cashOutSymbol}
-                </>
-              )}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">
-              {!isRevnet || position.maxLoan === null ? (
-                '—'
-              ) : position.maxLoan > 0n ? (
-                <>
-                  ~
-                  {formatTokenAmount(
-                    position.maxLoan,
-                    position.cashOutDecimals,
-                  )}{' '}
-                  {position.cashOutSymbol}
-                </>
-              ) : (
-                'Locked'
-              )}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 text-right align-top text-smoke-700">
-              <YourLpCell
-                chainId={chainId}
-                projectId={projectId}
-                holder={holder}
-                sym={tokenSymbol}
-                chains={chains}
-              />
-            </td>
-          </>
-        )}
-      </tr>
-
-    </>
+    <tr className="border-b border-smoke-100 last:border-0">
+      <td className="whitespace-nowrap px-4 py-3 align-top">
+        <span className="flex items-center gap-2 text-sm text-smoke-700">
+          <ChainIcon chainId={chainId} size={16} />
+          {chainName(chainId)}
+        </span>
+        {failed.length > 0 ? (
+          <button type="button" className="mt-1 text-xs underline underline-offset-2"
+            aria-label={`Retry unavailable reads on ${chainName(chainId)}`}
+            disabled={failed.some(read => read.isFetching)}
+            onClick={() => { for (const read of failed) void read.refetch() }}>
+            Retry
+          </button>
+        ) : null}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 text-right align-top">
+        <div className="font-medium text-ink">
+          {balance.isError ? unavailable : balance.isPending ? loading : `${formatTokenAmount(balance.data)} ${tokenSymbol}`}
+        </div>
+        <div className="mt-0.5 text-xs text-smoke-500">
+          {showCredits ? (
+            <span>{credits.isError ? 'Credits unavailable' : credits.isPending ? '…' : `${formatTokenAmount(credits.data)} credits`}</span>
+          ) : null}
+          {showCredits && showErc20 ? ' | ' : null}
+          {showErc20 ? (
+            <span>{token.isError || erc20.isError ? 'ERC-20 unavailable' : erc20.isPending ? '…' : `${formatTokenAmount(erc20.data)} ERC-20`}</span>
+          ) : null}
+        </div>
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{estimate(cashOut)}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{isRevnet ? estimate(loan, true) : '—'}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-right align-top text-smoke-700">
+        <YourLpCell chainId={chainId} projectId={projectId} holder={holder} sym={tokenSymbol} chains={chains} />
+      </td>
+    </tr>
   )
 }
 
