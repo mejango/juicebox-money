@@ -42,15 +42,17 @@ function ReceiptAmount({ value }: { value: string }) {
   )
 }
 
-function Artwork({ items, single }: { items: readonly ReceiptItem[]; single: boolean }) {
+function Artwork({ items }: { items: readonly ReceiptItem[] }) {
+  const multiple = items.length > 1
   return (
-    <ul className={single ? 'min-w-0' : `grid gap-x-3 gap-y-4 ${items.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+    <ul aria-label="Items received" tabIndex={multiple ? 0 : undefined}
+      className={multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5 p-1'}>
       {items.map(item => (
-        <li key={item.tierId} className="min-w-0">
+        <li key={item.tierId} className={multiple ? 'w-44 max-w-full shrink-0' : undefined}>
           <figure className="flex flex-col items-center text-center">
             {item.image ? (
               <NftCheckoutImage image={item.image} name={item.name} imageAlt=""
-                className="mb-2 block h-auto max-h-44 w-auto max-w-full object-contain"
+                className="receipt-artwork mb-2 block h-auto max-h-44 w-auto max-w-full object-contain"
                 fallback={null} />
             ) : null}
             <figcaption className="wrap-anywhere text-sm font-medium leading-snug text-ink">
@@ -94,17 +96,7 @@ export function ProjectPaymentReceipt({
   const purchase = new Intl.ListFormat('en').format(items.map(purchasedItem))
   const outcome = purchase ? (beneficiary ? ` and gifted ${purchase}` : ` and got ${purchase}`) : ''
   const post = `Just paid ${projectName}${paidAmount ? ` ${paidAmount}` : ''}${outcome} on Juicebox 🧃${projectReceivedAmount ? `. The project received ${projectReceivedAmount}.` : ''}`
-  const artwork = items.length > 0 ? (
-    <div className="mt-5" aria-label="Items received" role="group">
-      <Artwork items={items.slice(0, 4)} single={items.length === 1} />
-      {items.length > 4 ? (
-        <details className="mt-2">
-          <summary className="min-h-11 cursor-pointer content-center text-sm text-bluebs-700">More items ({items.length - 4})</summary>
-          <Artwork items={items.slice(4)} single={false} />
-        </details>
-      ) : null}
-    </div>
-  ) : null
+  const artwork = items.length > 0 ? <Artwork items={items} /> : null
   const transaction = url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-smoke-700 underline decoration-smoke-300 underline-offset-4 hover:text-ink">View transaction</a>
   return (
     <section aria-label="Payment receipt" className="min-w-0 text-left">

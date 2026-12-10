@@ -982,3 +982,20 @@ Updated the payer’s share message and verified the matching Work Station examp
 The confirmed receipt opens the real Share payment sheet. Its displayed sentence and verified explorer transaction match the copied and native post. Single, counted, gifted and missing-item receipts use their own confirmed facts. Item sharing exposes Copy link, Post on X and More options, with Email available when the native chooser is absent. The artwork and caption center within each column at their natural ratio, and the action groups align right.
 
 All 170 scoped receipt, ordinary checkout, native recovery and shop tests passed. Chromium verified the rendered layouts at 320 and 600 pixels, including a grid of portrait, panorama and thumbnail art, and the real Escape focus return. It also verified the item sheet at 320 and 870 pixels and opened its Email fallback. The production build, TypeScript, source invariants, changed-file ESLint and route budgets passed. The project route is 550.4 KiB gzipped and all scripts total 1997.7 KiB. The local dependency symlink produces the existing Next standalone file-tracing warning.
+
+## Plan refinement
+
+- **Objective:** Let buyers scroll through every purchased item on the confirmed receipt and payment share sheet. Add a fine outline that follows opaque pixels, including for a single purchase.
+- **System fit:** Both real views use the same receipt artwork owner. The gallery mirrors it using the existing six-item purchase.
+- **Reuse and simplicity:** Replace the grid and disclosure with one native focusable horizontal list and use an image filter for the contour. Retain intrinsic sizing, quantity captions and the existing share actions.
+- **Evidence and unknowns:** The basket includes an opaque background and transparent costume and prop art. Verify that multi-item scrolling stays local and the last item is reachable.
+- **Verification:** Check the single-item and six-item views at phone and desktop widths, horizontal keyboard scrolling, captions, payment sharing, build and route budgets. Compare transparent and opaque edges in Chromium.
+- **Resource budget:** One existing component, its scoped artwork rule, its focused tests and the corresponding gallery fixture. Reuse the browser samples and native overflow.
+
+- [x] Update and verify purchased artwork in both views.
+
+### Review
+
+The receipt and its share sheet now render all confirmed tiers in the same native horizontal list. The single-item version stays centered. A one-pixel shadow in each cardinal direction follows each image’s alpha with 32% ink. The gallery uses the same sizing, spacing and outline.
+
+Chromium reached the sixth item using the arrow keys and a horizontal wheel in both views at 320px and 870px in production components and the gallery. The six captions kept their quantities, each single image stayed centered, and the page width stayed within the viewport. A filtered/unfiltered pixel comparison on the transparent Astronaut Suit found 1,622 changed pixels while its empty corner stayed untouched. All 22 focused receipt and recovery tests, scoped ESLint, source invariants, TypeScript, the production build and budgets passed. Compiled CSS is 20,469 bytes gzipped against its 20,480-byte budget.

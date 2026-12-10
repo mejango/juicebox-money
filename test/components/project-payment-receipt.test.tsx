@@ -39,11 +39,14 @@ it('preserves item names after image failure, shows every tier, and attributes t
   expect(host.textContent).toContain('Tokens received7 BAN')
   expect(host.textContent).toContain('Shop credits earned0.2 ETH')
   expect(host.querySelector('a')!.href).toBe(`https://basescan.org/tx/${txHash}`)
-  const extra = host.querySelector('details')!
-  expect(extra.open).toBe(false)
-  await act(async () => extra.querySelector('summary')!.click())
-  expect(extra.open).toBe(true)
-  expect(extra.textContent).toContain('6 × Tier 6')
+  const strip = host.querySelector<HTMLUListElement>('ul[aria-label="Items received"]')!
+  expect(strip.tabIndex).toBe(0)
+  expect(strip.querySelectorAll('li')).toHaveLength(6)
+  expect(strip.lastElementChild?.textContent).toBe('6 × Tier 6')
+  await act(async () => button('Share payment').click())
+  const sharedStrip = document.querySelector('dialog ul[tabindex="0"]')!
+  expect(sharedStrip.textContent).toBe(strip.textContent)
+  expect(document.querySelector('details')).toBeNull()
   const first = host.querySelector('figure')!
   await act(async () => first.querySelector('img')!.dispatchEvent(new Event('error')))
   expect(first.querySelector('img')).toBeNull()
