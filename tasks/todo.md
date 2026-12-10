@@ -1674,7 +1674,7 @@ The project header and its card use one label. The existing group sum still trea
 - **Reuse and simplicity:** Reuse the actual cash-out flow's SDK preview, chain/project cache invalidation, JBTokens balance evidence and scrollable table. Reuse per-chain balances for action selection. Change layout only for demonstrated accessibility gaps.
 - **Evidence and unknowns:** At 6c5d763c a positive-only store quote can erase the complete row, while a known zero bypasses that call. The public Base participants endpoint identifies a 100-token holder for a read-only probe. The screenshot account is unknown.
 - **Verification:** Probe the positive public Base holder and a zero address at a pinned block, reproduce estimate failure and recovery, test loan and LP isolation, and measure keyboard and touch/scroll access on the rendered table. Check PR and deployment before live validation.
-- **Resource budget:** Use the lockfile-matched dependencies, existing test harness and one public project for end-to-end proof. Keep one UI change and check only the affected paths locally before CI.
+- **Resource budget:** Use the lockfile-matched dependencies, existing test harness and one public project for end-to-end proof. Keep one UI change and check only the affected paths locally before CI. The combined CI run exposed an unmodelled, exact Safe nonce probe on the known no-code fixture owner. Model its real empty return and check that unrelated calldata still fails before rerunning CI.
 
 - [x] Check Base contract reads, then isolate balance, cash out, loan and LP evidence.
 - [x] Verify partial failure, recovery, zero, and responsive horizontal scrolling.
