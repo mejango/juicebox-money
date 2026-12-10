@@ -1490,3 +1490,47 @@ The eight targeted transaction suites passed all 398 cases. TypeScript, the focu
 The transaction inventory maps 22 reviewed sends, 16 authority entry points and two custom direct-write entry points. The direct progress view now follows submitted hashes for approvals, payment, funding, transfers, cash out, loans, position changes, settlement, mint and redemption. The same signal reaches authority edits, project batches, handles, Safe execution and creation, launch, payer deployment and native NFT recovery. Relayr retains its own funding and execution presentation. Quoting, signing, queued Safe proposals, completed receipts and idle recovery reads stay separate.
 
 Nine direct/management suites passed 377 tests. The Safe and launch suites passed 256 tests, the payer form passed 16 and native NFT recovery passed 14. Browser tests checked actual in-viewport artwork, reduced-motion image selection and status placement at 320px and 1280px. TypeScript, lint, source, transaction and wallet-boundary checks ran locally. The combined release owner measures the production build.
+
+## Plan refinement
+
+- **Objective:** Keep the payment and funding UI responsive and tracking canonical settlement while the connected account has a stored transaction.
+- **System fit:** The app-wide held-write notice consumes SDK journal snapshots with a chain client alongside the active wallet flow. The SDK owns evidence, storage and release rules.
+- **Reuse and simplicity:** Reproduce with the real hook and journal and compare observers across renders. Use the existing wagmi chain client subscription if renderer-created client identities cause repetition.
+- **Evidence and unknowns:** The imperative public client extension allocates a fresh wrapper on render. A held entry starts a new observer when that identity changes. Measure behavior with persisted direct and funding writes before assigning causality.
+- **Verification:** Exercise persisted writes, deferred canonical RPCs, account and chain changes, interactive dismissal and event-loop progress. Run the existing direct checkout and Relayr suites with bounded workers.
+- **Resource budget:** One local client branch, one worker per run and a bounded reproduction. Use fixtures, with no wallet writes.
+
+- [x] Reproduce, measure and locate the repeating work.
+- [x] Fix the responsible owner and verify direct checkout, Relayr funding and wallet switches.
+
+### Review
+
+The original global notice reached 26 commits before a single timer fired for a direct ETH payment. The saved-attempt screen separately reached the same cutoff for Relayr funding. Both now consume wagmi’s chain-scoped client subscription. Six regression and notice tests passed, including account switches, disconnects, release, and canonical receipt recovery. Chromium replayed the reported Ethereum payment using its captured RPC response and fetched the canonical block. Both that replay and a simulated Base funding payment accepted input while pending and settled without a reload.
+
+## Plan refinement
+
+- **Objective:** Show the artwork, name, and quantity of shop items minted with a project payment in its Latest activity row. Keep distinct items compact and horizontally scrollable, preserve transaction, split, and item links, and verify the reported Juicebox SOS purchase on desktop and mobile.
+- **System fit:** Bendystraw indexes Mint and Pay events by chain, project and transaction. Mint exposes the emitting hook, tier, NFT ID and beneficiary. The project feed already groups the events and resolves the active shop and tier media. The homepage filters out Mint rows and uses its own compact summary; this request targets the project's Latest row.
+- **Reuse and simplicity:** Include the hook in the existing activity query, bind names and artwork to that collection, and deduplicate NFT IDs before counting. Reuse the checkout receipt artwork strip, media fallback, canonical item link, and cached shop reads. A historical or unavailable collection must never borrow art from a replacement shop.
+- **Evidence and unknowns:** The SOS receipt and index both identify tier 1 on Ethereum. A Base purchase has two copies of one tier and one of another. Bound purchase evidence to paid Mint events and the payment beneficiary to exclude owner mints or events from another project. Show the known tier name or number if media cannot load.
+- **Verification:** Run activity grouping, rendered row and receipt regressions, schema registry drift check, TypeScript and lint. Capture the SOS payment and a multi-item case at desktop/mobile widths. Check horizontal scrolling, fallback, quantity, item/transaction identity, and adjacent payments without purchases.
+- **Resource budget:** One existing activity query per page and cached shop/media reads per collection. Avoid per-item external calls, a separate preview backend, additional dependencies, or wallet writes. Coordinate with the Juicebox client release owner before shipping.
+
+- [x] Bind activity purchases to the emitting collection, render compact item frames, and verify the real SOS row and multi-item grouping.
+
+### Review
+
+Desktop and mobile Chromium rendered the 0.01 ETH Juicebox SOS purchase with its 1254-pixel pink poster and opened the correct item. A Base purchase combined two copies of one tier and one of another. A separate seven-tier payment scrolled horizontally by keyboard at 390 pixels. Account, receipt, grouping, media failure and collection identity checks passed alongside TypeScript, lint, and validation of all 45 GraphQL documents against both public indexer schemas.
+
+## Plan refinement
+
+- **Objective:** Keep the activity gallery and the complete production style set within the existing release budgets.
+- **System fit:** Tailwind scans the checkout and the project's explicit application source patterns. Only the app ships class-bearing UI; the shared guide uses locally defined selectors.
+- **Reuse and simplicity:** Scope automatic utility discovery to the application source tree. Compare compiled selectors before and after and check descriptions, external guide markup, and generated proof routes for expected styles.
+- **Evidence and unknowns:** Hosted CI failed only the CSS limit. The checkout-wide scan emits utilities from documentation and test data. Hosted and local compression totals differ slightly.
+- **Verification:** Compare the compiled rule sets, run the bundle gates, and require the hosted browser and release checks to pass on the combined base.
+- **Resource budget:** Preserve the CSS and JS limits, reuse the local PostCSS compiler and existing CI, and coordinate sequential feature integration.
+
+### Review
+
+The compiled selector comparison removes three unused utilities, all matched in prose or test values. Application styles, including the locally styled guide and all source files under src, are retained. The existing thresholds are unchanged.

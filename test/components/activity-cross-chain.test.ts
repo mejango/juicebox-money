@@ -25,6 +25,12 @@ describe('mergeCrossChainGroups', () => {
     expect(merged[0].chains.map(c => c.chainId)).toEqual([1, 10, 8453, 42161])
   })
 
+  it('keeps NFTs on their own chain when a tier number and collection address coincide', () => {
+    const mintNftEvent = { tierId: '1', tokenId: '1000000001', hook: '0x1111111111111111111111111111111111111111',
+      beneficiary: '0xb', totalAmountPaid: '1', from: '0xb' }
+    expect(mergeCrossChainGroups([1, 10].map(chainId => [base({ chainId, mintNftEvent })]))).toHaveLength(2)
+  })
+
   it('keeps different substance apart even in the window', () => {
     const groups = [
       [base({ chainId: 1, autoIssueEvent: { beneficiary: '0xb', count: '100', stageId: '1', from: '0xactor' } } as Partial<BsActivityEvent>)],

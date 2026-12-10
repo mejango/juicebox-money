@@ -155,3 +155,5 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - For a signed action with several destinations, show completion from each matching canonical receipt. Repeat status polls must still check unresolved hashes while avoiding duplicate journal writes and progress renders. Test fresh and reopened payment journals with the same evidence.
 
 - Show the Juicebox Money yo-yo for each submitted onchain step, including approvals, funding and the outer transaction that executes a Safe proposal. Drive it from receipt evidence and keep its status below the illustration. Test direct, recovered and queued paths separately.
+
+- Payment activity artwork follows the mint log’s collection, chain, project, and tier. Count distinct NFT IDs and keep the actual purchased items with their payment when filtering. A replacement shop or a separate owner mint cannot supply its artwork. Check a real poster, a missing-art item, and an overflowing multi-item rail in the browser.

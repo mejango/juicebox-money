@@ -2,10 +2,7 @@
 
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import {
-  cloneElement,
-  createContext,
   isValidElement,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -14,6 +11,8 @@ import {
 import { formatUnits, zeroAddress, type Address } from 'viem'
 import { mergeCrossChainActivityGroups, SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
 import { useShop721, useShop721Media } from '@/hooks/useShop721'
+import { PurchasedItemArtwork, type PurchasedItem } from '@/components/project/PurchasedItemArtwork'
+import { shopItemHref } from '@/lib/shop-item-link'
 import Image from 'next/image'
 import quietIllustration from '@/assets/illustrations/quiet.png'
 import { useProjectTokenUnit } from '@/hooks/useProjectTokenUnit'
@@ -300,7 +299,7 @@ export function isProjectFeedActivity(event: BsActivityEvent): boolean {
  * A sucker cashes out its own tokens inside a bridge send (`prepare`); the send's row says what
  * happened, so that cash out never makes a row or a fragment.
  */
-function withoutBridgeCashOuts<T extends BsActivityEvent>(events: T[]): T[] {
+function withoutBridgeCashOuts<T extends BsActivityEvent>(events: readonly T[]): T[] {
   const sends = new Set(
     events.flatMap(event =>
       event.bridgeToOutboxEvent
@@ -378,7 +377,7 @@ function splitTokenCount(event: BsActivityEvent): bigint {
  * project) into a single feed line item. Order is preserved: a group sits
  * where its newest member sat.
  */
-export function groupSameTxEvents<T extends BsActivityEvent>(events: T[]): T[][] {
+export function groupSameTxEvents<T extends BsActivityEvent>(events: readonly T[]): T[][] {
   const groups = new Map<string, T[]>()
   const order: T[][] = []
   // Every feed groups through here, so none of them shows a bridge send's inner cash out.
@@ -426,7 +425,8 @@ function eventDisplaySignature(event: BsActivityEvent): string {
     return `borrow:${event.borrowLoanEvent.collateral}:${event.borrowLoanEvent.borrowAmount}`
   if (event.repayLoanEvent) return `repay:${event.repayLoanEvent.repayBorrowAmount}`
   if (event.liquidateLoanEvent) return `liquidate:${event.liquidateLoanEvent.collateral}`
-  if (event.mintNftEvent) return `mintNft:${event.mintNftEvent.tierId}`
+  // A purchased tier links to one chain's shop, even when a collection has the same address elsewhere.
+  if (event.mintNftEvent) return `mintNft:${event.chainId}:${event.mintNftEvent.tierId}`
   if (event.deployErc20Event) return `erc20:${event.deployErc20Event.symbol}`
   if (event.setUriEvent) return 'setUri'
   if (event.projectTransferEvent) return `transfer:${event.projectTransferEvent.owner}`
@@ -813,73 +813,66 @@ export function combinedActivityParts(
   }
 }
 
-/**
- * Set by the project page's feed so an item mint can read the shop it came
- * from; absent on the home and account feeds, where the bare item id stands.
- */
-const ItemMintShopContext = createContext<{ isRevnet: boolean } | null>(null)
+type ItemMint = NonNullable<BsActivityEvent['mintNftEvent']>
 
-/**
- * "minted shop item #2" grows into the item's name and, when the tier splits
- * its sales, the share of this payment that went to the split recipients —
- * the part of the price the buyer's token count does not account for.
- */
-function ItemMintAction({
-  event,
-  mint,
-  bulletClassName,
-}: {
-  event: BsActivityEvent
-  mint: NonNullable<BsActivityEvent['mintNftEvent']>
-  /** Set by the project feed's bullet list: render one `<li>` per line instead of inline text. */
-  bulletClassName?: string
-}) {
-  const shopContext = useContext(ItemMintShopContext)
-  const tierId = Number(mint.tierId)
-  const { data: shop } = useShop721(
-    event.chainId as JBChainId,
-    event.projectId,
-    shopContext?.isRevnet ?? false,
-  )
-  const { data: mediaById } = useShop721Media(
-    event.chainId as JBChainId,
-    shopContext ? shop : null,
-  )
-  const tier = shopContext ? shop?.tiers.find(entry => entry.id === tierId) : undefined
-  const name = mediaById?.[tierId]?.name
-  const split =
-    tier && shop && tier.splitPercent > 0
-      ? {
-          amount: `${formatCompactAmount(
-            Number(
-              formatUnits(
-                (BigInt(mint.totalAmountPaid) * BigInt(tier.splitPercent)) /
-                  BigInt(SPLITS_TOTAL_PERCENT),
-                shop.pricing.decimals,
-              ),
-            ),
-          )} ${shop.pricing.symbol}`,
-          percent: `${tier.splitPercent / 1e7}%`,
-        }
-      : null
-  const minted = (
-    <>
-      minted shop item #{tierId}
-      {name ? ` (${name})` : ''}
-    </>
-  )
-  if (bulletClassName === undefined) return minted
-  return (
-    <>
-      <li className={bulletClassName}>{minted}</li>
-      {split ? (
-        <li className={bulletClassName}>
-          <span className="font-medium">{split.amount}</span>
-          {` (${split.percent}) sent to item recipients`}
-        </li>
-      ) : null}
-    </>
-  )
+function paymentBeneficiaries(group: BsActivityEvent[]) {
+  return new Set(group.flatMap(({ payEvent }) => payEvent ? [payEvent.beneficiary.toLowerCase()] : []))
+}
+
+function boughtWithPayment(mint: ItemMint, beneficiaries: ReadonlySet<string>) {
+  return beneficiaries.has(mint.beneficiary.toLowerCase()) && BigInt(mint.totalAmountPaid) > 0n
+}
+
+function ItemMintAction({ mint }: { mint: ItemMint }) {
+  return <>minted shop item #{mint.tierId}</>
+}
+
+/** The activity index groups these mint logs with payments on the same chain and project in the same transaction. */
+function ProjectItemMints({ group, isRevnet }: { group: BsActivityEvent[]; isRevnet: boolean }) {
+  const { chainId, projectId } = group[0]
+  const { data: shop } = useShop721(chainId as JBChainId, projectId, isRevnet)
+  const { data: media } = useShop721Media(chainId as JBChainId, shop)
+  const beneficiaries = paymentBeneficiaries(group)
+  const purchased = new Map<string, PurchasedItem>()
+  const tokens = new Set<string>()
+  const bullets: ReactNode[] = []
+  const splitTiers = new Set<number>()
+  const mints = group.flatMap(event => event.mintNftEvent ? [event.mintNftEvent] : [])
+
+  for (const mint of mints) {
+    const tierId = Number(mint.tierId)
+    const collection = mint.hook?.toLowerCase()
+    const key = `${collection}:${mint.tokenId}`
+    if (tokens.has(key)) continue
+    tokens.add(key)
+    const matchesShop = !!shop && collection === shop.hook.toLowerCase()
+    const tier = matchesShop ? shop.tiers.find(entry => entry.id === tierId) : undefined
+    const artwork = tier ? media?.[tierId] : undefined
+    const name = artwork?.name || tier?.name
+    if (collection && boughtWithPayment(mint, beneficiaries)) {
+      const href = shopItemHref(chainId, projectId, collection, tierId)
+      const existing = purchased.get(href)
+      if (existing) existing.quantity++
+      else purchased.set(href, { tierId, href, quantity: 1, name: name || `Shop item #${tierId}`, image: artwork?.image })
+    } else {
+      bullets.push(<li key={key} className={ACTION_BULLET_CLASS}>minted shop item #{tierId}{name ? ` (${name})` : ''}</li>)
+    }
+    if (shop && tier && tier.splitPercent > 0 && !splitTiers.has(tierId)) {
+      splitTiers.add(tierId)
+      // Mint repeats the whole payment on every token, so its amount is only attributable to a single mint.
+      const amount = mints.length === 1 && formatCompactAmount(Number(formatUnits(
+        BigInt(mint.totalAmountPaid) * BigInt(tier.splitPercent) / BigInt(SPLITS_TOTAL_PERCENT), shop.pricing.decimals,
+      )))
+      bullets.push(<li key={`split:${tierId}`} className={ACTION_BULLET_CLASS}>
+        {amount ? <><span className="font-medium">{amount} {shop.pricing.symbol}</span> ({tier.splitPercent / 1e7}%) sent to item recipients</>
+          : <>{tier.splitPercent / 1e7}% of item #{tierId} sales goes to item recipients</>}
+      </li>)
+    }
+  }
+  return <>
+    {purchased.size > 0 ? <li><PurchasedItemArtwork compact items={[...purchased.values()]} /></li> : null}
+    {bullets}
+  </>
 }
 
 const ACTION_BULLET_CLASS =
@@ -1090,7 +1083,7 @@ export function activityParts(
   ) : event.liquidateLoanEvent ? (
     <>liquidated a loan</>
   ) : event.mintNftEvent ? (
-    <ItemMintAction event={event} mint={event.mintNftEvent} />
+    <ItemMintAction mint={event.mintNftEvent} />
   ) : event.setUriEvent ? (
     <>updated project info</>
   ) : event.projectTransferEvent ? (
@@ -1250,10 +1243,12 @@ function Row({
   chains,
   tokenUnit,
   accountingToken,
+  isRevnet,
 }: {
   group: BsActivityEvent[]
   /** Every chain this action ran on; defaults to the group's own chain. */
   chains?: { chainId: number; txHash: string }[]
+  isRevnet?: boolean
   tokenUnit: string
   accountingToken?: Omit<ActivityAmountToken, 'raw'> | null
 }) {
@@ -1278,6 +1273,7 @@ function Row({
   // its place (bare, no "to/from/by") instead of leaving a blank line.
   const hasTitle =
     activityAmountLabel(amountUsd, amountToken) !== null || kind !== null
+  const firstMint = actions.findIndex(action => isValidElement(action) && action.type === ItemMintAction)
   const alsoOn = (chains ?? []).filter(chain => chain.chainId !== event.chainId)
 
   return (
@@ -1342,10 +1338,8 @@ function Row({
           {/* Hand-rolled markers: the dot sits flush left while wrapped
               lines keep hanging-indent alignment with the first line's text. */}
           {actions.map((action, index) =>
-            isValidElement<{ bulletClassName?: string }>(action) &&
-            action.type === ItemMintAction ? (
-              // An item mint lays out its own bullets (the item, then its split share).
-              cloneElement(action, { key: index, bulletClassName: ACTION_BULLET_CLASS })
+            isRevnet !== undefined && isValidElement(action) && action.type === ItemMintAction ? (
+              index === firstMint ? <ProjectItemMints key={index} group={group} isRevnet={isRevnet} /> : null
             ) : (
               <li key={index} className={ACTION_BULLET_CLASS}>
                 {action}
@@ -1426,9 +1420,16 @@ export function ActivityList({
     const category = activityCategory(event)
     if (category && !categories.includes(category)) categories.push(category)
   })
-  const visible = projectEvents.filter(event => {
-    const category = activityCategory(event)
-    return selectedCategories === null || (!!category && selectedCategories.has(category))
+  const visible = groupSameTxEvents(projectEvents).flatMap(group => {
+    if (!selectedCategories) return [group]
+    // The items bought are part of the payment even when the filter hides standalone NFT mints.
+    const beneficiaries = selectedCategories.has('pay') ? paymentBeneficiaries(group) : null
+    const matching = group.filter(event => {
+      const category = activityCategory(event)
+      return (category && selectedCategories.has(category)) ||
+        (beneficiaries && event.mintNftEvent && boughtWithPayment(event.mintNftEvent, beneficiaries))
+    })
+    return matching.length ? [matching] : []
   })
   const tokenUnit = useProjectTokenUnit(chainId, projectId)
   const header = (
@@ -1482,19 +1483,19 @@ export function ActivityList({
   }
 
   return (
-    <ItemMintShopContext.Provider value={isRevnet === undefined ? null : { isRevnet }}>
     <div>
       {header}
       {visible.length ? (
         // Reserve a gutter for classic scrollbars and padding for overlay scrollbars.
         <ul className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] min-[801px]:max-h-[max(780px,82vh)]">
-          {mergeCrossChainGroups(groupSameTxEvents(visible)).map(({ group, chains }) => (
+          {mergeCrossChainGroups(visible).map(({ group, chains }) => (
             <Row
               key={group[0].id}
               group={group}
               chains={chains}
               tokenUnit={tokenUnit}
               accountingToken={accountingToken}
+              isRevnet={isRevnet}
             />
           ))}
         </ul>
@@ -1521,6 +1522,5 @@ export function ActivityList({
         </div>
       ) : null}
     </div>
-    </ItemMintShopContext.Provider>
   )
 }
