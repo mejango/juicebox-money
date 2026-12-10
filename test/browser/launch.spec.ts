@@ -183,7 +183,7 @@ for (const phase of ['submitted', 'executing'] as const) {
     }, { account, salt, hash, phase })
     await page.goto('/create')
     const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
-    await expect(dialog.getByText(phase === 'executing' ? /Payment confirmed\./ : /Payment submitted on Ethereum\./)).toBeVisible()
+    await expect(dialog.getByText(phase === 'executing' ? /Payment confirmed on Ethereum\./ : /Payment submitted on Ethereum\./)).toBeVisible()
     await expect(dialog.getByRole('link', { name: 'View payment on Ethereum' })).toHaveAttribute('href', `https://etherscan.io/tx/${hash}`)
     await expect(dialog.locator('img[src="/assets/orange-juice-yoyo.webp"]')).toBeVisible()
     const waiting = dialog.locator('li[data-state="pending"]')

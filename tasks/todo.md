@@ -1296,7 +1296,7 @@ Direct multichain and executed single-chain Safe reviews show the executed chain
 - **Resource budget:** Keep call ordering and signing untouched, reuse the current release workflow and combine related review changes into one client release.
 
 - [x] Preserve and display per-call authorization and payment evidence.
-- [ ] Verify the reviewed flows and the combined release.
+- [x] Verify the reviewed flows, production build and payload limits. Release checks and deployment are tracked in PR #260.
 
 
 ### Review
@@ -1380,3 +1380,8 @@ The three journaled management editors show the active chain and signed requests
 ### Review
 
 The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects, 413.8 KiB for Create, 427.2 KiB for accounts, 1,995.8 KiB of total scripts, and 20,479 bytes of CSS. All six existing lazy-load checks passed. The release owner is addressing the independent home measurement of 349.248 KiB against its 349 KiB limit.
+
+
+### Combined release review
+
+All 3,911 deterministic tests passed with coverage. The sign, pay, and resume screens use the same review evidence across all supported entry points. Browser tests cover the fourth chain, saved launch with one verified destination, the funding hash and the full network name. The production build passed TypeScript and all existing size limits, including 348.1 KiB on the home page, 550.7 KiB on the project page and 1,994.6 KiB for all client scripts.
