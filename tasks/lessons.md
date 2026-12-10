@@ -133,3 +133,4 @@ A correct href can still feel unresponsive while the browser waits for a dynamic
 When one payment amount can become shop credit or buy suggested items, present those as alternatives above the Add controls. Check both the earned amount and eligible tiers again after a selection so the same purchasing power is never presented as two benefits.
 
 Base singular shop copy on exactly one available unit. A single row can offer multiple copies of the same tier.
+- On the activity feed, use the same padded disclosure for chain and event filters. Show the network logo with its name, and verify the opened menu with loaded images and a keyboard selection at both phone and desktop widths.

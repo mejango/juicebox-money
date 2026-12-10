@@ -1208,3 +1208,18 @@ All 132 reviewed-account payment tests passed, including credit only, suggestion
 ### Review
 
 Both focused tests passed for two copies of one tier, multiple tiers, and one remaining item after selection.
+
+## Plan refinement
+
+- **Objective:** Make the activity chain filter comfortable to use and match the adjacent event filter, with visible network logos and one selected chain.
+- **System fit:** ActivityList owns both project activity filters and their current selection. The existing activityOnChain rule continues to filter the loaded feed.
+- **Reuse and simplicity:** Reuse the event filter’s disclosure, chevron and panel, the site ChainIcon, and native buttons. Keep unrelated network selectors unchanged.
+- **Evidence and unknowns:** The current activity header uses a browser select next to a custom details menu. The project fixture currently has no cross-chain activity.
+- **Verification:** Exercise the real activity feed with several chains and event types, opening, selecting, resetting, keyboard navigation, dismissal, mobile bounds and a screenshot.
+- **Resource budget:** Scope changes to this pair of controls and its existing test coverage. Hand off to the pending Juicebox client release.
+
+- [x] Align the chain picker with the event menu and verify its interactions.
+
+### Review
+
+All 36 focused activity tests and 18 Chromium tests passed, including single selection, restoring every chain, keyboard navigation, focus return, Escape, outside dismissal, and network logo loading at 390 and 1280 pixels. The production build, TypeScript, scoped lint, source invariants, and every route budget passed. The project route measured 551.4 KiB against 552 KiB. The aggregate with SDK 6.11.1 measured 2001.4 KiB against 1999 KiB and will be remeasured in the combined client release.
