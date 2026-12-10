@@ -317,7 +317,6 @@ export function SafeBatchDialog({
   return (
     <TxProgress
       open
-      eyebrow="Batch"
       title={complete ? `Batch on ${chainName(chainId)} submitted` : `Batch on ${chainName(chainId)}`}
       rows={rows}
       steps={walletSteps}

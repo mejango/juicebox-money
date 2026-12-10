@@ -47,7 +47,6 @@ export function contextRows(rows: readonly TxConfirmRow[]): ReviewContextRow[] {
 export function TxProgress({
   open,
   onClose,
-  eyebrow = 'Review',
   title,
   rows,
   children,
@@ -68,7 +67,6 @@ export function TxProgress({
 }: {
   open: boolean
   onClose: () => void
-  eyebrow?: string | null
   title: ReactNode
   rows?: readonly TxConfirmRow[]
   /** Extra body content under the rows (warnings, notes, custom grids). */
@@ -137,14 +135,9 @@ export function TxProgress({
     >
         <header className="flex items-start justify-between gap-4 border-b border-smoke-200 bg-bone px-5 py-4">
           <div className="min-w-0">
-            {eyebrow ? (
-              <p className="text-xs font-medium uppercase tracking-wide text-bluebs-600">
-                {eyebrow}
-              </p>
-            ) : null}
             <h2
               id={titleId}
-              className={`${eyebrow ? 'mt-1 ' : ''}font-agrandir text-xl font-medium text-ink`}
+              className="font-agrandir text-xl font-medium text-ink"
             >
               {title}
             </h2>

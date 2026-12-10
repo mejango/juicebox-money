@@ -95,9 +95,8 @@ for (const width of [320, 1280]) {
       expect(column.valueTop, column.label ?? '').toBeGreaterThanOrEqual(column.labelBottom - 1)
       expect(['left', 'start']).toContain(column.valueAlign)
     }
-    await page.locator('[data-launch-audit] summary', { hasText: 'Full terms' }).click()
-    await expect(page.locator('[data-launch-terms]')).toContainText('Issues 10000 tokens per ETH')
-    await page.locator('[data-launch-audit]').scrollIntoViewIfNeeded()
+    // The full terms, raw payload and audit prompt belong to the signing review, not this step.
+    await expect(page.getByText('Check every detail')).toHaveCount(0)
     const fees = rows.locator('details')
     await expect(fees).not.toHaveAttribute('open', '')
     await expect(fees.locator('summary')).toContainText('ETH')

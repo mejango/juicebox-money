@@ -400,49 +400,6 @@ export function launchReview(
   return sections.map(({ chainIds: ids, groups }) => ({ chainIds: ids, groups }))
 }
 
-/** The compiled plans the encoder takes, per chain, as text. Amounts are whole numbers in the token's smallest unit. */
-export function launchRawJson(
-  plans: Record<number, LaunchPlan>,
-  chainIds: readonly number[],
-  /** What the plans cannot say yet, such as a Safe this launch creates first. Listed ahead of the chains. */
-  pending: Record<string, unknown> = {},
-): string {
-  return JSON.stringify(
-    { ...pending, ...Object.fromEntries(chainIds.map(chainId => [chainName(chainId), plans[chainId]])) },
-    (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
-    2,
-  )
-}
-
-/** A prompt for the user's own AI: this launch's summary beside the exact settings it is built from. */
-export function launchAuditPrompt(sections: readonly LaunchReviewSection[], rawJson: string): string {
-  const summary = sections.flatMap(section => [
-    `On ${section.chainIds.map(chainName).join(', ')}:`,
-    ...section.groups.flatMap(group => [`${group.title}`, ...group.lines.map(line => `  - ${line.trim()}`)]),
-    '',
-  ])
-  return [
-    'Audit this Juicebox V6 project launch on my behalf before I sign it. A launch cannot be undone, so be skeptical, precise and concrete.',
-    '',
-    'Below are (1) the plain-language summary the site shows me and (2) the exact launch settings each chain\'s transaction is built from. Amounts in the settings are whole numbers in the token\'s smallest unit, percents are out of the protocol\'s own totals, and times are unix seconds. A start time I did not schedule is set again when the launch starts, so expect it to move by minutes.',
-    '',
-    'Do this, in order:',
-    '1. Check every line of the summary against the settings. Name anything the summary states that the settings do not, and anything in the settings the summary leaves out.',
-    '2. Who controls the project on each chain, and what they can do alone: change rules and with how much notice, mint tokens, withdraw funds, change terminals, controller, token, accepted tokens or price sources.',
-    '3. Where money goes: payout limits and every recipient address, where the unclaimed share goes, reserved tokens and their recipients, fees, shop sale splits, hooks.',
-    '4. What payers get and whether they can get out: issuance, cuts, cash out tax, and whether paying out all funds leaves nothing to cash out.',
-    '5. Whether the chains match, and whether a difference between them looks intended.',
-    '6. Red flags: unknown or mistyped addresses, a recipient that is not who I expect, powers I did not mean to grant, anything that could lock or lose funds.',
-    '',
-    'Finish with a short plain-English verdict: what this launch does, the single biggest risk, and questions I should answer before signing. The transaction itself gets a second review at signing, with its calldata.',
-    '',
-    '=== Summary shown by the site ===',
-    ...summary,
-    '=== Exact launch settings, per chain ===',
-    rawJson,
-  ].join('\n')
-}
-
 /** A review row whose value and lines read as one bulleted list; a line indented by two spaces nests. */
 export type BulletedReviewRow = ReviewContextRow & { bullets?: boolean }
 

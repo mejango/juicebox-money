@@ -9,8 +9,15 @@ const mocks = vi.hoisted(() => ({
   config: {},
   readContract: vi.fn(),
   write: vi.fn(),
+  sections: [] as { chainIds: number[]; groups: { title: string; lines: string[] }[] }[],
 }))
 
+// The terms the form compiles reach the user in the signing review; read them where they are built.
+vi.mock('@/lib/launch-review', async (original) => {
+  const real = await original<typeof import('@/lib/launch-review')>()
+  return { ...real, launchReview: (...args: Parameters<typeof real.launchReview>) => (mocks.sections = real.launchReview(...args)) }
+})
+const termsText = () => mocks.sections.flatMap(section => section.groups.flatMap(group => [group.title, ...group.lines])).join('\n')
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: mocks.config, IS_DETERMINISTIC_BROWSER: false }))
 vi.mock('next/dynamic', () => ({ default: (load: () => unknown) =>
   // Inspect the real create form's confirmation rows without starting a wallet action.
@@ -134,10 +141,11 @@ describe('multichain launch validation', () => {
     expect(modal.findAll(node => typeof node.props['data-row'] === 'string').map(node => node.props['data-row']))
       .toEqual(['Project', 'Chains', 'Creation fees'])
     expect(textOf(modal.findByProps({ 'data-row': 'Chains' }))).toContain('Optimism Sepolia')
-    // The launch step holds the full terms; the dialog only follows progress.
-    const terms = textOf(root.findByProps({ 'data-launch-terms': true }))
-    expect(terms).toContain('Same on every chain: Sepolia, Optimism Sepolia')
-    expect(terms).toContain('Issues 10000 tokens per ETH')
+    // The signing review holds the full terms; this dialog only follows progress.
+    expect(root.findAllByProps({ 'data-launch-audit': true })).toHaveLength(0)
+    // Every chain encodes the same terms, so they are compiled as one section.
+    expect(mocks.sections).toHaveLength(1)
+    expect(termsText()).toContain('Issues 10000 tokens per ETH')
     expect(root.findAllByProps({ role: 'checkbox' }).filter(node => textOf(node).includes('risks'))).toHaveLength(0)
     expect(textOf(launchSection(root))).toContain('By launching, you accept these risks')
     expect(mocks.write).not.toHaveBeenCalled()
@@ -266,7 +274,7 @@ describe('multichain launch validation', () => {
     expect(launchButton(root).props.disabled).toBe(false)
     expect(textOf(root.findByProps({ 'aria-label': 'Launch summary' }))).not.toContain('Payouts: none set')
     await openLaunchReview(root)
-    const text = textOf(root.findByProps({ 'data-launch-terms': true }))
+    const text = termsText()
     expect(text).toContain(`2 ETH (100%) to ${alice}`)
     expect(text).toContain(`4 ETH (100%) to ${bob}`)
   })
@@ -285,7 +293,7 @@ describe('multichain launch validation', () => {
     const root = await mountDraft(saved)
     const summary = root.findByProps({ 'aria-label': 'Launch summary' })
     await openLaunchReview(root)
-    const modal = root.findByProps({ 'data-launch-terms': true })
+    const terms = termsText()
     expect(textOf(root.findByProps({ 'data-tx-confirm': true }))).toContain('Multichain regression')
     expect(textOf(summary)).toContain('Multichain regression')
     expect(textOf(summary)).toContain('No operator')
@@ -294,9 +302,9 @@ describe('multichain launch validation', () => {
     expect(textOf(summary)).toContain('Starts Jan 1, 2030')
     expect(textOf(summary)).toContain('20% to splits: 20% to 0x1111…1111')
     expect(textOf(summary)).toContain('Mints 1,000 tokens to 0x2222…2222 on')
-    expect(textOf(modal)).toContain('Starts at or after Jan 1, 2030')
-    expect(textOf(modal)).toContain('20% of issuance to 0x1111111111111111111111111111111111111111')
-    expect(textOf(modal)).toContain('Mints 1000 tokens to 0x2222222222222222222222222222222222222222 on')
+    expect(terms).toContain('Starts at or after Jan 1, 2030')
+    expect(terms).toContain('20% of issuance to 0x1111111111111111111111111111111111111111')
+    expect(terms).toContain('Mints 1000 tokens to 0x2222222222222222222222222222222222222222 on')
   })
 
   it('gives a Simple project an owner even when its saved draft had none, and says what the owner can do', async () => {

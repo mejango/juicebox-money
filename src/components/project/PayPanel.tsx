@@ -2350,7 +2350,6 @@ export function PayPanel({
       {sequenceOpen ? (
         <TxProgress
           open
-          eyebrow={null}
           title={
             sequenceComplete
               ? mode === "pay"
