@@ -1556,8 +1556,11 @@ async function verifySavedRelayrDestinations(
 
 /** Display only hashes reported for the quote's exact destination IDs, in request order. */
 function reportedDestinations(saved: RelayrPendingSession, records: RelayrTransactionRecord[]) {
-  return saved.expectedTransactions?.map(({ chain, txUuid }) => {
-    const matches = records.filter(record => record.tx_uuid?.toLowerCase() === txUuid.toLowerCase())
+  const bindings = saved.expectedTransactions
+  if (!bindings || bindings.length !== saved.expectedCount || !bindings.every((binding, index) =>
+    binding && typeof binding.txUuid === 'string' && binding.chain === saved.chainIds[index])) return undefined
+  return bindings.map(({ chain, txUuid }) => {
+    const matches = records.filter(record => typeof record?.tx_uuid === 'string' && record.tx_uuid.toLowerCase() === txUuid.toLowerCase())
     const record = matches.length === 1 && relayrRecordChain(matches[0]) === chain ? matches[0] : null
     return { chainId: chain, hash: record ? relayrDestinationHash(record) : null }
   })
