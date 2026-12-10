@@ -2862,9 +2862,7 @@ export function CreateForm() {
   const launchDialog = confirmOpen ? (
     <TxProgress
       open
-      title={phase === "done" ? `${name.trim()} is live`
-        : restoredPlans || phase === "failed" ? "Confirm launch"
-        : phase === "launching" ? "Launching" : "Preparing your launch"}
+      title={phase === "done" ? `${name.trim()} is live` : restoredPlans || phase === "failed" ? "Confirm launch" : "Launch"}
       rows={launchRows}
       steps={launchSteps}
       stepsIntro={
