@@ -120,3 +120,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 - In the create wizard, give every completed step a melon-green circle and outgoing line. Use the same validation state for the checkmark so an incomplete step keeps its number.
 
 - In project settings, name the ERC-20 action from the selected chains’ token addresses. Verify credits-only, deployed and mixed selections. Keep a user-entered project ticker intact through creation, draft import, deployment and metadata updates up to the 32 characters supported by the shared .jb file format.
+- In a multichain launch, show a saved signature as a completed authorization step. Only a verified destination receipt confirms the project. Describe the signature deadline separately from the onchain check that permits cancellation.

@@ -1045,3 +1045,19 @@ Verified four green checkmarks and connecting lines on the Launch screen at 320p
 
 - [x] Credits-only chains display Deploy ERC-20 token. Deployed and mixed selections display their respective editing and deployment actions.
 - [x] The 14-character GLAMSTERDAMNED symbol survived typing and draft interchange, and both deployed-token metadata and new-token calldata decoded to the exact symbol offline. The shared draft format also round-tripped a 32-character ticker. All 102 targeted tests, scoped lint and TypeScript passed.
+
+## Plan refinement
+
+- **Objective:** Show which launch requests a wallet has signed and how to resume a four-chain launch after a funding check fails.
+- **System fit:** CreateForm reads the persisted launch journal for signature progress. The existing runner checks the saved bundle and finalized destination evidence before it allows a normal cancellation. The shared SDK owns simulation error classification.
+- **Reuse and simplicity:** Render per-step states with TxSteps and use the existing deadline and abandonability helpers. Keep the same runner, pinned plans and permission checks.
+- **Evidence and unknowns:** Each signature is saved before its destination status returns to pending. The device clock alone cannot tell whether an authorization executed. The reported RPC error has no proof of elapsed deadline or contract revert.
+- **Verification:** Exercise all four signed requests before and after their deadline, partial signatures, and cancellation after the runner verified expiry. Check that mounting the dialog cannot send or sign.
+- **Resource budget:** Keep the change in the launch dialog, use the existing recovery and orchestration suites, and release it with the upcoming shared SDK pin.
+
+- [x] Show saved signatures separately from destination confirmation and clarify recovery actions.
+- [x] Verify signed and expired launch recovery and coordinate the client release.
+
+### Review
+
+All 139 launch validation, recovery and execution tests passed. The production build and all 34 launch and site browser tests passed, including partial signatures, four saved signatures, an uncertain payment, and expiry before and after onchain verification. Scoped lint, source invariants and every route budget passed. With SDK 6.11.1 this checkout measured 2001.2 KiB against the 1999 KiB aggregate JavaScript budget. The existing shop build measured 2000.9 KiB of shipped chunks with the same gzip computation. The client release will check the combined build with the published SDK pin.

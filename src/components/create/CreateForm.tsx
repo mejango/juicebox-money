@@ -1,6 +1,7 @@
 "use client";
 
 import { JB_CHAINS, type JBChainId } from "@bananapus/nana-sdk-core";
+import { relayrLaunchInFlight } from "@bananapus/nana-sdk-core/review/machines";
 import type { SafeDeploymentPlan } from "@bananapus/nana-sdk-core/safe";
 import {
   getProjectCreationFee,
@@ -159,6 +160,7 @@ import {
 } from "./ui";
 import { MultiChainSelect } from "@/components/ChainSelect";
 import { ChainIcon } from "@/components/ChainIcon";
+import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import {
   feedReachabilityBlock,
@@ -2504,10 +2506,10 @@ export function CreateForm() {
         .filter(([, status]) => status.unverifiedSend)
         .map(([chainId]) => chainName(Number(chainId)));
       setLaunchError(
-        unverified.length > 0
-          ? `This launch was interrupted while your wallet was signing on ${unverified.join(", ")}. Check your wallet's recent activity there BEFORE pressing Try again — if a launch went through, resuming would create a second project. Chains that already launched are kept.`
-          : session.transport === "relayr"
-            ? "Resume this launch to check its saved bundle. Completed chains are kept; an uncertain payment or launch is checked before anything is sent again."
+        session.transport === "relayr"
+          ? null
+          : unverified.length > 0
+            ? `This launch was interrupted while your wallet was signing on ${unverified.join(", ")}. Check your wallet's recent activity there BEFORE pressing Try again — if a launch went through, resuming would create a second project. Chains that already launched are kept.`
             : "This launch was interrupted before every chain finished. Press Try again to resume — chains that already launched are kept, and the rest continue as the same project.",
       );
     }
@@ -2733,8 +2735,22 @@ export function CreateForm() {
       strong: true,
     },
   ];
-  const launchSteps = selected.map((chainId) => {
+  const activeLaunchSession = loadLaunchSession() ?? restoredSessionRef.current;
+  const journal = activeLaunchSession?.relayr;
+  const relayrFundingStarted = journal && relayrLaunchInFlight(journal.phase);
+  const showSignatures = usesRelayr && !relayrFundingStarted &&
+    selected.every(id => !statuses[id] || ["pending", "signing"].includes(statuses[id].phase));
+  const launchSteps = selected.map((chainId): TxStep => {
     const s = statuses[chainId];
+    if (usesRelayr && (!s || s.phase === "pending" || s.phase === "signing")) {
+      const signed = journal?.signed?.some(request => request?.chainId === chainId);
+      return {
+        key: String(chainId),
+        title: `Authorize launch on ${chainName(chainId)}`,
+        state: signed ? "complete" : s?.phase === "signing" ? "active" : "pending",
+        status: signed ? "Signed" : undefined,
+      };
+    }
     const detail =
       !s || s.phase === "pending"
         ? undefined
@@ -2754,6 +2770,9 @@ export function CreateForm() {
     return {
       key: String(chainId),
       title: `Launch on ${chainName(chainId)}`,
+      state: usesRelayr && s ? (
+        s.phase === "done" ? "complete" : s.phase === "failed" ? "failed" : "active"
+      ) : undefined,
       detail,
     };
   });
@@ -2778,26 +2797,28 @@ export function CreateForm() {
     return url ? [{ chainId: id, txHash: s!.txHash!, url }] : [];
   });
   const launchLocked = phase === "pinning" || phase === "launching";
-  const activeLaunchSession = loadLaunchSession() ?? restoredSessionRef.current;
-  const relayrFundingStarted = activeLaunchSession?.relayr &&
-    ["payment-signing", "submitted", "executing"].includes(activeLaunchSession.relayr.phase);
   const launchExecutableUntil = activeLaunchSession ? relayrLaunchExecutableUntil(activeLaunchSession) : null;
   const mayAbandonLaunch = !activeLaunchSession || (usesRelayr
     ? canAbandonRelayrLaunch(activeLaunchSession)
     : canAbandonDirectLaunch(activeLaunchSession));
+  const recoveryAction = usesRelayr
+    ? journal?.abandonable ? "Retry launch" : journal?.published ? "Check again" : "Resume launch"
+    : stalledChain?.phase === "uncertain" ? "Check again" : "Try again";
   const launchCancellation = (
     <>
       {phase === "failed" && !mayAbandonLaunch ? (
         <div className="space-y-2 text-sm text-smoke-700">
           <p>
             {usesRelayr
-              ? `This launch has published authorizations that may still execute${
-                  launchExecutableUntil ? ` until ${formatDateTime(launchExecutableUntil)}` : ""
-                }. Check the saved bundle to continue; starting over could create duplicate projects.`
+              ? "Check this saved launch before starting over. If a signed request already went through, starting over could create a duplicate project."
               : "This launch has a wallet request that may still execute. Recover the saved launch to continue; starting over could create duplicate projects."}
           </p>
           {usesRelayr && launchExecutableUntil ? (
-            <p>After that time, Try again lets you cancel it and edit.</p>
+            <p>
+              Signature deadline: {formatDateTime(launchExecutableUntil)}. Choose Check again to see
+              what happened on each chain. The app checks for a payment and any launches before
+              offering to start over.
+            </p>
           ) : null}
           <details>
             <summary className="cursor-pointer font-medium underline underline-offset-2">Edit anyway</summary>
@@ -2871,13 +2892,18 @@ export function CreateForm() {
       steps={launchSteps}
       stepsIntro={
         usesRelayr
-          ? "Sign each chain's launch request, then review the quote and pay once."
+          ? showSignatures
+            ? journal?.signed?.length
+              ? "Your signed requests are saved. The projects launch after payment is confirmed."
+              : "Sign each chain's launch request, then review the quote and pay once."
+            : "Launch progress on each chain."
           : undefined
       }
       activeIndex={launchActiveIndex}
       status={reviewFormatter.isLoading ? "Loading launch review…" : phase === "pinning" ? "Saving your project details…" : relayrProgress}
       error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
       busy={launchLocked}
+      cancelLabel={phase === "failed" ? "Close" : undefined}
       awaitsReview={!restoredPlans && (phase === "pinning" || phase === "launching")}
       complete={phase === "done"}
       onClose={() => {
@@ -2889,7 +2915,7 @@ export function CreateForm() {
       next={reviewFormatter.isError
         ? { label: "Reload review", onClick: () => void reviewFormatter.refetch() }
         : phase === "failed" && reviewFormatter.data
-          ? { label: usesRelayr || stalledChain?.phase === "uncertain" ? "Check again" : "Try again", onClick: () => retry() }
+          ? { label: recoveryAction, onClick: () => retry() }
           : null}
     >
       {launchRecovery ? (
@@ -4422,7 +4448,7 @@ export function CreateForm() {
             : phase === "launching"
               ? "Launching…"
               : phase === "failed"
-                ? "Try again"
+                ? usesRelayr ? "Review saved launch" : "Try again"
                 : !connected
                   ? "Sign in to launch"
                   : selected.length > 1

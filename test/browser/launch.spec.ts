@@ -73,12 +73,12 @@ for (const environment of environments) {
     await expect(dialog.getByText(`Checking the saved payment on ${environment.paymentChainName}.`)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Cancel deployment' })).toHaveCount(0)
-    await expect(dialog.getByText('This launch has published authorizations that may still execute.', { exact: false })).toBeVisible()
+    await expect(dialog.getByText('Check this saved launch before starting over.', { exact: false })).toBeVisible()
     const savedLaunch = await page.evaluate(() => localStorage.getItem('jbm-launch-pending-v1'))
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Cancel deployment' })).toHaveCount(0)
-    await expect(page.getByText('This launch has published authorizations that may still execute.', { exact: false })).toBeVisible()
+    await expect(page.getByText('Check this saved launch before starting over.', { exact: false })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Create steps' }).getByRole('button', { name: 'Look & Feel' })).toBeDisabled()
     expect(await page.evaluate(() => localStorage.getItem('jbm-launch-pending-v1'))).toBe(savedLaunch)
     const width = await page.evaluate(() => ({
@@ -123,6 +123,48 @@ for (const environment of environments) {
       )).toBe(transport)
     })
   }
+}
+
+for (const state of ['partially signed', 'published', 'funding recovery', 'past deadline', 'expiry verified'] as const) {
+  test(`shows the saved four-chain authorization progress when ${state}`, async ({ page }) => {
+    await page.addInitScript(({ state, account, salt }) => {
+      const chains = [1, 8453, 42161, 10]
+      const deadline = Math.floor(Date.now() / 1000) + (state === 'past deadline' || state === 'expiry verified' ? -60 : 600)
+      const partial = state === 'partially signed'
+      localStorage.setItem('jbm-launch-pending-v1', JSON.stringify({
+        account, salt, transport: 'relayr', projectUri: 'ipfs://QmPendingLaunch',
+        store: {}, plans: Object.fromEntries(chains.map(id => [id, { projectName: 'Saved launch' }])),
+        chains, statuses: Object.fromEntries(chains.map(id => [id, { phase: 'pending' }])), createdAt: Date.now(),
+        relayr: {
+          account, phase: partial ? 'signing' : state === 'funding recovery' ? 'payment-signing' : 'quoting', records: [],
+          ...(state === 'funding recovery' ? { paymentChainId: 1 } : {}),
+          ...(partial ? {} : { published: true }),
+          ...(state === 'expiry verified' ? { abandonable: true } : {}),
+          signed: chains.slice(0, partial ? 2 : 4).map(chainId => ({
+            chainId, nonce: '1', deadline,
+            entry: { chain: chainId, target: account, value: '0', data: '0x' },
+          })),
+        },
+      }))
+    }, { state, account, salt })
+
+    await page.goto('/create')
+    const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
+    const signed = dialog.locator('li[data-state="complete"]')
+    await expect(signed).toHaveCount(state === 'partially signed' ? 2 : 4)
+    await expect(signed.first()).toContainText('Authorize launch on Ethereum')
+    await expect(signed.first()).toContainText('Signed')
+    await expect(dialog.locator('li[aria-current="step"]')).toHaveCount(0)
+    const action = state === 'partially signed' ? 'Resume launch' : state === 'expiry verified' ? 'Retry launch' : 'Check again'
+    await expect(dialog.getByRole('button', { name: action, exact: true })).toBeVisible()
+    if (state === 'past deadline' || state === 'published') {
+      await expect(dialog.getByText(/Signature deadline:/)).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Cancel deployment' })).toHaveCount(0)
+    }
+    if (state === 'expiry verified') {
+      await expect(dialog.getByRole('button', { name: 'Cancel deployment' })).toBeVisible()
+    }
+  })
 }
 
 test('cancels a failed deployment from the form and keeps its draft editable', async ({ page }) => {
