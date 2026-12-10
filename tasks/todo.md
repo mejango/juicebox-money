@@ -1410,7 +1410,11 @@ The new Chromium regression opens the actual two editors on the project’s Oper
 - **Verification:** Inspect the combined diff, preserve each focused regression, check browser interaction and actual rendering, run the combined production build and budgets, and report the precise PR head for the release owner.
 - **Resource budget:** Reuse one pull request and its hosted checks. Use bounded tests and fixtures with no live wallet writes. Limit integration edits to overlapping source, tests and shared task records.
 
-- [ ] Integrate the confirmed changes, run the combined checks and hand off the tested pull request.
+- [x] Integrate the submitted receipts, independent destination proofs, and direct wait artwork, and run the combined client checks.
+
+### Release review
+
+The combined candidate with the preceding funding-monitor and activity changes passed all 107 production Chromium cases and all client size limits. Home loaded 279.9 KiB gzip, Account 421.4 KiB, Create 413.2 KiB, and the project route 549.7 KiB. Total client JavaScript was 1,991.4 KiB. The focused integration run passed 724 cases. The held-wallet fix, activity feature and this client release retain separate pull requests and the merge owner verifies the exact release head in CI.
 
 ## Plan refinement
 
