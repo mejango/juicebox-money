@@ -53,7 +53,7 @@ export default async function FirstPaymentPage() {
         'The script finds the controller that manages the project’s rules and tokens. It reads the active ruleset from one recorded block of chain history. It checks the network and block again so the result refers to one consistent observation.',
       ],
       blocks: [
-        { type: 'code', label: 'Set up and read', lang: 'bash', code: 'mkdir juicebox-first-payment\ncd juicebox-first-payment\nnpm init -y\nnpm install --save-exact @bananapus/nana-sdk-core@6.11.2 viem@2.55.19\ncurl --fail -O https://juicebox.money/examples/read-project.mjs\nnode read-project.mjs' },
+        { type: 'code', label: 'Set up and read', lang: 'bash', code: 'mkdir juicebox-first-payment\ncd juicebox-first-payment\nnpm init -y\nnpm install --save-exact @bananapus/nana-sdk-core@6.11.3 viem@2.55.19\ncurl --fail -O https://juicebox.money/examples/read-project.mjs\nnode read-project.mjs' },
         { type: 'links', items: [{ href: '/examples/read-project.mjs', label: 'Read or save read-project.mjs' }] },
         { type: 'code', label: 'Complete read-project.mjs', lang: 'ts', code: readExample },
         { type: 'table', label: 'What success looks like', rows: [
@@ -68,7 +68,7 @@ export default async function FirstPaymentPage() {
     {
       id: 'preview', part: 'Build', title: 'Preview a payment',
       paragraphs: [
-        'This step prepares a payment of 0.000001 test ETH. It finds the terminal that takes the project’s payments and requests a quote that includes any configured extensions. It sets a minimum of 99% of the quoted tokens, or of the minted tokens if the market price can’t load, then simulates that exact request. Enter only your public wallet address, never a private key.',
+        'This step prepares a payment of 0.000001 test ETH. It finds the terminal that takes the project’s payments and requests a quote that includes any configured extensions. It protects the full beneficiary issuance and applies a 1% tolerance only to priced buyback output. It then simulates that exact request. Enter only your public wallet address, never a private key.',
         'The simulation does not send a payment. It shows how this request would run against current chain data. The app may find a different way to buy tokens, so review its fresh quote when you pay.',
       ],
       blocks: [
@@ -76,7 +76,7 @@ export default async function FirstPaymentPage() {
         { type: 'links', items: [{ href: '/examples/preview-payment.mjs', label: 'Read or save preview-payment.mjs' }] },
         { type: 'code', label: 'Complete preview-payment.mjs', lang: 'ts', code: previewExample },
         { type: 'text', text: 'Expected output: state is "simulated-only", decoded.functionName is "pay", and nativeValue is "1000000000000" in wei, ETH’s smallest unit. Divide by 10^18 to get ETH. The output shows the tokens for you and other recipients, the minimum you would accept, the simulation result, and the encoded calldata of the request. Divide token amounts by 10^18 for displayed amounts.' },
-        { type: 'info', text: 'Examples are pinned with the Juicebox SDK 6.11.2 and viem 2.55.19. The live read and payment simulation were checked on November 14, 2026 using SDK 6.6.0. The read used Base Sepolia block 58394831, hash 0x6c2b75f4e70d92ffacccaa701c4faeef761bd5ab8323eab89d2677bddab75523. The payment was simulated only. Run the examples again to get current results.' },
+        { type: 'info', text: 'Examples are pinned with the Juicebox SDK 6.11.3 and viem 2.55.19. The live read and payment simulation were checked on November 14, 2026 using SDK 6.6.0. The read used Base Sepolia block 58394831, hash 0x6c2b75f4e70d92ffacccaa701c4faeef761bd5ab8323eab89d2677bddab75523. The payment was simulated only. Run the examples again to get current results.' },
       ],
     },
     {

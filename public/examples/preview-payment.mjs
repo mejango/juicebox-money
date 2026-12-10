@@ -1,5 +1,5 @@
 // Read and simulate a native test-ETH payment. This script never signs or sends.
-// npm install --save-exact @bananapus/nana-sdk-core@6.11.2 viem@2.55.19
+// npm install --save-exact @bananapus/nana-sdk-core@6.11.3 viem@2.55.19
 // JB_PAYER=0xYourPublicWalletAddress node preview-payment.mjs
 import { createPublicClient, decodeFunctionData, encodeFunctionData, http, isAddress, parseEther, zeroAddress } from 'viem'
 import { baseSepolia } from 'viem/chains'
@@ -25,7 +25,7 @@ if (await client.getChainId() !== baseSepolia.id) throw new Error('The RPC must 
 const amount = parseEther('0.000001')
 const terminal = await resolvePaymentTerminal(client, { chainId: baseSepolia.id, projectId, token: NATIVE_TOKEN })
 // The preview through the configured hooks, the metadata for the buyback hook's
-// pool-or-mint choice, and the minimum: the pool's quote (or the mint rate) less 1%.
+// pool-or-mint choice, and the signed minimum. Only priced buyback output uses a market tolerance.
 const prepared = await prepareUserPay(client, {
   chainId: baseSepolia.id, terminal: terminal.address, projectId,
   token: NATIVE_TOKEN, amount, beneficiary: payer,
