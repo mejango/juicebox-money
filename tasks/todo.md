@@ -1132,3 +1132,18 @@ Chromium reproduced a 6px upward shift at 390px and 1280px. The price now stays 
 ### Review
 
 Live reads for Ethereum 13, Base 45, Optimism 15 and Arbitrum 16 confirmed the SDK’s omnichain deployer and the same NFT shop, 0x62d31E021649E0Bd229df1699a6a7058E0cFb705. The shop handles payments, cash outs include linked chains, and the extra hook is unset. The SDK buyback resolver independently returned no buyback hook. Ethereum’s current ruleset was 1796914835. All 68 focused tests, repository type checking, targeted ESLint and diff checks passed. The combined client release owns its build and bundle gates.
+
+## Plan refinement
+
+- **Objective:** Show what the Juicebox handle contract can verify when ENS Manager resolves a name and the legacy registry has no entry. Distinguish unreadable records from missing records.
+- **System fit:** `JBProjectHandles.handleOf` reads the exact ENSv1 node. Preserve its trust boundary from form preview through authority selection, record write and claim verification. Keep working ENS names intact.
+- **Reuse and simplicity:** Use the existing direct reader and React Query retry. Explain the ENSv1 limitation from the direct read itself, without extra per-keystroke Universal Resolver calls or changed write targets.
+- **Evidence and unknowns:** At Ethereum block 0x195e4b2 glamsterdamned.eth resolved through the Universal Resolver, while the exact ENSv1 registry returned zero for resolver and owner. An RPC failure used to take the same UI path as zero.
+- **Verification:** Exercise confirmed zero, nonzero resolver, empty and unreadable text, retry after a failed read, existing controller/delegate checks, and the unchanged write path in the handles tests.
+- **Resource budget:** Change the read failure and dialog copy in the two existing owners. Use public read-only Ethereum evidence and the existing handle test suites.
+
+- [x] Correct handle diagnostics and check the supported and unsupported paths.
+
+### Review
+
+The deployed JBProjectHandles registry getter returned the ENSv1 registry. At block 0x195e4b2 the ENSv2 registry reported the name as registered, and Universal Resolver returned an Ethereum address and an empty `juicebox` record. The ENSv1 direct resolver and owner were zero. Confirmed empty, unsupported and unreadable cases, retry recovery and existing authority/transaction behavior in 65 tests. TypeScript, scoped lint, transaction inventory and source invariants passed.

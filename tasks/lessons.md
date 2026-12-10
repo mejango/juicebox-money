@@ -125,3 +125,4 @@ A correct shop compiler does not constrain a previously queued Safe transaction.
 
 A correct href can still feel unresponsive while the browser waits for a dynamic route. Check the hit target and withhold the route response in a browser test, then confirm the UI acknowledges the click and the destination opens.
 - Keep the shop preview’s price text on the same baseline when the cart badge appears. Measure the text against the card edge across selection states and viewport sizes.
+- ENS Manager and the deployed handle contract can resolve through different registries. Describe the contract’s ENSv1 requirement when the direct resolver is zero, and show unavailable reads separately so users can retry without changing their ENS configuration.
