@@ -7,6 +7,7 @@ import { zeroAddress, type Abi, type AbiFunction, type Hex } from 'viem'
 import { useSafeBatch } from '@/components/project/SafeBatchProvider'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
+import { RECEIPT_PENDING_LINE } from './PaymentProcessingArtwork'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { withFailedStep } from '@/components/ui/TxSteps'
 import { clientFor, readAuthorityOf } from '@/lib/authority'
@@ -133,6 +134,7 @@ export function SafeBatchDialog({
   )
   const liveSteps = batch?.stepsOn(chainId) ?? []
   const [run, setRun] = useState<SafeBatchRun>({ status: 'idle' })
+  const [receiptPending, setReceiptPending] = useState(false)
   const proposalHash = 'hash' in run ? run.hash : null
   const steps = run.status === 'idle' || (run.status === 'failed' && !proposalHash) ? liveSteps : run.steps
   const busy = run.status === 'signing' || run.status === 'proposed'
@@ -265,6 +267,7 @@ export function SafeBatchDialog({
         steps,
         route,
         proposalNonce,
+        onReceiptPending: setReceiptPending,
         onProgress: line => progress({ line }),
         onStep: step => progress({ step }),
         signal: flowSignal(),
@@ -329,7 +332,7 @@ export function SafeBatchDialog({
             : 'Your wallet will ask for one action: the whole batch is one Safe proposal.'
       }
       preparing={preparing}
-      status={preparing ? 'Checking the authority and route…' : status}
+      status={preparing ? 'Checking the authority and route…' : receiptPending ? RECEIPT_PENDING_LINE : status}
       error={
         error ??
         (routeQuery.isError
@@ -341,9 +344,11 @@ export function SafeBatchDialog({
               : null)
       }
       busy={locked}
-      complete={complete}
+      receiptPending={receiptPending}
+      complete={complete && !receiptPending}
       onClose={close}
-      next={{ label: route ? batchActionLabel(route, count, chainId) : 'Submit batch', onClick: () => void submit(), disabled: !route || route.kind === 'unavailable' || !order.ok || !count || noncesLoading || noncesUnreadable }}
+      cancelLabel={complete ? 'Done' : undefined}
+      next={complete ? undefined : { label: route ? batchActionLabel(route, count, chainId) : 'Submit batch', onClick: () => void submit(), disabled: !route || route.kind === 'unavailable' || !order.ok || !count || noncesLoading || noncesUnreadable }}
     >
       {count ? (
         <ol className="space-y-2" aria-label="Batch steps">

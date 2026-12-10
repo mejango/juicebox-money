@@ -485,13 +485,17 @@ describe('Safe app batch', () => {
     mocks.isSafeConnection.mockReturnValue(true)
     let executed!: (hash: Hex) => void
     mocks.waitForSafeExecutionHash.mockImplementation(() => new Promise(resolve => (executed = resolve)))
+    const onReceiptPending = vi.fn()
     const submitted = submitSafeBatch({
+      onReceiptPending,
       signal: flow, chainId: 1, authority: SAFE, steps: presetSteps(), route: { kind: 'safe-app', authorityKind: 'safe' },
     })
     await vi.waitFor(() => expect(mocks.waitForSafeExecutionHash).toHaveBeenCalled())
+    expect(onReceiptPending).not.toHaveBeenCalled()
     earlierProposalEnded()
     executed(EXECUTION)
     await expect(submitted).rejects.toThrow(HELD_RELEASED_ELSEWHERE_LINE)
+    expect(onReceiptPending.mock.calls).toEqual([[true], [false]])
   })
 
   it("holds a batch Safe's service lost with the warned exit, never pending without one", async () => {

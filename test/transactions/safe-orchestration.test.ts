@@ -705,14 +705,16 @@ describe('Safe execution boundary', () => {
   })
 
   it('keeps a submitted transaction non-terminal when receipt lookup fails', async () => {
-    mocks.client.waitForTransactionReceipt.mockRejectedValueOnce(
-      new Error('RPC unavailable'),
-    )
-
-    await expect(executeSafeTx(1, SAFE, queued(), { signal: flow })).resolves.toEqual({
+    const onReceiptPending = vi.fn()
+    mocks.client.waitForTransactionReceipt.mockImplementationOnce(async () => {
+      expect(onReceiptPending).toHaveBeenLastCalledWith(true)
+      throw new Error('RPC unavailable')
+    })
+    await expect(executeSafeTx(1, SAFE, queued(), { signal: flow, onReceiptPending })).resolves.toEqual({
       hash: HASH,
       status: 'submitted',
     })
+    expect(onReceiptPending.mock.calls).toEqual([[true], [false]])
   })
 
   it('distinguishes a proven onchain revert from receipt uncertainty', async () => {

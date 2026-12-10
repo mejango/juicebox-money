@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/ModalShell'
 import { TxSteps, type TxStep } from '@/components/ui/TxSteps'
 import { showsRelayrPayment } from '@/components/ui/RelayrPaymentProgress'
+import { PaymentProcessingArtwork, RECEIPT_PENDING_LINE } from '@/components/project/PaymentProcessingArtwork'
 import { LoadingText } from '@/components/ui/LoadingText'
 import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -57,6 +58,7 @@ export function TxProgress({
   stepsIntro,
   relayrProgress,
   hideSteps = false,
+  receiptPending = false,
   start,
   startKey,
   next,
@@ -66,7 +68,7 @@ export function TxProgress({
   complete = false,
   preparing = false,
   awaitsReview = false,
-  status,
+  status: suppliedStatus,
   error,
 }: {
   open: boolean
@@ -81,6 +83,8 @@ export function TxProgress({
   relayrProgress?: RelayrStepProgress
   /** The final wallet action has been submitted; only its confirmation is outstanding. */
   hideSteps?: boolean
+  /** A submitted onchain transaction is actively being confirmed. */
+  receiptPending?: boolean
   /** Starts the action once it is open and prepared; its review is the one confirmation. */
   start?: () => void
   /** A multi-step action's current step: a new key starts that step's review once it is ready. */
@@ -98,6 +102,8 @@ export function TxProgress({
   status?: ReactNode
   error?: ReactNode
 }) {
+  const confirming = receiptPending && !relayrProgress && !complete && !error
+  const status = suppliedStatus ?? (confirming ? RECEIPT_PENDING_LINE : null)
   const titleId = useId()
   // Inside a ModalShell already, the confirm replaces that card's content in
   // place: one scrim, one card, and closing brings the form back.
@@ -118,7 +124,7 @@ export function TxProgress({
     } else if (reviewOpen) sawReview.current = true
     else if (sawReview.current) setReviewed(true)
   }, [open, reviewOpen])
-  const awaitingReview = reviewOpen !== null && (!!start || awaitsReview) && !reviewed && !relayrProgress && !complete && !error && !next
+  const awaitingReview = !confirming && reviewOpen !== null && (!!start || awaitsReview) && !reviewed && !relayrProgress && !complete && !error && !next
   useEffect(() => {
     if (!host || !open) return
     const hidden = Array.from(host.children).filter(
@@ -180,7 +186,8 @@ export function TxProgress({
                 intro={stepsIntro}
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
-              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm text-bluebs-700${hideSteps ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</div> : null}
+              {confirming ? <PaymentProcessingArtwork /> : null}
+              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm text-bluebs-700${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={busy || !next || undefined} /> : status}</div> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}

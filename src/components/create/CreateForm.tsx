@@ -502,6 +502,7 @@ export function CreateForm() {
   const [phase, setPhase] = useState<
     "form" | "pinning" | "launching" | "failed" | "done"
   >("form");
+  const [directReceiptPending, setDirectReceiptPending] = useState(false);
   const [statuses, setStatuses] = useState<Record<number, ChainStatus>>({});
   const statusesRef = useRef(statuses);
   statusesRef.current = statuses;
@@ -1751,6 +1752,7 @@ export function CreateForm() {
               plan: pinned.plans[chainId],
               account: address!,
               onProgress: setRelayrProgress,
+              onReceiptPending: setDirectReceiptPending,
               onSetup: multisigSetup => updateStatus(chainId, { multisigSetup }, locks),
               locks,
               signal,
@@ -1835,6 +1837,7 @@ export function CreateForm() {
             onSubmitted: async (_call, _step, submitted) => {
               hash = submitted;
               if (/^0x[0-9a-fA-F]{64}$/u.test(submitted)) {
+                if (!viaSafe) setDirectReceiptPending(true);
                 await updateStatus(chainId, { phase: "confirming", txHash: submitted, safeProposalHash: viaSafe ? submitted : undefined }, locks);
               }
             },
@@ -1848,7 +1851,7 @@ export function CreateForm() {
               setLaunchRecovery({ chainId, attempt: launchAttemptOf({ ...launch, client, status: { phase: "signing", unverifiedSend: true } }) });
             }
             throw error;
-          });
+          }).finally(() => { if (!viaSafe) setDirectReceiptPending(false); });
           if (!hash) throw new Error("The wallet returned no launch hash. Recover the original wallet request before trying again.");
           if (!/^0x[0-9a-fA-F]{64}$/u.test(hash)) {
             hash = undefined;
@@ -1865,10 +1868,11 @@ export function CreateForm() {
             }, locks);
           }
         }
+        if (proposal) setDirectReceiptPending(true);
         const receipt = await waitForTransactionReceipt(config, {
           hash: hash!,
           chainId: chainId as SupportedChainId,
-        });
+        }).finally(() => setDirectReceiptPending(false));
         if (proposal) {
           if (!directSafeCall) throw new Error(SAFE_PROPOSAL_UNCONFIRMED);
           const { safe, ...call } = directSafeCall;
@@ -1985,6 +1989,7 @@ export function CreateForm() {
         setPhase("failed");
         return; // Stop here — retry checks a submitted hash before sending.
       } finally {
+        setDirectReceiptPending(false);
         setRelayrProgress(null);
       }
     }
@@ -2915,6 +2920,7 @@ export function CreateForm() {
           paymentChainId={journal.paymentChainId ?? null} paymentHash={journal.paymentHash ?? null} stopped={!launchLocked} />
       ) : relayrProgress}
       error={reviewFormatter.isError ? "The launch review could not be loaded." : launchError ?? stalledChain?.error ?? (compiled && "error" in compiled ? `These settings can't be launched yet: ${compiled.error}` : null)}
+      receiptPending={phase === "launching" && directReceiptPending}
       busy={launchLocked}
       cancelLabel={phase === "failed" ? "Close" : undefined}
       awaitsReview={!restoredPlans && (phase === "pinning" || phase === "launching")}

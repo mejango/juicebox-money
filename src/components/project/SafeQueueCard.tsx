@@ -28,6 +28,7 @@ import {
 } from "viem";
 import { ChainIcon } from "@/components/ChainIcon";
 import { SafeQueueSkeleton } from "@/components/LoadingSkeletons";
+import { PaymentProcessingArtwork, RECEIPT_PENDING_LINE } from "@/components/project/PaymentProcessingArtwork";
 import { TxError } from "@/components/ui/TxError";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useWallet } from "@/hooks/useWallet";
@@ -827,6 +828,7 @@ export function SafeQueueCard({
   // Leaving ends a Safe app's wait for the execution it proposed.
   const flowSignal = useUnmountSignal();
   const [busy, setBusy] = useState<string | null>(null);
+  const [receiptPending, setReceiptPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [batchReview, setBatchReview] = useState<BatchReview | null>(null);
@@ -843,6 +845,7 @@ export function SafeQueueCard({
   const [recoveryResult, setRecoveryResult] = useState<SafeRelayrResult | null>(null);
   useEffect(() => {
     batchRun.current?.abort();
+    setReceiptPending(false);
     setBusy(null);
     setBatchReview(null);
     setBatchOpen(false);
@@ -1267,6 +1270,7 @@ export function SafeQueueCard({
         await freshCanonicalQueuedTx(chain, safe, fresh);
       };
       const result = await executeSafeTx(chain.chainId, safe, fresh, {
+        onReceiptPending: setReceiptPending,
         reverifyAuthority,
         signal: flowSignal(),
       });
@@ -1315,6 +1319,7 @@ export function SafeQueueCard({
           );
           const fresh = await freshCanonicalQueuedTx(row.chain, safe, row.tx);
           const result = await executeSafeTx(row.chain.chainId, safe, fresh, {
+            onReceiptPending: setReceiptPending,
             reverifyAuthority: async () => {
               await freshCanonicalQueuedTx(row.chain, safe, fresh);
             },
@@ -1929,7 +1934,9 @@ export function SafeQueueCard({
           })}
         </div>
 
-      {!batchOpen && notice ? <p className="mt-3 text-sm text-smoke-700">{transactionMessage(notice)}</p> : null}
+      {!batchOpen && receiptPending && busy ? <PaymentProcessingArtwork /> : null}
+      {!batchOpen && receiptPending && busy ? <p role="status" className="mt-3 text-center text-sm text-smoke-700">{RECEIPT_PENDING_LINE}</p>
+        : !batchOpen && notice ? <p className="mt-3 text-sm text-smoke-700">{transactionMessage(notice)}</p> : null}
       {!batchOpen ? <TxError error={error} /> : null}
     </section>
   );

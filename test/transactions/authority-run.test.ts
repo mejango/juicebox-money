@@ -77,9 +77,12 @@ describe('useAuthorityRun', () => {
     await act(async () => { run().review(four) })
     let pending!: Promise<void>
     await act(async () => { pending = send(run()) })
+    await act(async () => { report({ kind: 'direct', index: 0, message: 'Waiting for confirmation', receiptPending: true }) })
+    expect(run().progress(() => {}).receiptPending).toBe(true)
     for (const [index, chainId] of chainIds.entries()) {
       const event = { phase: 'signing' as const, current: index + 1, total: 4, chainId }
       await act(async () => { report({ kind: 'relayr', index, message: 'Sign in wallet', relayrProgress: { event, callIndexes } }) })
+      expect(run().progress(() => {}).receiptPending).toBeFalsy()
       expect(run().progress(() => {})).toMatchObject({ busy: true, activeIndex: index, relayrProgress: { event, callIndexes } })
     }
     await act(async () => { reject(new Error('Wallet closed.')); await pending })

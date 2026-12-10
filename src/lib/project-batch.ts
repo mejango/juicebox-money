@@ -457,7 +457,7 @@ async function safeExecution(
 }
 
 export async function runProjectBatch({
-  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onRelayrProgress, onBeforePayment, onAttempts, signal,
+  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onRelayrProgress, onReceiptPending, onBeforePayment, onAttempts, signal,
 }: {
   scope: string
   action: string
@@ -482,6 +482,7 @@ export async function runProjectBatch({
   acceptRevertedTransactions?: boolean
   /** Application events may report a failed distribution despite a successful outer receipt. */
   verifyCompletion?: (call: ProjectBatchCall, receipt: TransactionReceipt) => Promise<void>
+  onReceiptPending?: (pending: boolean) => void
   onRelayrProgress?: (progress: RelayrStepProgress | undefined) => void
   onProgress?: (progress: { message: string; completed: number; total: number; round: number; rounds: number }) => void
   /** Nothing left to cancel without cost: the fee quote is saved, or this run needs no quote. */
@@ -597,6 +598,7 @@ export async function runProjectBatch({
     // Only an authenticated inner failure releases a saved Safe submission.
     // Uncertain execution evidence keeps the original call held across resume.
     const verifySubmitted = async (call: ProjectBatchCall, execution: Hex, safeHash?: Hex) => {
+      onReceiptPending?.(true)
       try {
         return await verifyReceipt(call, execution, safeHash, acceptRevertedTransactions)
       } catch (error) {
@@ -605,7 +607,7 @@ export async function runProjectBatch({
           await save(journal)
         }
         throw error
-      }
+      } finally { onReceiptPending?.(false) }
     }
 
     for (let round = 0; round < journal.rounds.length; round++) {
@@ -825,7 +827,10 @@ export async function runProjectBatch({
               fromBlock }
             await save(journal)
           },
-          }], locks, onProgress: progress => report(progress.message, round),
+          }], locks, onProgress: progress => {
+            onReceiptPending?.(!!progress.receiptPending)
+            report(progress.message, round)
+          },
           // A resumed batch, or a connection that changed since, reviews each send again.
           ...(reviewed && reviewed.viaSafe === isSafeConnection(wagmiConfig) ? { plan: reviewed.plan } : {}), signal })
         } catch (error) {

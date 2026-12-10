@@ -1150,6 +1150,7 @@ export function MetadataEditor({
           title={done ? feedback.queued ? 'Multisig action recorded' : 'Project metadata updated' : 'Confirm project metadata'}
           rows={frozen?.rows ?? []}
           steps={destinationSteps(frozen?.destinations ?? [], 'Set project metadata')}
+          receiptPending={busy && feedback.receiptPending}
           relayrProgress={feedback.relayrProgress}
           activeIndex={feedback.index ?? -1}
           status={status}

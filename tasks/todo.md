@@ -1465,3 +1465,24 @@ With four real signed-call shapes and a mocked wallet, a held funding receipt al
 Two unchanged status responses previously rewrote the journal twice and sent two UI updates on both fresh and reopened runs. Each count is now zero. A mismatched record stays unresolved, completed rows are reported independently, and final completion rechecks all four receipts. This isolates measurable repeated work. The user's original browser has no performance recording that attributes the reported hang to these writes.
 
 The eight targeted transaction suites passed all 398 cases. TypeScript, the focused ESLint check, the plan checker and whitespace checks passed.
+
+## Direct transaction waiting artwork
+
+## Plan refinement
+
+- **Objective:** Show Orange with the yo-yo while Juicebox Money is following an actual onchain transaction on every active form. Keep the current step and its status visible below the illustration.
+- **System fit:** Reviewed writes, management authority runs, batched project writes and custom launch/Safe paths already have typed wallet and receipt boundaries. Carry their receipt evidence to the existing progress view. Keep Relayr's payment panel as the owner of its artwork.
+- **Reuse and simplicity:** Use PaymentProcessingArtwork and its reduced-motion asset. Share the presentation in TxProgress, and use the same art in inline waits. Avoid inferring submission from button, step number, busy flag or localized messages.
+- **Evidence and unknowns:** Check transaction-sites and wallet-boundary inventory, active TxProgress callers, inline submission handlers, Safe execution hashes and restored flows. Verify that a Safe proposal alone cannot show the artwork.
+- **Verification:** Exercise direct approval, payment/funding, owner and sequential management calls, launch, Safe execution and held/final states in focused tests. Check the real progress view at desktop and mobile sizes, TypeScript, inventory and diff. The release owner runs the combined client build and size checks.
+- **Resource budget:** One isolated checkout and scoped tests with bounded workers, plus a browser fixture with no network writes. Send the reviewed commit to the existing release branch owner.
+
+- [x] Trace review, receipt and recovery evidence across all form owners.
+- [x] Display the shared artwork and correct status during active receipt waits.
+- [x] Verify the active entry points and leave the release owner a mergeable change.
+
+### Review
+
+The transaction inventory maps 22 reviewed sends, 16 authority entry points and two custom direct-write entry points. The direct progress view now follows submitted hashes for approvals, payment, funding, transfers, cash out, loans, position changes, settlement, mint and redemption. The same signal reaches authority edits, project batches, handles, Safe execution and creation, launch, payer deployment and native NFT recovery. Relayr retains its own funding and execution presentation. Quoting, signing, queued Safe proposals, completed receipts and idle recovery reads stay separate.
+
+Nine direct/management suites passed 377 tests. The Safe and launch suites passed 256 tests, the payer form passed 16 and native NFT recovery passed 14. Browser tests checked actual in-viewport artwork, reduced-motion image selection and status placement at 320px and 1280px. TypeScript, lint, source, transaction and wallet-boundary checks ran locally. The combined release owner measures the production build.

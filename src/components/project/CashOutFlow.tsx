@@ -710,6 +710,7 @@ export function CashOutPanel({
 
   const confirmDialog = plan ? (
     <TxProgress
+      receiptPending={tx.receiptPending}
       open
       title={
         success

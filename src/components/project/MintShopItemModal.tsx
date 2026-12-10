@@ -223,6 +223,7 @@ export function MintShopItemModal({
       {message && !review ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
       {review || phase === 'checking' ? (
         <TxProgress
+          receiptPending={tx.receiptPending}
           open
           preparing={!review}
           title={tx.phase === 'done' ? 'Items minted' : settled ? 'Mint submitted' : 'Confirm mint'}

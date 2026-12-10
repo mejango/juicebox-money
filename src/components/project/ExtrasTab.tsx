@@ -1,5 +1,6 @@
 'use client'
 
+import { PaymentProcessingArtwork } from './PaymentProcessingArtwork'
 import { SavedAttemptFromError } from '@/components/ui/SavedAttemptFromError'
 import { transactionMessage } from '@/lib/transaction-message'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
@@ -305,6 +306,8 @@ function PayerAddressCard({ chainId, projectId, chains }: {
   }
   const complete = session?.phase === 'complete'
   const funding = session?.transport === 'relayr' ? rawRelayrFunding(session) : null
+  const directOutcome = busy && session?.transport !== 'relayr'
+    ? session?.outcomes.find(outcome => outcome.state !== 'verified') : undefined
   const liveRelay = busy && session?.id === relay?.id ? relay?.event : undefined
 
   return (
@@ -336,6 +339,7 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                   className="mt-2 block text-xs underline">{funding.paymentStatus === 'reverted' ? 'Reverted fee transaction' : 'Fee transaction'} on {chainName(funding.paymentChainId)}</a> : null}
                 {session.outcomes.map((outcome, index) => (
                   <div key={outcome.chainId} className="mt-4 rounded-xl border border-smoke-200 p-3">
+                    {outcome === directOutcome && outcome.state === 'submitted' && outcome.hash && outcome.hash !== outcome.safeProposalHash ? <PaymentProcessingArtwork /> : null}
                     <p className="text-sm font-medium">{chainName(outcome.chainId)}, project #{session.calls[index].projectId}, {outcome.state}</p>
                     {outcome.state === 'verified' && outcome.payer ? (
                       <PayerDeployedPanel payer={outcome.payer} chainId={outcome.chainId}

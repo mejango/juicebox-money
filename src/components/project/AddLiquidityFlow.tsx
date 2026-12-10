@@ -901,6 +901,7 @@ function AddLiquidityForm({
         const rows = planRows(plan)
         return (
           <TxProgress
+            receiptPending={tx.receiptPending}
             open
             title={
               done || run.proposed

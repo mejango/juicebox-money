@@ -1728,7 +1728,7 @@ export function PayPanel({
   // ---- Success view ----
   if (finalHash && paymentContext && !paid) {
     const url = explorerTxUrl(paymentContext.chainId, finalHash);
-    const readingPayment = !receipt && recoveredReceipt?.hash !== finalHash && paymentContext.mode === "pay";
+    const readingPayment = !receipt && recoveredReceipt?.hash !== finalHash;
     return <div className="space-y-3 text-sm">
       {readingPayment ? <PaymentProcessingArtwork /> : null}
       <p role="status" className={readingPayment ? "text-center" : undefined}>{receipt?.status === "reverted" ? "Transaction reverted." :
@@ -2393,6 +2393,7 @@ export function PayPanel({
           }
           rows={sequenceRows}
           hideSteps={confirmingPayment}
+          receiptPending={tx.receiptPending}
           steps={sequenceActions.map(action => ({
             key: `${action.kind}:${action.label}`,
             title: action.label,
@@ -2431,7 +2432,6 @@ export function PayPanel({
             <AllowedDecreaseField bps={retryBps} onChange={setRetrySlippageBps} maxBps={Number(PAY_MAX_SLIPPAGE_BPS)} />
           ) : null}
           {mode === "pay" ? <PayNoticeNote view={noticeView} retry={() => void noticeRead.refetch()} /> : null}
-          {confirmingPayment ? <PaymentProcessingArtwork /> : null}
         </TxProgress>
       ) : null}
     </div>

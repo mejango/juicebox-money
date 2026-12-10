@@ -142,6 +142,8 @@ export function useReviewedAction(chainId?: number) {
     phase,
     /** True while the run is in flight: in review, simulating, signing or awaiting its receipt. */
     busy: runner.busy,
+    // Core enters receipt after submitting the onchain hash. Safe proposal hashes have their own phase.
+    receiptPending: phase === 'receipt' && !!runner.hash,
     /** The run only waits on a sent step's hold: closing the confirm (`dismiss`) ends the run there, and the hold keeps the step. */
     following: runner.following,
     /** The confirm can end on Done: it succeeded, it is with a Safe, or the hold has it. */

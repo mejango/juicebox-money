@@ -11,6 +11,7 @@ import { chainName } from '@/lib/urn'
 /** One user run owns its live signing and payment events. Saved batches render their own evidence after a wait ends. */
 export function useProjectBatchRun() {
   const [progress, setProgress] = useState<RelayrStepProgress>()
+  const [receiptPending, setReceiptPending] = useState(false)
   const flowSignal = useUnmountSignal()
   const [finished, setFinished] = useState<ProjectBatch>()
   const activeRun = useRef(0)
@@ -19,13 +20,23 @@ export function useProjectBatchRun() {
     const generation = ++activeRun.current
     setProgress(undefined)
     setFinished(undefined)
+    setReceiptPending(false)
     try {
-      const result = await runProjectBatch({ ...args, signal, onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) } })
+      const result = await runProjectBatch({
+        ...args, signal,
+        onReceiptPending: pending => { if (activeRun.current === generation) setReceiptPending(pending) },
+        onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) },
+      })
       if (activeRun.current === generation && result.status === 'complete') setFinished(result)
       return result
-    } finally { if (activeRun.current === generation) setProgress(undefined) }
+    } finally {
+      if (activeRun.current === generation) {
+        setProgress(undefined)
+        setReceiptPending(false)
+      }
+    }
   }
-  const txProgress = { relayrProgress: progress,
+  const txProgress = { receiptPending, relayrProgress: progress,
     stepsIntro: progress && !progress.callIndexes.length ? 'One network payment covers the relayed actions.' : undefined }
   return { run, progress, finished, txProgress }
 }

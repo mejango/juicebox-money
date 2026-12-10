@@ -52,6 +52,23 @@ for (const viewport of [
   })
 }
 
+for (const width of [320, 1280]) {
+  test(`direct confirmation keeps its artwork and status visible at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 720 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/tall-confirm-proof?receipt', { waitUntil: 'domcontentloaded' })
+    const dialog = page.getByRole('dialog', { name: 'Confirm burn' })
+    const art = dialog.locator('picture img')
+    const status = dialog.getByText('Waiting for onchain confirmation', { exact: false })
+    await expect(art).toBeInViewport()
+    await expect(status).toBeInViewport()
+    await expect.poll(() => art.evaluate(image => (image as HTMLImageElement).currentSrc)).toContain('orange-juice-yoyo-still.webp')
+    const imageBox = (await art.boundingBox())!
+    expect((await status.boundingBox())!.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height)
+    await dialog.locator('section').screenshot({ path: testInfo.outputPath('direct-confirmation.png') })
+  })
+}
+
 test('ERC-20 review shows the fourth signature and a separate pending payment', async ({ page }, testInfo) => {
   await page.goto('/tall-confirm-proof?signing', { waitUntil: 'domcontentloaded' })
   const dialog = page.getByRole('dialog', { name: 'Confirm ERC-20 deployment' })

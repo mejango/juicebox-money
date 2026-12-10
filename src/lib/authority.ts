@@ -114,6 +114,7 @@ export type AuthorityProgress = {
   /** The call in `calls` this progress sends, when it is about one; never while checking. */
   index?: number
   relayrProgress?: RelayrStepProgress
+  receiptPending?: boolean
 }
 
 export type AuthorityResult = {
@@ -703,6 +704,10 @@ export async function runAuthorityCalls({
     }
   }
 
+  const confirming = (kind: 'safe' | 'direct', call: AuthorityCall, pending = true) => {
+    onProgress?.({ kind, index: calls.indexOf(call), receiptPending: pending,
+      message: pending ? `Waiting for confirmation on ${chainName(call.chainId)}…` : 'Checking the transaction result…' })
+  }
   for (const reviewed of reviewedGroups) {
     if (reviewed.recovered) continue
     const group = reviewed.calls
@@ -785,10 +790,9 @@ export async function runAuthorityCalls({
         if (!signal.aborted) await hold.onUnproven(holdClient, safeTxHash).catch(() => null)
         throw error
       }
-      const receipt = await waitForTrackedReceipt(
-        clientFor(call.chainId),
-        executionHash,
-      )
+      confirming('safe', call)
+      const receipt = await waitForTrackedReceipt(clientFor(call.chainId), executionHash)
+        .finally(() => confirming('safe', call, false))
       const failure = `${call.label ?? 'Project action'} reverted after Safe execution.`
       if (receipt.status !== 'success') {
         void hold.onReceipt(receipt, holdClient, { calls: [sentCall] }).catch(() => {})
@@ -817,6 +821,7 @@ export async function runAuthorityCalls({
       continue
     }
     if (reviewed.mode === 'safe') {
+      let safeStep = 0
       const results = await runSafeCalls({
           signer: connected,
           calls: group.map(call => ({
@@ -833,7 +838,11 @@ export async function runAuthorityCalls({
             reverifyAuthority: call.reverifyAuthority,
             onSafePrepared: call.onSafePrepared,
           })),
-          onProgress: (message, index) => onProgress?.({ kind: 'safe', message, index: calls.indexOf(group[index]) }),
+          onProgress: (message, index) => {
+            safeStep = index
+            onProgress?.({ kind: 'safe', message, index: calls.indexOf(group[index]) })
+          },
+          onReceiptPending: pending => confirming('safe', group[safeStep], pending),
           signal,
       })
       results.forEach((result, index) => { priorOutcomes[calls.indexOf(group[index])] = result.status })
@@ -876,9 +885,12 @@ export async function runAuthorityCalls({
         assertWriteState: assertDirect,
         beforeWallet: (_sent: unknown, step: number) => group[step].onSending?.('direct'),
         onUnsent: (_sent: unknown, step: number) => group[step].onBeforeSubmissionAborted?.(),
-        onSubmitted: (_sent: unknown, step: number, hash: Hex) => group[step].onSubmitted?.(hash, 'direct'),
+        onSubmitted: (_sent: unknown, step: number, hash: Hex, sent: { safe: boolean }) => {
+          if (!sent.safe) confirming('direct', group[step])
+          return group[step].onSubmitted?.(hash, 'direct')
+        },
         // A step still confirming is followed in the run, which then goes on to the next call.
-        follow: { onConfirming: (step: number) => onProgress?.({ kind: 'direct', message: HELD_CONFIRMING_LINE, index: calls.indexOf(group[step]) }) },
+        follow: { onConfirming: (step: number) => onProgress?.({ kind: 'direct', receiptPending: true, message: HELD_CONFIRMING_LINE, index: calls.indexOf(group[step]) }) },
       }
       const result = saved ? await resumeReviewed(saved, steps, reviewedSendDeps) : await sendReviewed({
         account: group[0].authority,
@@ -896,6 +908,7 @@ export async function runAuthorityCalls({
         ...(plan ? { plan } : {}),
       }, reviewedSendDeps)
       if (result.status !== 'done') throw new Error('Connected wallet changed. Review this project action again.')
+      confirming('direct', current, false)
       confirmGroup(group)
       directResults.push(...result.hashes)
       // Every completed step's hash, in the group's order.

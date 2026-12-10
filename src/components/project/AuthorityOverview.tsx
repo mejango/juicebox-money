@@ -23,6 +23,7 @@ import {
 import { AddressLink } from "@/components/ui/AddressLink";
 import { ChainPicker } from "@/components/ui/ChainPicker";
 import { TxProgress } from "@/components/ui/TxProgress";
+import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
 import { ErrorNote } from "@/components/ui/TxError";
 import { useAuthorityRun } from "@/hooks/useAuthorityRun";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
@@ -490,6 +491,7 @@ function DeploySafeButtons({
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
+  const [receiptPending, setReceiptPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // Leaving ends a Safe app proposal's wait for its execution.
   const flowSignal = useUnmountSignal();
@@ -542,6 +544,7 @@ function DeploySafeButtons({
         throw new Error("Could not read the Safe’s creation config.");
       setMessage(`Deploying the same Safe address on ${row.name}…`);
       await deploySafeSameAddress(row.chainId, creation, safe, {
+        onReceiptPending: setReceiptPending,
         sourceChainId: source.chainId,
         reverifyAuthority,
         signal: flowSignal(),
@@ -576,6 +579,7 @@ function DeploySafeButtons({
           </button>
         ))}
       </div>
+      {receiptPending ? <PaymentProcessingArtwork /> : null}
       {message ? (
         <p className="mt-2 text-xs text-smoke-700">{message}</p>
       ) : null}

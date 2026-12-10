@@ -1035,6 +1035,7 @@ function FundsTxFlow({
 
   const dialog = review || quoting ? (
     <TxProgress
+      receiptPending={tx.receiptPending}
       open
       preparing={!review}
       onClose={closeReview}

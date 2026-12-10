@@ -12,7 +12,6 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { SAVED_SEQUENCE_LINE } from '@/lib/reviewed-send'
 import { hashOf, liveStep, reviewedCall, useReviewedAction, type ReviewedRun, type TxRequest } from '@/hooks/useReviewedAction'
 import { DEFIFA_HOLDINGS_QUERY_PREFIX, NFT_CHECKOUT_PREVIEW_PAGE_SIZE, SHOP_721_QUERY_PREFIX, useShop721Media, type Shop } from '@/hooks/useShop721'
-import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessingArtwork'
 import { ProjectPaymentReceipt, type ProjectPaymentReceiptProps } from '@/components/project/ProjectPaymentReceipt'
 import { NftCheckoutCard } from '@/components/project/NftCheckoutCard'
 import { ShopMediaStatus } from '@/components/project/ShopMediaStatus'
@@ -343,7 +342,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       {explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash) ? <a href={explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash)!} target="_blank" rel="noopener noreferrer" className="text-bluebs-600 underline">{previousFailedTransaction.hash}</a> : previousFailedTransaction.hash}
     </p> : null}
     {!review && error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-    <TxProgress open={!!review} title={confirmingPayment ? "Confirming payment" : "Mint Defifa NFTs"} hideSteps={confirmingPayment} onClose={closeReview} rows={review ? [
+    <TxProgress open={!!review} title={confirmingPayment ? "Confirming payment" : "Mint Defifa NFTs"} hideSteps={confirmingPayment} receiptPending={tx.receiptPending || (checking && !!active.receipt)} onClose={closeReview} rows={review ? [
       { label: 'Account', value: review.account, mono: true },
       { label: 'Chain ID', value: review.chainId },
       { label: 'Project ID', value: review.projectId },
@@ -355,7 +354,6 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
     ] : []} steps={[...(review?.approval ? [{ title: 'Approve Defifa mint payment' }] : []), { title: 'Mint Defifa NFTs' }]} activeIndex={liveStep(tx, review?.approval ? [0, 1] : [0], review?.approval && step !== 'mint' && approvalBlock === undefined ? 0 : review?.approval ? 1 : 0)} start={!submitted && !submissionUnknown && step !== 'failed' ? () => void confirm() : undefined} startKey={approvalBlock} next={step === 'failed' ? { label: 'Close review', onClick: closeReview } : submitted ? { label: 'Recheck confirmation', onClick: () => void verify(), disabled: submissionUnknown || !active.receipt } : (error || tx.error) && !submissionUnknown ? { label: 'Try again', onClick: () => void confirm() } : null} busy={busy} status={submissionUnknown ? 'The wallet submission is unconfirmed. Check your wallet before taking further action. This mint has not been verified.' : submitted ? active.notice ?? `${submitted.safe ? 'Safe proposal' : 'Submitted transaction'} ${active.hash ?? submitted.hash}` : approvalBlock !== undefined ? 'Payment approval verified. Confirm the NFT mint.' : undefined} error={error ?? tx.error}>
       <p className="text-sm text-smoke-600">Minting to your account updates voting delegation for all your NFTs in each selected tier, including NFTs you already hold. A blank delegate preserves the native contract default.</p>
       <WriteRecoveryInTabNote />
-      {confirmingPayment ? <PaymentProcessingArtwork /> : null}
     </TxProgress>
   </div></DefifaRecovery>
 }

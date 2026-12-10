@@ -17,6 +17,10 @@ export default function TallConfirmProofPage() {
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const query = ready ? new URLSearchParams(window.location.search) : null
+  if (query?.has('receipt')) {
+    return <TxProgress open busy receiptPending onClose={() => {}} title="Confirm burn"
+      rows={[{ label: 'Burn', value: '10 SOS' }]} steps={[{ title: 'Burn tokens' }]} activeIndex={0} />
+  }
   if (query?.has('signing') || query?.has('pending')) {
     const pending = query.has('pending')
     return <TxProgress open busy onClose={() => {}} title="Confirm ERC-20 deployment"

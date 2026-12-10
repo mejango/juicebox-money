@@ -411,6 +411,7 @@ function MovableLpRows({
       {error && !pending ? <ErrorNote message={error} /> : null}
       {pending ? (
         <TxProgress
+          receiptPending={tx.receiptPending}
           open
           title={complete ? 'Liquidity moved' : 'Move liquidity'}
           rows={[
@@ -1026,6 +1027,7 @@ function ChainLpRows({
               rows.push({ label: 'On', value: chainName(chainId) })
               return (
                 <TxProgress
+                  receiptPending={tx.receiptPending}
                   open
                   title={
                     pending.kind === 'claim'
