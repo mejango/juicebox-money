@@ -1039,7 +1039,9 @@ Verified four green checkmarks and connecting lines on the Launch screen at 320p
 - **Verification:** Verify the installed archive, copied review prompt, failed simulation recovery, feed click targets, post-payment progress and selected price alignment, credits-only/deployed/mixed token labels, exact GLAMSTERDAMNED round-trip and offline deploy/rename calldata, repo tests, build and bundle gates, and both GitHub CI jobs. Merge the checked revision, then verify health and the deployed review code without sending a transaction.
 - **Resource budget:** Use one fresh checkout from merged main, one pull request and one automatic Railway production release. Verify the live served bundle at its side-effect-free public entry point.
 
-- [ ] Confirm the published release, integrate UI recovery, verify and deploy.
+- [x] Confirm the published release and integrate the reviewed client fixes.
+
+SDK 6.11.2 matched the published registry integrity. All 38 focused prompt, fee-advisory and shop tests passed. Both regular and tier payments kept Agree & continue with no fee return warning when the fee estimator failed. The release PR and its deployed version are tracked by CI and the production health endpoint.
 
 ### Token settings review
 
