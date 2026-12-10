@@ -5,8 +5,7 @@ The tutorial at `/build/first-payment` displays `read-project.mjs` and
 copies in sync. The Build guide links to `launch-project.mjs` and `MyPayHook.sol`.
 
 The read example uses Base Sepolia project 1 by default. The simulation example
-uses the same project, test ETH, and a public payer address. It sets a minimum of
-99% of the quoted tokens, or of the minted tokens if the market price can't load.
+uses the same project, test ETH, and a public payer address. It protects the full beneficiary issuance. A priced buyback applies the default 1% tolerance to its market output.
 The launch example builds a project launch for a public owner address and
 simulates it on Base Sepolia, with a balance override that covers the creation
 fee in the simulation only. No script signs or sends a transaction. Do not add
@@ -21,7 +20,7 @@ wallet client. The Build guide has the four lines at
 Use Node.js 22 or newer and the pinned package versions:
 
 ```sh
-npm install --save-exact @bananapus/nana-sdk-core@6.11.2 viem@2.55.19
+npm install --save-exact @bananapus/nana-sdk-core@6.11.3 viem@2.55.19
 node read-project.mjs
 JB_PAYER=0xYourPublicWalletAddress node preview-payment.mjs
 JB_OWNER=0xYourPublicWalletAddress node launch-project.mjs

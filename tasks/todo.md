@@ -1572,3 +1572,22 @@ All 179 focused tests passed across eleven suites, including paid and unpaid NFT
 All 43 focused tests passed, including exact payout and rounding cases, finite limits near the sentinel, missing prices, six-decimal token selection, and the separate review action. The real Funds tab filled 1250.25 USDC and opened the confirmation on desktop (1280 × 900) and mobile (390 × 844). Lint, source and wallet checks passed. The production build passed all client budgets, including 550.9 KiB on the project page and 1,995.5 KiB for all scripts.
 
 The integrated release passed all 3,929 tests and the production build. The combined project route measured 549.9 KiB gzip and all scripts measured 1,992.4 KiB gzip. All route, style and lazy-loading budgets passed.
+
+## Pay quote provenance in the form and review
+
+## Plan refinement
+
+- **Objective:** Show and sign the full beneficiary issuance for a pure issuance payment, including a shop purchase. Keep a market floor and tolerance retry only for supported buybacks.
+- **System fit:** prepareUserPay owns the calculation and supplies explicit provenance. PayPanel freezes it for the signed review and sequence. The confirmed receipt already uses actual attributed onchain amounts.
+- **Reuse and simplicity:** Display the SDK minimum as prepared and bind the label and retry eligibility to SDK evidence. Keep the existing transaction builder, failure decoder, shop metadata and receipt verifier.
+- **Evidence and unknowns:** The current client always labels every quote as a floor and its guide discounts minting by 1%. Confirm the released SDK fields and market fallback semantics with its owner.
+- **Verification:** Exercise 0.01 ETH at 10,000 tokens per ETH with a shop item, form and frozen review labels, wallet calldata, market tolerance retry and mint requote. A best-route simulation can return a signed positive minimum when the terminal preview is zero. Verify SDK tarball on npm before updating dependency and lock.
+- **Resource budget:** Use the existing PayPanel integration fixture and build guide. Coordinate SDK publication with the existing owner and avoid any live wallet writes.
+
+- [x] Render the SDK provenance throughout form, frozen review and retry.
+- [x] Update the guide and exercise actual review, calldata and shop behavior.
+- [x] Confirm and pin the published SDK and coordinate the dependent release.
+
+### Review
+
+The version and SHA-512 in the lock match the public npm release of `@bananapus/nana-sdk-core@6.11.3`. Plain and shop payments of 0.01 ETH at a 10,000-token issuance rate showed 100 GLAMSTERDAMNED, signed 100 and displayed the amount from the mined receipt. A zero terminal preview with a positive executable quote also showed and signed 100. Confirmed buybacks retained their market-tolerance retry. Focused pre-release checks passed for the pay form and receipts, TypeScript, wallet and transaction boundaries, production build and bundle budgets.
