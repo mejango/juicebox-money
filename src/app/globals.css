@@ -65,6 +65,16 @@
 }
 
 @layer components {
+  .activity-project-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .activity-project-link:focus-visible::after {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
   /* --- Cards: white surfaces, thin Smoke border (DESIGN.md §Cards) --- */
   .card {
     @apply rounded-xl border border-smoke-200 bg-white;

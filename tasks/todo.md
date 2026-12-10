@@ -1107,3 +1107,12 @@ Delaying only the production route response for four seconds kept the previous h
 ### Review
 
 Chromium reproduced a 6px upward shift at 390px and 1280px. The price now stays at the original offset through selection, quantity two, deselection and selection from another cart control. Both widths passed for ordinary and native checkout. All 18 focused component tests, scoped lint and the deterministic browser build passed.
+
+## Plan refinement
+
+- **Objective:** Deliver the verified launch, project settings, shop and activity improvements with the published SDK in a single production release. Include verified current ruleset hook display and ENS handle status changes.
+- **System fit:** The client's shared SDK supplies the transaction-specific review prompt. The audit page separately documents reusable prompt templates. The Latest feed owns its row's focus and hit area.
+- **Reuse and simplicity:** The integrated build duplicates the existing full audit template across two client chunks. Pass the audit page's existing template from the server. Use one scoped focus rule for the full-width Latest project link and keep its independent address links.
+- **Evidence and unknowns:** Before the SDK update the clean integrated build measured 1999.4 KiB against a 1999 KiB JavaScript budget and 20,487 bytes against the 20,480-byte CSS budget. The previous main build matched GitHub at 1998.4 KiB. Await the published SDK and final hook and ENS commits.
+- **Verification:** Check the audit route's initial fallback text and clipboard denial, focus and click routing, SDK prompt and simulation recovery, UI and token changes, scoped tests and production budgets. Use pull request CI and then confirm the live revision and served code.
+- **Resource budget:** Remove observed duplication in these two changed surfaces. Preserve the existing limits and use the same clean pinned toolchain for all comparisons.

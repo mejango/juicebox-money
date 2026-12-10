@@ -127,7 +127,7 @@ function Row({
           <ProjectLink
             href={href}
             projectHint={projectHint}
-            className="mt-1 block min-w-0 truncate text-sm font-medium text-bluebs-600 after:absolute after:inset-0 hover:underline focus-visible:after:ring-2 focus-visible:after:ring-inset"
+            className="mt-1 block min-w-0 truncate text-sm font-medium activity-project-link text-bluebs-600 hover:underline"
           >
             <ProjectName name={name} />
           </ProjectLink>

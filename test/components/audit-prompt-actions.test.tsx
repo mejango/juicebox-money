@@ -13,7 +13,7 @@ describe('AuditPromptActions', () => {
     })
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => {
-      renderer = TestRenderer.create(createElement(AuditPromptActions))
+      renderer = TestRenderer.create(createElement(AuditPromptActions, { systemPrompt: AUDIT_PROMPT }))
     })
     // Both prompts are in the markup before any click, collapsed.
     expect(renderer.root.findAllByType('textarea')[0].props.value).toBe(AUDIT_PROMPT)

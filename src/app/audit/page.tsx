@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { AUDIT_PROMPT } from '@/lib/audit-prompt'
 import { AuditPromptActions } from '@/components/AuditPromptActions'
 
 const title = 'Audit Juicebox'
@@ -73,7 +74,7 @@ export default function AuditPage() {
           Audit prompts
         </h2>
         <div className="mt-4">
-          <AuditPromptActions />
+          <AuditPromptActions systemPrompt={AUDIT_PROMPT} />
         </div>
       </section>
     </div>
