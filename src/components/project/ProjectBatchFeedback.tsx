@@ -44,6 +44,7 @@ export function useProjectBatchRun() {
 export function ProjectBatchTransactions({ batch, active = false }: { batch?: ProjectBatch | null; active?: boolean }) {
   if (!batch) return null
   const relayed = batch.relayrRounds?.length || batch.relayrPublished?.length || batch.relayrCallIds
+  if (!relayed && !batch.submissions) return null
   const executions = batch.calls.flatMap(call => {
     const submission = batch.submissions?.[call.id]
     const hash = batch.relayrExecutions?.[call.id] ?? (submission?.kind === 'direct' ? submission.hash : undefined)
