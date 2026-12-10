@@ -15,15 +15,17 @@ vi.mock('@/lib/authority', async original => ({
   ...await original<typeof import('@/lib/authority')>(),
   clientFor: () => ({ readContract: mocks.read }),
   runAuthorityCalls: mocks.run,
-  safeOutcomeMessage: (_result: unknown, completed: string) => completed,
 }))
 vi.mock('@/lib/relayr', async original => ({ ...await original<typeof import('@/lib/relayr')>(), discardRelayrSession: mocks.discard }))
 vi.mock('@/lib/connect-chain', async original => ({ ...await original<typeof import('@/lib/connect-chain')>(), planChainConnection: mocks.plan }))
 vi.mock('@/components/project/SafeBatchProvider', () => ({ useSafeBatch: () => null }))
 vi.mock('@/components/ui/TxProgress', () => ({
   // Its one button is what the dialog does next: its first start, then its retry.
-  TxProgress: (props: { error?: ReactNode; children?: ReactNode; next?: { onClick: () => void; disabled?: boolean } | null; start?: () => void; busy?: boolean }) => (
+  TxProgress: (props: { title: string; rows?: {label: ReactNode; value: ReactNode}[]; status?: string | null; error?: ReactNode; children?: ReactNode; next?: { onClick: () => void; disabled?: boolean } | null; start?: () => void; busy?: boolean }) => (
     <div>
+      <h2>{props.title}</h2>
+      {props.rows?.map((row, index) => <p key={index}>{row.label}: {row.value}</p>)}
+      {props.status ? <p>{props.status}</p> : null}
       {props.error ? <p>{props.error}</p> : null}
       {props.children}
       <button disabled={props.busy || !!props.next?.disabled || !(props.next ?? props.start)} onClick={props.next?.onClick ?? props.start}>Confirm dialog</button>
@@ -164,6 +166,74 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     await act(async () => { fields[1].props.onChange({ target: { value: 'glamsterdamned' } }) })
     expect(fields[1].props.value).toBe('GLAMSTERDAMNED')
     expect(button(label)?.props.disabled).toBe(false)
+  })
+
+  it.each([
+    { prior: [null, null], action: 'Deploy ERC-20 token', title: 'ERC-20 deployment', completed: 'ERC-20 deployed',
+      review: ['Name: New name', 'Symbol: GLAMSTERDAMNED'] },
+    { prior: ['OLD', 'PREV'], action: 'Edit token metadata', title: 'token metadata', completed: 'Token metadata updated',
+      review: ['Name: Old name → New name', 'Ethereum, Symbol: OLD → GLAMSTERDAMNED', 'Optimism, Symbol: PREV → GLAMSTERDAMNED'] },
+    { prior: ['OLD', null], action: 'Deploy or edit token', title: 'ERC-20 deployment and metadata update', completed: 'ERC-20 deployed and metadata updated',
+      review: ['Ethereum, Name: Old name → New name', 'Optimism, Name: New name', 'Ethereum, Symbol: OLD → GLAMSTERDAMNED', 'Optimism, Symbol: GLAMSTERDAMNED'] },
+  ])('reviews the selected token operations for $action', async ({ prior, action, title, completed, review }) => {
+    mocks.read.mockResolvedValue(OTHER)
+    mocks.run.mockResolvedValue({ safeResults: [] })
+    const rows = PROJECTS.map((project, index) => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
+      uri: null, token: prior[index] ? TOKEN : null, tokenName: prior[index] ? 'Old name' : null, tokenSymbol: prior[index], error: null }))
+    await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
+    const fields = renderer!.root.findAllByType('input').filter(input => input.props.type === 'text')
+    await act(async () => {
+      fields[0].props.onChange({ target: { value: 'New name' } })
+      fields[1].props.onChange({ target: { value: 'GLAMSTERDAMNED' } })
+    })
+    await click(action)
+    expect(text(renderer!.root.findByType('h2'))).toBe(`Confirm ${title}`)
+    const displayed = renderer!.root.findAllByType('p').map(text)
+    for (const row of review) expect(displayed).toContain(row)
+    expect(displayed.join(' ')).not.toMatch(/— →|Project →/)
+    await click('Confirm dialog')
+    expect(text(renderer!.root.findByType('h2'))).toBe(completed)
+    expect(renderer!.root.findAllByType('p').map(text)).toContain(`${completed} on 2 chains.`)
+    expect(mocks.run.mock.calls[0][0].calls).toMatchObject(rows.map(row => ({
+      chainId: row.chainId,
+      functionName: row.token ? 'setTokenMetadataOf' : 'deployERC20For',
+      args: [BigInt(row.projectId), 'New name', 'GLAMSTERDAMNED', ...(row.token ? [] : [expect.stringMatching(/^0x[0-9a-f]{64}$/)])],
+    })))
+  })
+
+  it.each([
+    ['executed', 'ERC-20 deployed', 'ERC-20 deployed on 1 chain.'],
+    ['queued', 'Multisig action recorded', '1 queued'],
+  ])('reviews deployment alone with the existing token chain deselected and the Safe action %s', async (status, heading, outcome) => {
+    mocks.read.mockResolvedValue(OTHER)
+    mocks.run.mockResolvedValue({ safeResults: [{ status }] })
+    const rows = PROJECTS.map((project, index) => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
+      uri: null, token: index === 0 ? TOKEN : null, tokenName: index === 0 ? 'Old token' : null, tokenSymbol: index === 0 ? 'OLD' : null, error: null }))
+    await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
+    const fields = renderer!.root.findAllByType('input').filter(input => input.props.type === 'text')
+    await act(async () => {
+      renderer!.root.findByProps({ label: 'Apply on' }).props.onChange(new Set([10]))
+      fields[1].props.onChange({ target: { value: 'NEW' } })
+    })
+    await click('Deploy ERC-20 token')
+    expect(text(renderer!.root.findByType('h2'))).toBe('Confirm ERC-20 deployment')
+    expect(renderer!.root.findAllByType('p').map(text)).toEqual(expect.arrayContaining(['Symbol: NEW', 'On: Optimism']))
+    expect(text(renderer!.root)).not.toContain('→')
+    await click('Confirm dialog')
+    expect(text(renderer!.root.findByType('h2'))).toBe(heading)
+    expect(text(renderer!.root)).toContain(outcome)
+  })
+
+  it('counts executed and queued Safe calls separately in a multi-chain review', async () => {
+    mocks.run.mockResolvedValue({ safeResults: [{ chainId: 1, status: 'executed' }, { chainId: 10, status: 'queued' }] })
+    const rows = PROJECTS.map(project => ({ ...project, indexedAuthority: ALICE, authority: ALICE, controller: CONTROLLER,
+      uri: null, token: TOKEN, tokenName: 'Token', tokenSymbol: 'TOK', error: null }))
+    await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
+    await click('Edit token metadata')
+    await click('Confirm dialog')
+    expect(text(renderer!.root.findByType('h2'))).toBe('Multisig action recorded')
+    expect(text(renderer!.root)).toContain('1 queued | 1 executed')
+    expect(text(renderer!.root)).not.toContain('updated on 2 chains')
   })
 
   it('shows Discard in the token details review', async () => {

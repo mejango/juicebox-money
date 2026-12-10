@@ -14,7 +14,7 @@ export type AuthorityRunState<P> =
   | { status: 'idle' }
   | { status: 'review'; plan: P }
   | { status: 'running'; plan: P; step: number; line: string | null }
-  | { status: 'done'; plan: P; step: number; line: string }
+  | { status: 'done'; plan: P; step: number; line: string; result: AuthorityResult }
   | { status: 'failed'; plan: P; step: number; line: string | null; error: string }
 
 /**
@@ -63,7 +63,7 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
         },
       })
       onSuccess?.(result)
-      setState({ status: 'done', plan: current, step, line: outcome(result, current) })
+      setState({ status: 'done', plan: current, step, line: outcome(result, current), result })
     } catch (error) {
       setState({ status: 'failed', plan: current, step, line, error: error instanceof Error ? error.message : failure })
       discard.capture(error)

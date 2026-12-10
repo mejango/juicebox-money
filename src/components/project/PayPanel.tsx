@@ -219,6 +219,7 @@ type PaySequence = {
   /** A run is in progress here. */
   started: boolean;
   complete: boolean;
+  feedbackDismissed: boolean;
   status: string | null;
   error: string | null;
   /** The step a Safe was proposed, until it executes or is dismissed: it outlives the dialog. */
@@ -237,7 +238,7 @@ type PaySequence = {
 };
 
 const PAY_SEQUENCE_IDLE: PaySequence = {
-  open: false, started: false, complete: false, status: null, error: null, safeStage: null,
+  open: false, started: false, complete: false, feedbackDismissed: false, status: null, error: null, safeStage: null,
   actions: [], summary: null, completedKinds: [], runEnded: false, submitWhenFresh: false,
 };
 
@@ -474,6 +475,7 @@ export function PayPanel({
   /** A picked token the current chain does not accept, until the payer moves on. */
   const [droppedToken, setDroppedToken] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
+  const noteInput = useRef<HTMLInputElement>(null);
   const [sequence, dispatchSequence] = useReducer(paySequence, PAY_SEQUENCE_IDLE);
   const patchSequence = (patch: Partial<PaySequence>) => dispatchSequence({ type: "set", patch });
   const {
@@ -1176,7 +1178,10 @@ export function PayPanel({
       : payFailure?.message ?? endedTx.error;
   // A payment the hold still has in flight is never sent again from here.
   const sequencePending = paymentRunEnded && tx.phase === "held" ? tx.hash : null;
-  const panelTxError = sequenceSafeHeld ? null : tx.error;
+  const dismissibleFeedback = !sequenceSafeStage && typeof tx.error === "string" &&
+    (tx.phase === "cancelled" || tx.phase === "failed");
+  const panelTxError = sequenceSafeHeld || (dismissibleFeedback && (sequenceOpen || sequence.feedbackDismissed))
+    ? null : tx.error;
   // A stage another flow dismissed shows nothing any more.
   const sequenceSafeLost = !!sequenceSafeStage && sequenceSafeTx.phase === "idle";
   // An unproven or lost stage ends with its line: Dismiss releases its call and frees the panel.
@@ -1340,7 +1345,6 @@ export function PayPanel({
   }, [suggestionReady, shop, selectedShopRoute, amountRaw, shopCredits, inventoryShop, cart]);
   const quantities = suggestion ?? {};
   const offered = suggestion && shop ? shop.tiers.filter(tier => quantities[tier.id]) : [];
-  const singleOfferedItem = offered.length === 1 && quantities[offered[0].id] === 1;
   const acceptOffered = (id: number) => {
     if (!shop) return;
     setQuantity(id, (cart[id] ?? 0) + quantities[id], undefined, shop.hook);
@@ -2115,7 +2119,7 @@ export function PayPanel({
         <div className="mt-3 space-y-2 text-sm">
           <p aria-live="polite">
             {earnedCreditLabel
-              ? `Keep ${earnedCreditLabel} in shop credit or put it toward ${singleOfferedItem ? "this item" : "these items"}.`
+              ? `${earnedCreditLabel} in shop credits you could put toward these:`
               : "Paying could also get you"}
           </p>
           <ul className="space-y-2">
@@ -2246,6 +2250,7 @@ export function PayPanel({
       <div className="mt-3 flex items-stretch gap-2">
         <input
           type="text"
+          ref={noteInput}
           value={memo}
           onChange={(e) => setMemo(e.target.value.slice(0, 256))}
           disabled={busy}
@@ -2336,8 +2341,20 @@ export function PayPanel({
         </p>
       ) : null}
       {panelTxError ? (
-        <p className="mt-3 text-sm text-red-600">
-          {panelTxError}
+        <p className="mt-3 text-sm text-red-600" role={dismissibleFeedback ? "alert" : undefined}>
+          {panelTxError}{" "}
+          {dismissibleFeedback ? (
+            <button
+              type="button"
+              className="font-medium underline underline-offset-2"
+              onClick={() => {
+                patchSequence({ feedbackDismissed: true });
+                noteInput.current?.focus();
+              }}
+            >
+              OK
+            </button>
+          ) : null}
         </p>
       ) : null}
       {/* A Safe stage outlives its dialog: its line stays until it ends or is dismissed. */}

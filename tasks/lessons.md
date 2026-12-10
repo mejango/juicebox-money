@@ -134,3 +134,8 @@ When one payment amount can become shop credit or buy suggested items, present t
 
 Base singular shop copy on exactly one available unit. A single row can offer multiple copies of the same tier.
 - On the activity feed, use the same padded disclosure for chain and event filters. Show the network logo with its name, and verify the opened menu with loaded images and a keyboard selection at both phone and desktop widths.
+
+Let a payer acknowledge a completed attempt’s transient feedback in the panel. Keep the draft and the SDK transaction record separate from this display choice, and test a second identical cancellation. Use the requested “in shop credits you could put toward these:” introduction for every nonempty list of eligible purchases.
+
+- Token review diffs use each selected, deployed contract’s reported name and symbol. A project-name default or missing token has no old value to display. Cover the actual review rows for deployment, renaming, and mixed chains alongside the raw call arguments.
+- An authority submission can contain pending Safe actions alongside confirmed executions. Use returned execution states for headings, and retain chain counts in completion status when changing the copy.

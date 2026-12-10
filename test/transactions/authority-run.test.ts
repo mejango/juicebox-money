@@ -57,7 +57,7 @@ describe('useAuthorityRun', () => {
 
     authority.run.mockResolvedValueOnce(result)
     await act(async () => { await send(run()) })
-    expect(run().state).toMatchObject({ status: 'done', line: 'Done on 2 chains.' })
+    expect(run().state).toMatchObject({ status: 'done', line: 'Done on 2 chains.', result })
     expect(run().progress(() => {})).toMatchObject({ complete: true, error: null, next: null })
 
     let finished = false
