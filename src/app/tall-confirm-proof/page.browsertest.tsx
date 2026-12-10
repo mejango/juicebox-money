@@ -11,16 +11,21 @@
 
 import { useEffect, useState } from 'react'
 import { TxProgress } from '@/components/ui/TxProgress'
+import { deploymentChains, deploymentExecution } from '../../../test/support/erc20-deployment-progress'
 
 export default function TallConfirmProofPage() {
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
-  if (ready && new URLSearchParams(window.location.search).has('signing')) {
+  const query = ready ? new URLSearchParams(window.location.search) : null
+  if (query?.has('signing') || query?.has('pending')) {
+    const pending = query.has('pending')
     return <TxProgress open busy onClose={() => {}} title="Confirm ERC-20 deployment"
-      rows={[{ label: 'Token name', value: 'Juicebox SOS' }, { label: 'Symbol', value: 'SOS' }]}
-      steps={['Ethereum', 'Base', 'Arbitrum', 'Optimism'].map(chain => ({ title: `Deploy the ERC-20 on ${chain}` }))}
-      activeIndex={3} relayrProgress={{ callIndexes: [0, 1, 2, 3], event: { phase: 'signing', current: 4, total: 4, chainId: 10 } }}
-      status="Review and sign 4/4 chain requests…" />
+      rows={[{ label: 'Name', value: 'Juicebox SOS' }, { label: 'Symbol', value: 'SOS' },
+        { label: 'On', value: deploymentChains.map(chain => chain.name).join(', ') }]}
+      steps={deploymentChains.map(chain => ({ title: `Deploy the ERC-20 on ${chain.name}` }))}
+      activeIndex={3} relayrProgress={{ callIndexes: [0, 1, 2, 3], event: pending ? deploymentExecution([8453], [8453, 42161]) :
+        { phase: 'signing', current: 4, total: 4, chainId: 10 } }}
+      status={pending ? 'Checking destination transactions.' : 'Review and sign 4/4 chain requests…'} />
   }
   return (
     <main data-ready={ready ? 'true' : 'false'}>

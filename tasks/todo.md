@@ -1427,3 +1427,18 @@ The new Chromium regression opens the actual two editors on the project’s Oper
 ### Review
 
 The real ERC-20 editor with a saved payment reproduced an empty progress display when no fresh review was needed. The repaired editor shows all four destinations, distinguishes reported from verified receipts and keeps one payment status with the original orange and a named explorer link. The focused UI tests passed 279 checks. TypeScript and scoped ESLint passed. The browser preview exercises the same dialog without sending a wallet transaction.
+
+## Plan refinement
+
+- **Objective:** Verify what the ERC-20 deployment review shows when the fee is submitted and four destinations finish at different times. Capture the production panel in Chromium.
+- **System fit:** TokenEditor and its real authority hook own the reviewed calls. The simulated runner supplies typed progress, and the existing TxProgress, TxSteps and payment artwork render their evidence.
+- **Reuse and simplicity:** Extend the deterministic tall confirmation browser route and use the existing editor journey fixtures. Keep network and wallet boundaries simulated.
+- **Evidence and unknowns:** A destination hash identifies a reported request. Only its verified receipt may show Confirmed. The funding link independently identifies the Ethereum payment.
+- **Verification:** Enter the review through TokenEditor. Check four pending, reported and individually confirmed destinations, single payment status, real artwork and concise explorer link, then exercise the same production panel in Chromium.
+- **Resource budget:** One component regression and one browser route/spec case, a single browser worker, one reusable screenshot.
+
+- [x] Verify the submitted payment and staggered destination receipts in the actual editor and capture the browser panel.
+
+### Review
+
+The actual editor reproduced the stalled preparing view on f3fb4e54. With the pending-payment UI update, the unobserved global review transition clears when the original run supplies structured evidence. Sixteen focused component tests and all six Chromium modal cases passed, along with TypeScript, scoped ESLint and source invariants. The 512-by-660 Chromium screenshot shows one paid Ethereum fee, one confirmed Base deployment, one Arbitrum transaction awaiting its receipt and two pending chains. In the pending state, Tab reached the funding transaction, three distinct animation frames rendered, and a timer ran. Chromium recorded zero long tasks during that sample. Wallet progress and receipts were simulated.
