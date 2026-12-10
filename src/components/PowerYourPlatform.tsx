@@ -1,8 +1,5 @@
-'use client'
-
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
-import { PLATFORM_BUILD_PROMPT } from '@/lib/build-prompt'
+import { CopyPlatformBuildPrompt } from './CopyPlatformBuildPrompt'
 
 const PLATFORMS = [
   {
@@ -61,27 +58,6 @@ const PLATFORM_LINK_CLASS =
   'font-agrandir text-lg font-medium text-bluebs-700 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-800'
 
 export function PowerYourPlatform() {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
-
-  const copyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(PLATFORM_BUILD_PROMPT)
-      setCopied(true)
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
-
   return (
     <section aria-labelledby="power-your-platform" className="border-t border-smoke-200 bg-bluebs-25/50">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
@@ -153,13 +129,7 @@ export function PowerYourPlatform() {
               </div>
               <p className="mt-5 text-xs leading-relaxed text-smoke-600">
                 Start your own:{' '}
-                <button
-                  type="button"
-                  onClick={copyPrompt}
-                  className="font-medium text-bluebs-700 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-800"
-                >
-                  {copied ? 'Build prompt copied' : 'Copy the build prompt'}
-                </button>
+                <CopyPlatformBuildPrompt />
                 , fill in its first line, and give it to your coding agent.
               </p>
             </div>
