@@ -2,8 +2,9 @@ import sharp from 'sharp'
 import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ preview: vi.fn() }))
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), item: vi.fn() }))
 vi.mock('@/lib/project-link-preview', () => ({ getCardLinkPreview: mocks.preview }))
+vi.mock('@/lib/project-server-data', () => ({ getShopItemPreview: mocks.item }))
 import { GET } from '@/app/api/project-og/[chainId]/[projectId]/route'
 
 // A valid 1x1 PNG, so the sharp conversion path runs without a network fetch.
@@ -69,6 +70,37 @@ describe('project card rendering', () => {
       holders: { count: 999_999, exact: false },
     })
   }, 30_000)
+
+  it('draws item art and price in each theme, shares its identity, and refuses stale collections', async () => {
+    const collection = '0x1111111111111111111111111111111111111111'
+    const readItem = (suffix = '') => GET(
+      new NextRequest(`https://juicebox.money/api/project-og/8453/4?item=5&collection=${collection}${suffix}`),
+      { params: Promise.resolve({ chainId: '8453', projectId: '4' }) },
+    )
+    mocks.preview.mockResolvedValue({ ...quiet, name: 'Banny Network', isRevnet: true })
+    mocks.item.mockResolvedValue({ name: 'Work Station', price: '0.01 ETH', logoUri: 'ipfs://art' })
+    const raw = globalThis.fetch
+    let paint = '.st1{fill:#198c40}'
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input).startsWith('https://juicebox.center/ipfs/')
+      ? Promise.resolve(new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><style>${paint}</style><rect class="st1" width="50" height="50"/></svg>`))
+      : raw(input, init))
+    const center = async (suffix: string) => {
+      const response = await readItem(suffix)
+      expect(response.status).toBe(200)
+      return [...await sharp(Buffer.from(await response.arrayBuffer())).extract({ left: 934, top: 280, width: 1, height: 1 }).removeAlpha().raw().toBuffer()]
+    }
+    expect(await center('')).toEqual([25, 140, 64])
+    expect(await center('&site=juicescan')).toEqual([25, 140, 64])
+    expect(await (await readItem('&site=juicescan&format=json')).json()).toEqual({ name: 'Work Station', tagline: 'Banny Network — 0.01 ETH' })
+    expect(mocks.preview).toHaveBeenLastCalledWith(8453, 4, false)
+    expect(mocks.item).toHaveBeenLastCalledWith(8453, 4, true, { collection, tierId: 5 })
+    paint = '.st1{fill:#198c40;stroke:currentColor}'
+    expect(await center('')).not.toEqual([25, 140, 64])
+    mocks.item.mockResolvedValue(null)
+    expect((await readItem()).status).toBe(404)
+    mocks.item.mockRejectedValue(new Error('offline'))
+    expect((await readItem()).status).toBe(503)
+  })
 
   it('serves the explorer the same identity as its image without stats or artwork reads', async () => {
     const network = vi.fn()

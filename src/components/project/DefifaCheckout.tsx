@@ -12,6 +12,7 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { SAVED_SEQUENCE_LINE } from '@/lib/reviewed-send'
 import { hashOf, liveStep, reviewedCall, useReviewedAction, type ReviewedRun, type TxRequest } from '@/hooks/useReviewedAction'
 import { DEFIFA_HOLDINGS_QUERY_PREFIX, NFT_CHECKOUT_PREVIEW_PAGE_SIZE, SHOP_721_QUERY_PREFIX, useShop721Media, type Shop } from '@/hooks/useShop721'
+import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessingArtwork'
 import { ProjectPaymentReceipt, type ProjectPaymentReceiptProps } from '@/components/project/ProjectPaymentReceipt'
 import { NftCheckoutCard } from '@/components/project/NftCheckoutCard'
 import { ShopMediaStatus } from '@/components/project/ShopMediaStatus'
@@ -281,12 +282,13 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
   const amountValue = formatUnits(review?.prepared.amount ?? selectedAmount, review?.prepared.inventory.pricing.decimals ?? shop.pricing.decimals)
   const amountSymbol = review?.symbol ?? shop.pricing.symbol
   const frozenAmount = review ? `${formatUnits(review.prepared.amount, review.prepared.inventory.pricing.decimals)} ${review.symbol}` : ''
+  const confirmingPayment = step === 'mint' && !!submitted && !error && (active.phase === 'receipt' || active.phase === 'held' || checking)
   const busy = tx.busy || checking
   if (review && typeof step === 'object') {
     return <ProjectPaymentReceipt projectName={review.projectName} chainId={review.chainId} paidAmount={frozenAmount}
       items={review.selection} txHash={step.verifiedHash} onDone={closeReview} />
   }
-  return <DefifaRecovery chainId={chainId} projectId={projectId} account={address} hook={shop.hook} actions={['pay']} active={!!review}><div className="space-y-4">
+  return <DefifaRecovery chainId={chainId} projectId={projectId} projectName={projectName} account={address} hook={shop.hook} actions={['pay']} active={!!review}><div className="space-y-4">
     <ShopMediaStatus failed={media.hasFailures} fetching={media.isFetching} retry={media.refetch} />
     <p className="text-sm text-smoke-600">Protocol phase: {defifaPhaseLabel(shop.phase)}</p>
     {defifaPhaseNote(shop.phase) ? <p className="text-sm text-ink">{defifaPhaseNote(shop.phase)}</p> : null}
@@ -341,7 +343,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       {explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash) ? <a href={explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash)!} target="_blank" rel="noopener noreferrer" className="text-bluebs-600 underline">{previousFailedTransaction.hash}</a> : previousFailedTransaction.hash}
     </p> : null}
     {!review && error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-    <TxProgress open={!!review} title="Mint Defifa NFTs" onClose={closeReview} rows={review ? [
+    <TxProgress open={!!review} title={confirmingPayment ? "Confirming payment" : "Mint Defifa NFTs"} hideSteps={confirmingPayment} onClose={closeReview} rows={review ? [
       { label: 'Account', value: review.account, mono: true },
       { label: 'Chain ID', value: review.chainId },
       { label: 'Project ID', value: review.projectId },
@@ -351,6 +353,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       ...(review.approval ? [{ label: 'Payment approval spender', value: review.prepared.transaction.address, mono: true }] : []),
       ...review.prepared.effectiveDelegates.map(effect => ({ label: `Tier ${effect.tierId} voting delegate`, value: effect.delegate, mono: true })),
     ] : []} steps={[...(review?.approval ? [{ title: 'Approve Defifa mint payment' }] : []), { title: 'Mint Defifa NFTs' }]} activeIndex={liveStep(tx, review?.approval ? [0, 1] : [0], review?.approval && step !== 'mint' && approvalBlock === undefined ? 0 : review?.approval ? 1 : 0)} start={!submitted && !submissionUnknown && step !== 'failed' ? () => void confirm() : undefined} startKey={approvalBlock} next={step === 'failed' ? { label: 'Close review', onClick: closeReview } : submitted ? { label: 'Recheck confirmation', onClick: () => void verify(), disabled: submissionUnknown || !active.receipt } : (error || tx.error) && !submissionUnknown ? { label: 'Try again', onClick: () => void confirm() } : null} busy={busy} status={submissionUnknown ? 'The wallet submission is unconfirmed. Check your wallet before taking further action. This mint has not been verified.' : submitted ? active.notice ?? `${submitted.safe ? 'Safe proposal' : 'Submitted transaction'} ${active.hash ?? submitted.hash}` : approvalBlock !== undefined ? 'Payment approval verified. Confirm the NFT mint.' : undefined} error={error ?? tx.error}>
+      {confirmingPayment ? <PaymentProcessingArtwork /> : null}
       <p className="text-sm text-smoke-600">Minting to your account updates voting delegation for all your NFTs in each selected tier, including NFTs you already hold. A blank delegate preserves the native contract default.</p>
       <WriteRecoveryInTabNote />
     </TxProgress>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Address, Hex } from 'viem'
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
+import { ShareButton } from '@/components/ShareButton'
 import { AddressLink } from '@/components/ui/AddressLink'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
@@ -68,6 +69,8 @@ export function ProjectPaymentReceipt({
   }, [])
   const amount = projectReceivedAmount ?? paidAmount
   const url = txHash && explorerTxUrl(chainId, txHash)
+  const purchase = items.map(item => item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name).join(', ')
+  const post = `I supported ${projectName}${paidAmount ? ` with ${paidAmount}` : ''} on Juicebox.${purchase ? ` My payment included ${purchase}.` : ''}`
   return (
     <section aria-label="Payment receipt" className="min-w-0 text-left">
       <p role="status" className="flex items-center gap-2 text-xs font-medium text-melon-700">
@@ -103,8 +106,9 @@ export function ProjectPaymentReceipt({
           {credits ? <div className="flex flex-wrap items-baseline justify-between gap-x-3"><dt className="text-smoke-700">Shop credits earned</dt><dd className="min-w-0 wrap-anywhere font-medium text-ink"><ReceiptAmount value={credits} /></dd></div> : null}
         </dl>
       ) : null}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary min-h-11 px-5 text-sm" onClick={onDone}>Done</button>
+        {url ? <ShareButton label="Share payment" text={post} url={url} /> : null}
         {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-smoke-700 underline decoration-smoke-300 underline-offset-4 hover:text-ink">View transaction</a> : null}
       </div>
     </section>

@@ -9,7 +9,7 @@ vi.mock('@/components/ui/AddressLink', () => ({ AddressLink: ({ address }: { add
 const host = document.createElement('div')
 document.body.append(host)
 let root: ReturnType<typeof createRoot>
-afterEach(async () => { await act(async () => root.unmount()) })
+afterEach(async () => { await act(async () => root.unmount()); vi.unstubAllGlobals() })
 
 it('keeps a plain receipt compact and returns focus to the confirmation when the dialog closes', async () => {
   const done = vi.fn()
@@ -56,4 +56,30 @@ it('reveals exact receipt amounts on demand, including small credit balances', a
   await act(async () => values[1].click())
   expect(values[1].textContent).toBe('0.000614030443669543 ETH')
   expect(values[1].getAttribute('aria-expanded')).toBe('true')
+})
+
+it('shares confirmed purchases with the execution link and keeps a manually copyable post if clipboard access fails', async () => {
+  const txHash = `0x${'1'.repeat(64)}` as const
+  const url = `https://basescan.org/tx/${txHash}`
+  const text = 'I supported Banny with 1 ETH on Juicebox. My payment included 2 × Hat.'
+  const share = vi.fn().mockResolvedValue(undefined)
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { share, clipboard: { writeText } })
+  root = createRoot(host)
+  await act(async () => root.render(<ProjectPaymentReceipt projectName="Banny" chainId={8453} paidAmount="1 ETH"
+    items={[{ tierId: 1, name: 'Hat', quantity: 2 }]} txHash={txHash} onDone={() => {}} />))
+  const button = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Share payment')!
+  expect(share).not.toHaveBeenCalled()
+  await act(async () => button.click())
+  expect(share).toHaveBeenCalledWith(expect.objectContaining({ text, url }))
+  share.mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'))
+  await act(async () => button.click())
+  expect(writeText).not.toHaveBeenCalled()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  await act(async () => button.click())
+  expect(writeText).toHaveBeenCalledWith(`${text}\n${url}`)
+  expect(host.textContent).toContain('Copied to clipboard')
+  writeText.mockRejectedValueOnce(new Error('Clipboard disabled'))
+  await act(async () => button.click())
+  expect(host.querySelector('textarea')?.value).toBe(`${text}\n${url}`)
 })

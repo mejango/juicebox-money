@@ -857,3 +857,56 @@ Hosted Linux measured 1987.2 KiB of aggregate JavaScript, with main also above t
 ## Review
 
 On eight images rendered from real indexed data for Banny, Defifa Game Network, Juicebox Protocol V6 and Revnet Network, the seven already-fitting cards stayed byte-identical. The JuiceScan Defifa PNG now has two title lines and 59px of clear space between its tagline and the footer. The renderer regression samples a 30px clear strip for the actual Defifa text, a very wide tagline and a long unbroken name. Grapheme-safe fitting bounds work on untrusted metadata, including long combining sequences.
+
+## Shop links and payment sharing
+
+## Plan refinement
+
+- **Objective:** Give each shop item a link and branded share preview. Show the legacy orange during payment confirmation and offer voluntary sharing of the confirmed outcome.
+- **System fit:** ShopTab owns inventory and item details, project metadata and project-og own social cards, and the payment receipt supplies verified facts for sharing.
+- **Reuse and simplicity:** Reuse the project's canonical chain route, existing tier/media reads and project card rendering, receipt decoder, and the exact legacy artwork.
+- **Evidence and unknowns:** Current main 346a29f0 uses component state for item details, project-only link previews and a receipt without a share control. Compare canonical project and native-tier flows.
+- **Verification:** Test direct opening, collection mismatch, close and reopen, card output, pending and confirmed payment controls. Capture an item share preview in Chromium and run TypeScript and focused tests.
+- **Resource budget:** Work in one isolated tree, divide server rendering and payment presentation from shop navigation, reuse installed tooling and limit build workers.
+- [x] Link items, render branded previews, and verify browser navigation.
+- [x] Restore the legacy payment artwork and share confirmed outcomes.
+- [x] Review test and browser evidence.
+
+### Shop and payment review
+
+The Work Station permalink opens Base project 4, collection 0x37e35937ecF949d7a44a9Fe878107DE264618B8f, tier 5. Its card at 0.01 ETH matched an independent RPC and artwork render. Chromium exercised the shop link, Back, Forward, reload, share and close, with no cart mutation. Copy link works independently of native sharing. The original orange animation matches the legacy site's bytes. Both payment families use the final submitted payment state and a verified receipt to distinguish confirmation from sharing.
+
+The production browser build, TypeScript, ESLint, source and wallet inventory checks passed. Initial page sizes remain under the existing gzip budgets after isolating the server's tier display reads from the wallet modules. Create measures 412.4 KiB and project pages 550.5 KiB. Focused unit checks cover collection mismatch, both card themes, the receipt evidence and payment recovery. The full Chromium suite passed all 91 cases and its fixture audit. No wallets or funds were used.
+
+
+### Juicebox 404 illustration
+
+## Plan refinement
+
+- **Objective:** Restore the legacy orange tipping its ice cup on Juicebox Money’s 404 page.
+- **System fit:** The existing not-found route, optimized image and home link already own this screen. Replacing the 404-only image preserves navigation and excludes it from shop and payment flows.
+- **Reuse and simplicity:** Replace the only imported empty illustration with the original static PNG from the legacy site’s light theme. Keep the existing filename, size rules and decorative alt treatment.
+- **Evidence and unknowns:** The legacy EmptyScreen uses empty_orange_light.png. Both the live asset and pinned source hash to e22a5c760937169b2f1388d407c3a103f813c0e081ddf83ffa3fa16a5898d1e2. The asset called error404.png shows a different character.
+- **Verification:** Compare source bytes, check browser image decoding and page navigation at desktop and mobile widths, and capture the rendered missing-page route.
+- **Resource budget:** One static asset, the existing 404 browser test and the local application server suffice.
+
+- [x] Restore the original 404 cup artwork and verify both responsive layouts.
+
+### 404 review
+
+The source PNG matches the legacy site byte for byte. An unmatched URL returned HTTP 404 in Chromium at 1280 × 800 and 390 × 844. The orange decoded at 320 and 260 pixels wide respectively, fit inside both viewports, and the home button navigated to `/`. Desktop and mobile screenshots were visually reviewed.
+
+## Plan refinement
+
+- **Objective:** Show the orange and an accurate confirmation status once the final payment is submitted.
+- **System fit:** PayPanel already binds the payment context to the final submitted call. DefifaCheckout identifies the submitted mint separately from its allowance. TxProgress renders the wallet instruction list for both.
+- **Reuse and simplicity:** Reuse those existing submission facts to drive the title, artwork and step visibility together.
+- **Evidence and unknowns:** The current pending preview displays instructions for a wallet action that has already been sent.
+- **Verification:** Exercise ERC-20 approval, submitted payment, native mint and the real progress dialog, then recapture the pending screenshot.
+- **Resource budget:** Limit changes to the two checkout owners and the existing progress component.
+
+- [x] Verify pending payment, approval and signing displays and refresh the sample.
+
+### Pending payment review
+
+The checkout, Defifa mint and progress-dialog suites pass. ERC-20 approval keeps the wallet instructions while a submitted final payment displays the yo-yo and confirmation status. Chromium confirmed the old wallet instructions are absent from the refreshed pending preview.

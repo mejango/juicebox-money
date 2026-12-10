@@ -2,7 +2,6 @@ import {
   JBCoreContracts,
   JBOmnichainDeployerContracts,
   NATIVE_TOKEN,
-  bytes32ToCidV0,
   jb721TiersHookStoreAbi,
   jbV6ContractAddress,
   jbOmnichainDeployerAbi,
@@ -10,7 +9,6 @@ import {
 } from '@bananapus/nana-sdk-core'
 import {
   BASE_CURRENCY_ETH,
-  BASE_CURRENCY_USD,
   buildPayTx,
   decode721RulesetMetadata,
   effectiveTierPrice,
@@ -24,19 +22,13 @@ import {
 import { zeroAddress, type Address, type PublicClient } from 'viem'
 import type { Shop, ShopTier, TierMedia, ShopMediaResult } from '@/hooks/useShop721'
 import { readActiveNftHook, sameCollection } from '@/lib/nft-checkout-authority'
-import { contractReverted } from '@/lib/errors'
-import { appIpfsUrl } from '@/lib/format'
 import { readAllActiveTiers, readTierPage } from '@/lib/shop-tiers'
-import {
-  parseTierMetadataJson,
-  pickTierMetadata,
-  tierMediaAssetUrl,
-  tierMediaImageUrl,
-} from '@/lib/tier-metadata'
 import { shopPriceReader } from '@/lib/shop-pricing'
 import { MAX_SUGGESTED_ITEMS, publicShopStock, shopPaymentAmount } from '@/lib/shop-cart-total'
 import { tokenSymbol } from '@/lib/token-symbol'
-import { fetchMetadataJson } from '@/lib/metadata-json'
+import { resolveTierMedia, shopCurrencySymbol } from './shop-item-display'
+
+export { resolveTierMedia } from './shop-item-display'
 
 /** The project's 721 shop reads, loaded on demand by the useShop721 hooks and the Shop tab. */
 
@@ -209,24 +201,7 @@ export async function readShop(
     }
   }
 
-  let symbol: string
-  if (currency === BASE_CURRENCY_ETH) {
-    symbol = nativeSymbol
-  } else if (currency === BASE_CURRENCY_USD) {
-    symbol = 'USD'
-  } else {
-    // Token-keyed currency (uint32(uint160(token))): match the project's
-    // accounting contexts to find the token, then read its symbol.
-    symbol = `currency #${currency}`
-    const contexts = await getAccountingContexts(client, {
-      chainId,
-      projectId: BigInt(projectId),
-    }).catch(() => [])
-    const match = contexts.find(ctx => ctx.currency === currency)
-    if (match) {
-      symbol = await tokenSymbol(client, match.token, { chainId })
-    }
-  }
+  const symbol = await shopCurrencySymbol(client, chainId, projectId, currency, nativeSymbol)
 
   // Tier and collection-wide flags come from the store directly —
   // getProject721Shop's tier shape doesn't carry them. These are display-only,
@@ -352,50 +327,6 @@ export async function sellsEveryItem(
   // Reverts also cover reserved supply, paused payments, wallet balance/allowance and token behavior.
   await client.simulateContract({ ...request, account })
   return true
-}
-
-/** Valid absent/empty metadata is {}, while transport and parse failures remain retryable. */
-export async function resolveTierMedia(
-  tier: ShopTier,
-  readResolvedUri?: () => Promise<string>,
-): Promise<TierMedia> {
-  const pick = (json: Record<string, unknown>): TierMedia => {
-    const meta = pickTierMetadata(json)
-    return {
-      name: tier.name ?? meta.name,
-      description: meta.description,
-      image: tierMediaImageUrl(meta.image),
-      animationUrl: tierMediaAssetUrl(meta.animationUrl),
-      mediaType: meta.mediaType,
-      categoryName: meta.categoryName,
-    }
-  }
-
-  if (tier.name !== undefined && !tier.resolvedUri) return { name: tier.name }
-  const resolved = tier.resolvedUri
-    ? parseTierMetadataJson(tier.resolvedUri)
-    : null
-  if (resolved) return pick(resolved)
-
-  // A digest can address bare artwork with no name, so the shop's resolver answers first. Only a
-  // revert means it has nothing for this tier; a failed read stays retryable.
-  if (readResolvedUri) {
-    const uri = await readResolvedUri().catch((error: unknown) => {
-      if (contractReverted(error)) return ''
-      throw error
-    })
-    const read = uri ? parseTierMetadataJson(uri) : null
-    if (read && Object.keys(read).length > 0) return pick(read)
-  }
-
-  const cid = bytes32ToCidV0(tier.encodedIpfsUri)
-  const url = cid ? appIpfsUrl(`ipfs://${cid}`) : null
-  if (!url) return {}
-  const json = await fetchMetadataJson(url, { signal: AbortSignal.timeout(8_000) })
-  if (!json || typeof json !== 'object' || Array.isArray(json)) {
-    throw new Error('The item metadata is not a JSON object.')
-  }
-  return pick(json as Record<string, unknown>)
 }
 
 /** Cosmetic native resolver read: one exact tier, independent of action preparation. */

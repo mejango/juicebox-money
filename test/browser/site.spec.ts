@@ -692,6 +692,9 @@ test('the 404 page renders on its own chunks and links home', async ({ context, 
   await expect(
     page.getByRole('heading', { level: 1, name: /This juicebox is empty/i }),
   ).toBeVisible()
+  const illustration = page.getByRole('main').locator('img[aria-hidden="true"]')
+  await expect(illustration).toBeVisible()
+  await expect.poll(() => illustration.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   await expect(page.getByRole('contentinfo').getByRole('img', { name: 'Juicebox' })).toBeVisible()
   // The home page's own chunk rode onto every route through client modules the
   // root layout shares with it (app/page-client.tsx).

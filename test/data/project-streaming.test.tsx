@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { BsProject } from '@/lib/bendystraw'
 
-const reads = vi.hoisted(() => ({ indexed: vi.fn(), project: vi.fn(), activity: vi.fn(), metadata: vi.fn(), siblings: vi.fn(), connection: vi.fn() }))
+const reads = vi.hoisted(() => ({ indexed: vi.fn(), item: vi.fn(), project: vi.fn(), activity: vi.fn(), metadata: vi.fn(), siblings: vi.fn(), connection: vi.fn() }))
 vi.mock('next/server', () => ({ connection: reads.connection }))
 vi.mock('@/lib/project-server-data', () => ({
-  getIndexedProjectDisplay: reads.indexed, getProjectPageData: reads.project,
+  getShopItemPreview: reads.item, getIndexedProjectDisplay: reads.indexed, getProjectPageData: reads.project,
   getProjectActivityDisplay: reads.activity, getProjectMetadata: reads.metadata,
   getProjectSiblings: reads.siblings,
 }))
@@ -50,7 +50,7 @@ vi.mock('@/providers/ProjectRouteContext', () => ({ ProjectRouteBoundary: ({ chi
 vi.mock('@/components/project/Tabs', () => ({ ProjectTabs: ({ activity, sidebar, tabs }: { activity: ReactNode; sidebar: ReactNode; tabs: { label: string; content: ReactNode }[] }) => <main><nav>Project tabs ready</nav>{sidebar}{activity}{tabs.map(tab => <section key={tab.label}>{tab.content}</section>)}</main> }))
 vi.mock('@/components/ActivityList', () => ({ ActivityList: ({ error, initialEventsUpdatedAt }: { error: boolean; initialEventsUpdatedAt?: number }) => <p data-updated-at={initialEventsUpdatedAt}>{error ? 'Activity unavailable' : 'Activity ready'}</p> }))
 
-import ProjectPage from '@/app/[urn]/page'
+import ProjectPage, { generateMetadata } from '@/app/[urn]/page'
 const project = {
   chainId: 1, projectId: 7, version: 6, name: 'Indexed identity', owner: '0x1111111111111111111111111111111111111111',
   suckerGroupId: null, logoUri: null, projectTagline: null, metadataUri: null, volumeUsd: '0', paymentsCount: 0,
@@ -78,6 +78,23 @@ beforeEach(() => {
 })
 
 describe('project server streaming', () => {
+  it('advertises the item URL and the matching artwork to social crawlers', async () => {
+    const collection = '0x1111111111111111111111111111111111111111'
+    reads.item.mockResolvedValue({ name: 'Work Station', price: '0.01 ETH', logoUri: null })
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ urn: 'eth:7' }),
+      searchParams: Promise.resolve({ item: '5', collection }),
+    })
+    const image = expect.objectContaining({ url: expect.stringContaining(`&item=5&collection=${collection}`), alt: 'Work Station on Juicebox' })
+    expect(metadata).toMatchObject({
+      title: 'Work Station',
+      alternates: { canonical: `/eth:7?item=5&collection=${collection}#shop` },
+      openGraph: { title: 'Work Station | Juicebox', images: [image] },
+      twitter: { card: 'summary_large_image', images: [image] },
+    })
+    expect(reads.item).toHaveBeenCalledWith(1, 7, false, { collection, tierId: 5 })
+  })
+
   it('rejects a confirmed missing project before returning a streaming boundary', async () => {
     reads.indexed.mockResolvedValue(null)
     reads.project.mockResolvedValue(null)

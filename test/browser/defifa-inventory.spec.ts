@@ -127,7 +127,7 @@ for (const width of [390, 1280]) {
         await expect(surface.getByRole('group', { name: 'Away team quantity' })).toContainText('2')
         await surface.getByRole('button', { name: 'Remove one Away team', exact: true }).click()
         await expect(inventory.getByRole('group', { name: 'Away team quantity' })).toContainText('1')
-        await inventory.getByRole('button', { name: 'Away team', exact: true }).click()
+        await inventory.getByRole('link', { name: 'Away team', exact: true }).click()
         const details = page.getByRole('dialog', { name: 'Away team' })
         await expect(details.getByText('Supply by chain', { exact: true })).toBeVisible()
         await expect(details).not.toContainText('left on Ethereum')

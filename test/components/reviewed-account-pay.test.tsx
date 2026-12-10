@@ -726,6 +726,9 @@ describe('the confirmed project payment receipt', () => {
     await confirmReview()
     await waitUntil(() => wallet.awaits(sentHash(1)))
     expect(receipt()).toBeNull()
+    expect(host.querySelector('img[src="/assets/orange-juice-yoyo.webp"]')).toBeTruthy()
+    expect(host.querySelector('[data-tx-confirm] h2')?.textContent).toBe('Confirming payment')
+    expect(host.textContent).not.toContain('Share payment')
     await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Changed during confirmation" isRevnet={false} chains={[[1, 42]]} />))
     const args = { rulesetId: 2n, rulesetCycleNumber: 1n, projectId: 42n, payer: ALICE,
       beneficiary: ALICE, amount: 19_000_000n, newlyIssuedTokenCount: 33n * 10n ** 18n, memo: '', metadata: '0x' as const, caller: ALICE }
@@ -735,6 +738,7 @@ describe('the confirmed project payment receipt', () => {
       Object.assign(mined, { logs: [receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, args)] })
     })
     await waitUntil(() => !!receipt())
+    expect(receipt()?.textContent).toContain('Share payment')
     expect(receipt()?.textContent).toContain('You supported Project')
     expect(receipt()?.textContent).toContain('Project received 19 USDC')
     expect(receipt()?.textContent).toContain('33 TKN')
@@ -833,6 +837,8 @@ describe('an approval whose receipt watch gives up', () => {
     await reviewPayment()
     await confirmReview()
     await waitUntil(() => host.textContent?.includes('Confirming your transaction.') ?? false)
+    expect(host.querySelector('img[src="/assets/orange-juice-yoyo.webp"]')).toBeNull()
+    expect(host.querySelector('[data-tx-confirm] h2')?.textContent).toBe('Confirm payment')
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] })
     wallet.giveUp()
     await act(async () => { await vi.advanceTimersByTimeAsync(200_000) })

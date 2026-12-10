@@ -74,6 +74,7 @@ const retry = () => [...host.querySelectorAll('button')].find(button => button.t
 const UNAVAILABLE = `NFT purchases are unavailable on ${chainName(1)}.`
 
 beforeEach(() => {
+  history.replaceState(null, '', '/eth:4#shop')
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no network in tests')))
   host = document.createElement('div')
   document.body.append(host)
@@ -125,6 +126,39 @@ describe('Shop media availability', () => {
 })
 
 describe('item details', () => {
+  it('opens the linked collection and tier, shares its canonical card, then clears the selection on close', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const share = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText }, share })
+    history.replaceState(null, '', `/eth:4?item=5&collection=${COLLECTION}#shop`)
+    await mount()
+    const link = host.querySelector<HTMLAnchorElement>('[aria-label="View details for Work Station"]')!
+    expect(link.pathname + link.search + link.hash).toBe(`/eth:4?item=5&collection=${COLLECTION}#shop`)
+    expect(host.querySelector('dialog h2')?.textContent).toBe('Work Station')
+    await act(async () => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Share')!
+      button.click()
+    })
+    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}`)
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
+    expect(writeText).toHaveBeenCalledWith(link.href)
+    expect(share).not.toHaveBeenCalled()
+    expect([...host.querySelectorAll('dialog button')].some(button => button.textContent === 'Share…')).toBe(true)
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close item details"]')!.click())
+    expect(location.search).toBe('')
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(cart.count).toBe(0)
+  })
+
+  it('does not substitute the current collection for a shared item from an old collection', async () => {
+    history.replaceState(null, '', `/eth:4?item=5&collection=${REPLACEMENT}#shop`)
+    await mount()
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(host.textContent).toContain('This item is no longer available')
+    expect(cart.count).toBe(0)
+  })
+
   it.each([false, true])('labels minting below Flags for the project role (Revnet %s)', async isRevnet => {
     const tier = { ...shop.tiers[0], flags: { allowOwnerMint: true } }
     mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
@@ -193,7 +227,7 @@ describe('adding shop items and the active collection', () => {
     await vi.waitFor(() => expect(host.textContent).toContain(UNAVAILABLE))
     expect(host.textContent).toContain('0.01 ETH')
     expect(host.textContent).toContain('50 left')
-    expect(host.querySelector('button[aria-label="View details for Work Station"]')).toBeTruthy()
+    expect(host.querySelector('a[aria-label="View details for Work Station"]')).toBeTruthy()
     expect(addButton().disabled).toBe(true)
 
     await act(async () => addButton().click())
