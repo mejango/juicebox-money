@@ -94,10 +94,12 @@ export function ProjectPaymentReceipt({
           {credits ? <div className="flex flex-wrap items-baseline justify-between gap-x-3"><dt className="text-smoke-700">Shop credits earned</dt><dd className="min-w-0 wrap-anywhere font-medium text-ink"><ReceiptAmount value={credits} /></dd></div> : null}
         </dl>
       ) : null}
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+      <div className="mt-6 flex flex-col items-end gap-2">
         {transaction}
-        <button type="button" className="btn-primary min-h-11 px-5 text-sm" onClick={onDone}>Done</button>
-        {url ? <button ref={opener} type="button" className="btn-secondary min-h-11 px-4 text-sm" onClick={() => setSharing(true)}>Share payment</button> : null}
+        <div className="flex items-center gap-3">
+          <button type="button" className="btn-primary min-h-11 px-5 text-sm" onClick={onDone}>Done</button>
+          {url ? <button ref={opener} type="button" className="btn-secondary min-h-11 px-4 text-sm" onClick={() => setSharing(true)}>Share</button> : null}
+        </div>
       </div>
       {sharing && url ? createPortal(
         <ModalShell title="Share payment" onClose={() => setSharing(false)} maxWidth="max-w-lg"

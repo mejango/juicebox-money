@@ -747,7 +747,7 @@ describe('the confirmed project payment receipt', () => {
     expect(receipt()).toBeNull()
     expect(host.querySelector('[data-receipt-pending]')).toBeTruthy()
     expect(host.querySelector('[data-tx-confirm] h2')?.textContent).toBe('Confirming payment')
-    expect(host.textContent).not.toContain('Share payment')
+    expect(host.textContent).not.toContain('Share')
     await act(async () => root.render(<PayPanel chainId={1} projectId={42} projectName="Changed during confirmation" isRevnet={false} chains={[[1, 42]]} />))
     const args = { rulesetId: 2n, rulesetCycleNumber: 1n, projectId: 42n, payer: ALICE,
       beneficiary: ALICE, amount: 19_000_000n, newlyIssuedTokenCount: 33n * 10n ** 18n, memo: '', metadata: '0x' as const, caller: ALICE }
@@ -757,7 +757,7 @@ describe('the confirmed project payment receipt', () => {
       Object.assign(mined, { logs: [receiptEvent(jbMultiTerminalAbi, 'Pay', terminal, args)] })
     })
     await waitUntil(() => !!receipt())
-    expect(receipt()?.textContent).toContain('Share payment')
+    expect(receipt()?.textContent).toContain('Share')
     expect(receipt()?.textContent).toContain('You supported Project')
     expect(receipt()?.textContent).toContain('Project received 19 USDC')
     expect(receipt()?.textContent).toContain('33 TKN')
@@ -2246,6 +2246,57 @@ describe('NFT purchases and the active collection', () => {
   beforeEach(() => {
     m.queries.nativeInventory = shopOf(COLLECTION)
     m.queries.payShopRoutes = routeFor(NATIVE, 10n ** 18n)
+  })
+
+  it.each(['I believe', 'Still believe'])('opens one fresh review for an intentional repeat shop purchase with memo "%s"', async memo => {
+    const { payIntent } = await import('@bananapus/nana-sdk-core/review')
+    const { writeHolds } = await import('@/lib/write-holds')
+    const amount = 10n ** 16n
+    m.queries.nativeInventory = shopOf(COLLECTION, undefined, amount)
+    const previous = buildPayTx({ chainId: 1, terminal: TERMINAL, projectId: 42n, token: NATIVE, amount,
+      beneficiary: ALICE, memo: 'I believe', minReturnedTokens: PREPARED.minReturnedTokens, metadata: PREPARED.metadata })
+    const call = { to: TERMINAL, data: encodeFunctionData(previous), value: amount }
+    const held = writeHolds.open({ chainId: 1, account: ALICE, namespace: payIntent({ chainId: 1, project: 42, beneficiary: ALICE }), safe: false, call })
+    const hash = await held.send(wallet.client as never, async gate => {
+      await gate.beforeSend()
+      const submitted = await wallet.writeContract(previous)
+      gate.afterSubmit(submitted)
+      return submitted
+    })
+    wallet.confirm(hash)
+    await held.onReceipt(await wallet.client.getTransactionReceipt({ hash }) as never, wallet.client as never)
+    expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
+
+    await mount()
+    await chooseHat()
+    await typeAmount('0.01')
+    const note = host.querySelector<HTMLInputElement>('[placeholder="Add a public note"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, memo)
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click('Pay')
+    await waitUntil(() => !!button('Start a new payment', false) || wallet.openReviews > 0)
+    if (wallet.openReviews) await confirmReview()
+    await vi.waitFor(() => expect(button('Start a new payment', false)).toBeDefined())
+    expect(host.textContent).toContain('Your previous payment was confirmed.')
+    expect(host.querySelector('[data-status] a')?.getAttribute('href')).toContain(hash)
+    expect(host.textContent).not.toContain(HELD_SEND_AGAIN_LABEL)
+    expect(button('Try again', false)).toBeUndefined()
+    expect(wallet.writeContract).toHaveBeenCalledTimes(1)
+    expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
+    const fresh = vi.spyOn(displayQueries, 'invalidateQueries').mockImplementationOnce(filters => prepareQueries.invalidateQueries(filters))
+    const prepares = tierCalls().length
+    const repeat = button('Start a new payment')
+    await act(async () => { repeat.click(); repeat.click() })
+    await waitUntil(() => wallet.openReviews > 0)
+    expect(wallet.openReviews).toBe(1)
+    expect(tierCalls().length).toBeGreaterThan(prepares)
+    fresh.mockRestore()
+    expect(wallet.writeContract).toHaveBeenCalledTimes(1)
+    await confirmReview()
+    await waitUntil(() => wallet.writeContract.mock.calls.length === 2)
+    expect(wallet.writeContract.mock.calls[1]?.[0]).toMatchObject({ value: amount, args: [42n, NATIVE, amount, ALICE, PREPARED.minReturnedTokens, memo, PREPARED.metadata] })
   })
 
   it.each([false, true])('shows and signs 100 GLAMSTERDAMNED for 0.01 ETH at 10,000 per ETH, with shop item %s', async shop => {
