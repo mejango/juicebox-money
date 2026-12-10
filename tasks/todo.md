@@ -1361,3 +1361,22 @@ All 277 tests across ten payer, batch, shop, pending-payment and distribution su
 ### Review
 
 The three journaled management editors show the active chain and signed requests in their existing confirmation. Their saved views retain the original fee hash and chain. Queue review switches to verifying the original result after execution. All 118 management tests passed, including fresh metadata, resumed split signatures, idle recovery with no wallet calls, and a queued Safe proposal. The independent Safe and account suites passed 141 tests. Source, transaction inventory, wallet boundary, typed integration and unused-code checks passed. The batch and payer suites passed 277 tests covering unsigned raw calls, forwarded signatures, the original funding transaction and multiple rounds. Seven project-entry suites passed 139 tests, including pending payments, distribution, token and shop controls. These suite counts overlap. The release owner measures the final combined production build.
+
+## Project payment and Relayr signing bundle budgets
+
+## Plan refinement
+
+- **Objective:** Meet the project route, total script and CSS caps with Relayr signing feedback still available in the open wallet review.
+- **System fit:** PayPanel owns the project page's payment dialog. The existing saved-write and reviewed-send modules are shared by project batch, payer and wallet recovery. The controlled funding radio owns the selected quote.
+- **Reuse and simplicity:** Load the payment dialog on first use as CreateForm already does. Keep the text rows as the SDK review source, existing step lists synchronous, and a single shared client chunk for the repeatedly emitted write modules. Reuse the existing background and border utilities for the selected quote.
+- **Evidence and unknowns:** The combined release before this change measured 553.3 KiB on the project page. Webpack emitted copies of the same saved-write module in ten chunks. The pinned Node's gzip is the size authority for this check.
+- **Verification:** Run the deterministic production build and budget on Node 26.13.1, plus existing PayPanel, transaction progress, step-list and funding selector tests. Keep threshold and execution behavior in their original owners.
+- **Resource budget:** Compare two isolated view boundaries, then test the smaller payment-panel change alongside the targeted shared chunk and radio styles. The release owner handles the independent home page limit.
+
+- [x] Defer the project payment dialog, keeping wallet steps synchronous once the review opens.
+- [x] Share the repeated saved-write bundle and the funding dialog's selected-state colors.
+- [x] Measure per-route, aggregate and compiled CSS sizes against the combined release.
+
+### Review
+
+The fixture build on 2426d3d9 with these changes measured 550.7 KiB for projects, 413.8 KiB for Create, 427.2 KiB for accounts, 1,995.8 KiB of total scripts, and 20,479 bytes of CSS. All six existing lazy-load checks passed. The release owner is addressing the independent home measurement of 349.248 KiB against its 349 KiB limit.

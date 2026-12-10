@@ -46,7 +46,17 @@ module.exports = phase => ({
     process.env.NEXT_PUBLIC_DETERMINISTIC_BROWSER === 'true'
       ? ['tsx', 'ts', 'jsx', 'js', 'browsertest.tsx']
       : ['tsx', 'ts', 'jsx', 'js'],
-  webpack: (config, { webpack }) => {
+  webpack: (config, { webpack, dev, isServer }) => {
+    if (!dev && !isServer) {
+      // Wallet actions share their saved-write and resume machinery across independently loaded dialogs.
+      config.optimization.splitChunks.cacheGroups.reviewedWrites = {
+        test: /[\\/]src[\\/]lib[\\/](?:write-holds|reviewed-send)\.ts$/,
+        name: 'reviewed-writes',
+        chunks: 'all',
+        minChunks: 2,
+        enforce: true,
+      }
+    }
     // @coinbase/wallet-sdk's HeartbeatWorker ends in `export {}`, which the
     // minifier rejects in a classic worker script. Use our vendored copy
     // (identical, minus the module marker).

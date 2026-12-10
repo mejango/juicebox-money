@@ -770,7 +770,7 @@ function FundingChainSelectionModal({
             {pending.options.map(option => (
               <label
                 key={option.chainId}
-                className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-smoke-200 px-3 py-2 text-sm text-ink has-checked:border-bluebs-500 has-checked:bg-bluebs-50"
+                className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm text-ink ${selected === option.chainId ? 'border-bluebs-500 bg-bluebs-50' : 'border-smoke-200'}`}
               >
                 <input
                   type="radio"
