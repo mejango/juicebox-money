@@ -4,7 +4,7 @@
  */
 export function holderActionChains(
   chains: readonly (readonly [number, number])[],
-  heldByChain: readonly bigint[] | undefined,
+  heldByChain: readonly (bigint | undefined)[] | undefined,
 ): [number, number][] {
   return chains.filter((_, index) => heldByChain?.[index] !== 0n).map(pair => [pair[0], pair[1]])
 }

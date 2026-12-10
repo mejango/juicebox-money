@@ -167,3 +167,4 @@ A reviewed fee ceiling is separate from choosing where to pay a live multichain 
 - For optional fee-token estimates, exercise a fee-bearing call with a failing read and a new block. An unavailable estimate should leave the original action and wallet consent in place. Preserve any known receipt in a partially estimated batch.
 
 - Drive the distribution receipt from verified chain outcomes. Give completed rows the app’s SVG check and leave wallet instructions and animation with the outstanding action. Test the final dialog, its transaction evidence and Done at phone and desktop widths.
+- A clipped final column in a screenshot can be the starting position of a horizontally scrollable table. Check the last cell with touch and keyboard before redesigning a responsive table.
