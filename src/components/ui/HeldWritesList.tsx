@@ -3,10 +3,9 @@
 import { useState } from 'react'
 import { HeldWritesNotice, useHeldWrites, type HeldWriteItem } from '@bananapus/nana-sdk-core/review/react'
 import { HELD_HASH_MISMATCH_LINE, HELD_HASH_UNVERIFIED_LINE, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
-import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { usePublicClient } from 'wagmi'
 import { isHash, type Address } from 'viem'
 import { SUPPORTED_CHAINS } from '@/lib/chains'
-import { publicClient } from '@/lib/wallet-core'
 import { writeHolds } from '@/lib/write-holds'
 
 /** The SDK's held-write notice for each supported chain (HeldWritesNotice loads it). */
@@ -19,7 +18,7 @@ export default function HeldWritesList({ account }: { account: Address }) {
 }
 
 function ChainHeldWrites({ chainId, account }: { chainId: number; account: Address }) {
-  const client = publicClient(chainId as JBChainId) as unknown as WriteHoldClient
+  const client = usePublicClient({ chainId }) as WriteHoldClient | undefined
   // Every background write, in whatever state it is: confirming, held, settled or released.
   const items = useHeldWrites({ hold: writeHolds, chainId, account, client })
   // A held write the wallet sent without returning its hash: the user can give it, when the hold can check it.
@@ -31,7 +30,7 @@ function ChainHeldWrites({ chainId, account }: { chainId: number; account: Addre
         items={items}
         className="held-writes-notice space-y-2 rounded-xl border border-smoke-300 bg-bone p-3 text-sm text-smoke-800 shadow-lg"
       />
-      {unhashed.map(item => <HeldHashInput key={item.key} item={item} account={account} chainId={chainId} client={client} />)}
+      {client && unhashed.map(item => <HeldHashInput key={item.key} item={item} account={account} chainId={chainId} client={client} />)}
     </>
   )
 }

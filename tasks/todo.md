@@ -1388,6 +1388,22 @@ All 3,911 deterministic tests passed with coverage. The sign, pay, and resume sc
 
 ## Plan refinement
 
+- **Objective:** Keep the payment and funding UI responsive and tracking canonical settlement while the connected account has a stored transaction.
+- **System fit:** The app-wide held-write notice consumes SDK journal snapshots with a chain client alongside the active wallet flow. The SDK owns evidence, storage and release rules.
+- **Reuse and simplicity:** Reproduce with the real hook and journal and compare observers across renders. Use the existing wagmi chain client subscription if renderer-created client identities cause repetition.
+- **Evidence and unknowns:** The imperative public client extension allocates a fresh wrapper on render. A held entry starts a new observer when that identity changes. Measure behavior with persisted direct and funding writes before assigning causality.
+- **Verification:** Exercise persisted writes, deferred canonical RPCs, account and chain changes, interactive dismissal and event-loop progress. Run the existing direct checkout and Relayr suites with bounded workers.
+- **Resource budget:** One local client branch, one worker per run and a bounded reproduction. Use fixtures, with no wallet writes.
+
+- [x] Reproduce, measure and locate the repeating work.
+- [x] Fix the responsible owner and verify direct checkout, Relayr funding and wallet switches.
+
+### Review
+
+The original global notice reached 26 commits before a single timer fired for a direct ETH payment. The saved-attempt screen separately reached the same cutoff for Relayr funding. Both now consume wagmi’s chain-scoped client subscription. Six regression and notice tests passed, including account switches, disconnects, release, and canonical receipt recovery. Chromium replayed the reported Ethereum payment using its captured RPC response and fetched the canonical block. Both that replay and a simulated Base funding payment accepted input while pending and settled without a reload.
+
+## Plan refinement
+
 - **Objective:** Show the artwork, name, and quantity of shop items minted with a project payment in its Latest activity row. Keep distinct items compact and horizontally scrollable, preserve transaction, split, and item links, and verify the reported Juicebox SOS purchase on desktop and mobile.
 - **System fit:** Bendystraw indexes Mint and Pay events by chain, project and transaction. Mint exposes the emitting hook, tier, NFT ID and beneficiary. The project feed already groups the events and resolves the active shop and tier media. The homepage filters out Mint rows and uses its own compact summary; this request targets the project's Latest row.
 - **Reuse and simplicity:** Include the hook in the existing activity query, bind names and artwork to that collection, and deduplicate NFT IDs before counting. Reuse the checkout receipt artwork strip, media fallback, canonical item link, and cached shop reads. A historical or unavailable collection must never borrow art from a replacement shop.

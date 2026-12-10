@@ -34,6 +34,7 @@ vi.mock('@/providers/Providers', async () => {
 })
 vi.mock('wagmi', () => ({
   useConfig: () => ({}),
+  usePublicClient: () => m.client,
   useSwitchChain: () => ({ switchChainAsync: vi.fn() }),
   useWriteContract: () => ({ writeContractAsync: m.writeContract }),
 }))
