@@ -1407,6 +1407,7 @@ describe('One safety-check review per project batch', () => {
   it('pays a relayed round on the wallet\'s funding chain within the batch review', async () => {
     mocks.chainId = 8453
     mocks.paymentChain = 8453
+    mocks.chooseFunding.mockResolvedValue(8453)
     const batch = await run([
       batchCall(1, '0x1234', { relayr: undefined }),
       batchCall(10, '0x5678', { relayr: undefined }),
@@ -1414,7 +1415,7 @@ describe('One safety-check review per project batch', () => {
 
     expect(batch.status).toBe('complete')
     expect(mocks.requireReview.mock.calls.map(([review]) => review.title)).toEqual(['Review project actions'])
-    expect(mocks.chooseFunding).not.toHaveBeenCalled()
+    expect(mocks.chooseFunding).toHaveBeenCalledExactlyOnceWith(expect.any(Array), 8453)
     expect(mocks.wallet.sendTransaction.mock.calls.map(([tx]) => tx.chain.id)).toEqual([8453])
   })
 
