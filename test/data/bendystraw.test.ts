@@ -8,6 +8,8 @@ import {
   getRevnetOperatorCandidates,
   getRevnetPriceHistory,
   getRecentActivity,
+  getProjectActivity,
+  getProjectActivityByProject,
   getShopPurchases,
   normalizeBendystrawUrl,
   searchProjects,
@@ -59,6 +61,18 @@ describe('minimal Bendystraw client', () => {
     expect(load).toHaveBeenCalledOnce()
     expect(load.mock.calls[0][0]).toContain('/ipfs/')
     expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('requests payout receipts and their delivery fields on each project feed and the homepage', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => graphqlResponse({ data: { activityEvents: { items: [], totalCount: 0 } } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await Promise.all([getRecentActivity(), getProjectActivity('sos'), getProjectActivityByProject(1, 13)])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    for (const [, init] of fetchMock.mock.calls) {
+      const { query } = bodyOf(init)
+      expect(query).toContain('{ sendPayoutToSplitEvent_not: null }')
+      expect(query).toMatch(/sendPayoutToSplitEvent\s*\{[^}]*netAmount beneficiary splitProjectId hook caller/)
+    }
   })
 
   it('can request fresh project data without Next revalidation caching', async () => {

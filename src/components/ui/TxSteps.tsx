@@ -1,3 +1,4 @@
+import { CheckIcon } from './CheckIcon'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrStepProgress } from '@/lib/relayr'
 import { RelayrPaymentProgress, showsRelayrPayment, type RelayrPaymentState } from './RelayrPaymentProgress'
@@ -111,15 +112,16 @@ export function TxSteps({
 }) {
   const relay = relayrProgress ? relayWalletSteps(plannedSteps, relayrProgress, stopped) : null
   const steps = relay?.steps ?? plannedSteps
+  const showIntro = activeIndex < steps.length && !showsRelayrPayment(relayrProgress?.event)
   return (
     <div className={className} aria-label={ariaLabel}>
-      {!showsRelayrPayment(relayrProgress?.event) && <p className="text-xs leading-relaxed text-smoke-600">
+      {showIntro && <p className="mb-3 text-xs leading-relaxed text-smoke-600">
         {(relayrProgress?.callIndexes.length ? 'Sign each request, then choose where to pay the network fee.' : intro) ??
           (steps.length === 1
             ? 'Your wallet will ask for one action.'
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}
       </p>}
-      <ol className="mt-3 space-y-2">
+      <ol className="space-y-2">
         {steps.map((step, index) => {
           const state = step.state ?? (activeIndex > index ? 'complete' : activeIndex === index ? 'active' : 'pending')
           const complete = state === 'complete'
@@ -134,17 +136,17 @@ export function TxSteps({
             >
               <span
                 aria-hidden="true"
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
+                className={`flex h-6 w-6 shrink-0 items-center justify-center text-xs ${
                   failed
-                    ? 'border-red-600 bg-red-50 text-red-700'
+                    ? 'rounded-full border border-red-600 bg-red-50 text-red-700'
                     : complete
-                    ? 'border-melon-400 bg-melon-400 text-ink'
+                    ? 'text-melon-700'
                     : active
-                      ? 'border-bluebs-500 bg-bluebs-25 text-bluebs-700'
-                      : 'border-smoke-300 text-smoke-500'
+                      ? 'rounded-full border border-bluebs-500 bg-bluebs-25 text-bluebs-700'
+                      : 'rounded-full border border-smoke-300 text-smoke-500'
                 }`}
               >
-                {failed ? '×' : complete ? '✓' : index + 1}
+                {failed ? '×' : complete ? <CheckIcon className="h-5 w-5" /> : index + 1}
               </span>
               <span className="min-w-0 flex-1">
                 <span className={step.status ? 'flex items-baseline justify-between gap-3' : undefined}>

@@ -184,7 +184,7 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
       setBatch(result)
       setDistributed(previous => ({ ...previous, ...sent }))
       if (result.status === 'complete') {
-        setComplete(true); setStatus('All selected distributions are confirmed.')
+        setComplete(true); setStatus(null)
         void queryClient.invalidateQueries({ queryKey: ['readContract'] })
         invalidatePreparationQueries(queryClient, ['distributionOptions'])
         for (const call of result.calls) {
@@ -283,7 +283,7 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
       ? <ModalShell title={title} subtitle="Choose the chains to distribute on." onClose={() => setOpen(false)} busy={busy} footer={footer}>{fields}</ModalShell>
       : <div className="space-y-4"><p className="text-sm text-smoke-700">Choose the chains to distribute on.</p>{fields}{footer}</div>)}
     {open && reviewed ? <TxProgress {...batchRun.txProgress} open title={complete ? 'Distributions confirmed' : batch?.status === 'pending' ? 'Resume saved distributions' : 'Confirm distributions'} rows={distributionReviewRows(reviewed, complete ? distributed : {})} steps={reviewed.map((item, index) => ({
-      title: `${title} on ${chainName(item.chainId)}`,
+      title: complete ? chainName(item.chainId) : `${title} on ${chainName(item.chainId)}`,
       ...(batch?.completedIds?.includes(batch.calls[index].id) ? { state: 'complete' as const, status: 'Confirmed' } : {}),
     }))} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Retry', onClick: () => void submit(), disabled: discard.active } : null}><ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}</TxProgress> : null}

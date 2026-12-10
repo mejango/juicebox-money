@@ -42,14 +42,17 @@ export function useProjectBatchRun() {
 }
 
 export function ProjectBatchTransactions({ batch, active = false }: { batch?: ProjectBatch | null; active?: boolean }) {
-  if (!batch || (!batch.relayrRounds?.length && !batch.relayrPublished?.length && !batch.relayrCallIds)) return null
+  if (!batch) return null
+  const relayed = batch.relayrRounds?.length || batch.relayrPublished?.length || batch.relayrCallIds
+  if (!relayed && !batch.submissions) return null
   const executions = batch.calls.flatMap(call => {
-    const hash = batch.relayrExecutions?.[call.id]
+    const submission = batch.submissions?.[call.id]
+    const hash = batch.relayrExecutions?.[call.id] ?? (submission?.kind === 'direct' ? submission.hash : undefined)
     const url = hash && /^0x[0-9a-f]{64}$/iu.test(hash) && batch.completedIds.includes(call.id) && explorerTxUrl(call.chainId, hash)
     return url ? [{ call, url }] : []
   })
   return <>
-    {projectBatchFees(batch).map(({ round, ...fee }) => {
+    {(relayed ? projectBatchFees(batch) : []).map(({ round, ...fee }) => {
       const url = explorerTxUrl(fee.paymentChainId, fee.paymentHash)
       const calls = batch.relayrCallIds?.[round] ?? batch.rounds[round]
       const finished = batch.status === 'complete' || calls.every(id => batch.completedIds.includes(id))

@@ -35,18 +35,15 @@ describe('fee return notice', () => {
     act(() => button('Wait for better rate')!.click())
     expect(review.wait).toHaveBeenCalledOnce()
   })
-  it('shows a pending first check as checking, never as unavailable', () => {
-    render(state({ busy: true, settled: false, status: 'checking', result: { status: 'unknown', fees: [] } }))
-    expect(host.textContent).toContain('Checking fee return…')
-    expect(host.textContent).not.toContain('unavailable')
-    expect(button('Retry now')).toBeUndefined()
+  it.each([false, true])('omits an optional fee read without a result (settled %s)', settled => {
+    render(state({ busy: !settled, settled, result: { status: 'unknown', fees: [] } }))
+    expect(host.textContent).toBe('')
   })
-  it('offers retry when the return is unknown and blocks cannot be watched', () => {
-    const review = state({ status: 'unknown', result: { status: 'unknown', fees: [] }, autoRefresh: false })
-    render(review)
-    expect(host.textContent).toContain('Automatic checks unavailable. Retry now.')
-    act(() => button('Retry now')!.click())
-    expect(review.retry).toHaveBeenCalledOnce()
+  it('keeps the known receipt of a partially estimated batch', () => {
+    render(state({ result: { status: 'unknown', fees: [
+      { ...fee, route: 'swap' }, { ...fee, key: 'unpriced', route: 'unknown' },
+    ] } }))
+    expect(host.textContent).toBe('~9,429 project #6 tokens')
   })
   it('shows nothing when no call pays a fee', () => {
     render(state({ enabled: false }))
