@@ -1752,3 +1752,19 @@ A read-only production browser showed “Unavailable” for both example SOS hol
 - **Resource budget:** Limit the change to project layout wrappers and the existing feed scrollport. Use actual browser geometry to verify the CSS.
 
 - [ ] Verify desktop and mobile feed sizing.
+
+## Plan refinement
+
+- **Objective:** Show every deployment’s payout limits and recipients together above every deployment’s surplus allowance without switching the browsing chain.
+- **System fit:** The selected accounting token already has independent per-chain snapshots. Each payout recipient and amount belongs to its snapshot. Payout distribution reviews the chosen chain set, while a surplus withdrawal is bound to its deployment, token and authority.
+- **Reuse and simplicity:** Render the existing snapshots, payout allocation table, multi-chain distribution form and chain-local allowance form. Keep the current token tabs and avoid duplicate reads.
+- **Evidence and unknowns:** The payout details display only the home snapshot and the allowance picker shows one deployment. Missing, failed and pending reads must stay distinct from a verified zero.
+- **Verification:** Render two projects with different amounts, recipients, permissions and token states. Confirm the matching action context, desktop and mobile layout, then verify the public SOS route without submitting transactions.
+- **Resource budget:** Limit changes to the Funds tab and its component regression tests. Use existing CI and read-only production verification.
+
+- [x] Implement the inline per-chain treasury layout and verify action scope.
+- [ ] Release the updated view and check it on the public site.
+
+### Review
+
+The two-chain component test verifies distinct payout amounts, recipients and allowances, including that only the authorized Base project shows the withdrawal action. Pending reads remain visible in both sections. All 22 focused treasury, authority and distribution tests, TypeScript and scoped lint passed.

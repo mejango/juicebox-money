@@ -182,3 +182,5 @@ An indexed grant can predate its project. Match the granting account to the veri
 
 ## Desktop project activity height
 Verify the feed with About both collapsed and expanded. A populated feed needs a bounded intrinsic height so a long history scrolls internally while the details column can still provide additional space.
+
+When a treasury view summarizes multiple deployments, show the selected token’s values, recipients, and allowance permissions from each deployment’s own snapshot. A display filter should not be required to discover another chain’s funds.
