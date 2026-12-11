@@ -50,7 +50,8 @@ vi.mock('@/components/project/QueueRulesetFlow', () => ({
   QueueRulesetFlow: () => null,
 }))
 vi.mock('@/components/project/EditSplitsFlow', () => ({
-  EditSplitsFlow: () => null,
+  EditSplitsFlow: ({ title, showTrigger = true }: { title: string; showTrigger?: boolean }) =>
+    showTrigger ? <button>Edit {title}</button> : null,
 }))
 
 import { FundsTab } from '@/components/project/FundsTab'
@@ -153,6 +154,38 @@ describe('project display request dependencies', () => {
     await flush()
     expect(text()).not.toContain('Loading…')
     expect(text()).not.toContain('Verified balance so far')
+  })
+
+  it.each([0, 2500])('offers reserved recipient editing only at a positive reserved rate, even with empty splits (%i)', async reservedPercent => {
+    const entry = { ...current, metadata: { ...current.metadata, reservedPercent } }
+    reads.current.mockResolvedValue(entry)
+    reads.all.mockResolvedValue([entry])
+    await act(async () => {
+      renderer = create(<QueryClientProvider client={cache}><RulesetsTab chainId={1} projectId={13} chains={[[1, 13]]} /></QueryClientProvider>)
+    })
+    await vi.waitFor(async () => { await flush(); expect(text()).toContain('Recipients') })
+    const edit = renderer!.root.findAllByType('button').filter(button => button.children.includes('reserved recipients'))
+    expect(edit).toHaveLength(reservedPercent ? 1 : 0)
+  })
+
+  it('places the payout edit action below the entire recipient list', async () => {
+    reads.contract.mockImplementation(async ({ functionName }) => {
+      if (functionName === 'payoutLimitsOf') return [{ amount: 1n, currency: 1 }]
+      if (functionName === 'splitsOf') return [300_000_000, 700_000_000].map(percent => ({
+        percent, projectId: 0n, beneficiary: zeroAddress, hook: zeroAddress, lockedUntil: 0, preferAddToBalance: false,
+      }))
+      return []
+    })
+    await act(async () => {
+      renderer = create(<QueryClientProvider client={cache}><RulesetsTab chainId={1} projectId={13} chains={[[1, 13]]} /></QueryClientProvider>)
+    })
+    await vi.waitFor(async () => { await flush(); expect(text()).toContain('ETH payout splits') })
+    const editor = renderer!.root.findAllByType('button').find(button => button.children.includes('ETH payout splits'))!
+    const group = editor.parent!.parent!
+    expect(group.props.className).toContain('mt-3')
+    const section = group.parent!
+    expect(section.children.at(-1)).toBe(group)
+    expect(section.findByType('dl').findAllByType('dt')).toHaveLength(2)
   })
 
   it('explains the SOS shop from its selected ruleset and links to the actual contracts', async () => {

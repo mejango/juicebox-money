@@ -182,3 +182,5 @@ An indexed grant can predate its project. Match the granting account to the veri
 
 ## Desktop project activity height
 Verify the feed with About both collapsed and expanded. A populated feed needs a bounded intrinsic height so a long history scrolls internally while the details column can still provide additional space.
+
+For ruleset summary actions, use the selected ruleset's rate to decide whether a recipient editor is relevant. A positive rate with no split rows still permits adding the first recipient. Keep deliberate owner entry points and transaction recovery available.
