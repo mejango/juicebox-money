@@ -117,7 +117,14 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     await page.addInitScript(() => localStorage.setItem('jb-project-batch:v1:alias:route-destination-payments:1:1', 'gone'))
     await page.goto('/eth:1', { waitUntil: 'domcontentloaded' })
     // Mobile opens on Overview; the pending panel lives in Activity.
-    if (viewport.name === 'mobile') await page.getByRole('tab', { name: 'Activity', exact: true }).click()
+    if (viewport.name === 'mobile') {
+      // A tap before hydration is lost; retry until the tab reports itself selected.
+      const activityTab = page.getByRole('tab', { name: 'Activity', exact: true })
+      await expect(async () => {
+        await activityTab.click()
+        await expect(activityTab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
+      }).toPass()
+    }
     await expect(page.getByRole('heading', { name: 'Browser Fixture Project', exact: true })).toBeVisible()
     await expect.poll(() => blockReads).toBeGreaterThan(0)
     const panel = page.getByRole('region', { name: 'Payments needing processing', exact: true })
