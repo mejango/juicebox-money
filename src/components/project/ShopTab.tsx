@@ -282,7 +282,7 @@ export function ShopTab({
   // Which item actions the viewer may take here: all of them for the hook's
   // owner or a signer of its Safe, otherwise one per permission held. Only
   // the owner can grant powers, so only the owner adds managers.
-  const { data: access = NO_ACCESS } = useQuery({
+  const { data: access = NO_ACCESS, isSuccess: accessKnown } = useQuery({
     queryKey: ['shop721ItemModes', chainId, shop?.hook, address],
     enabled: !!publicClient && !!shop && shop.protocol !== 'defifa' && !!address,
     staleTime: 60_000,
@@ -429,7 +429,7 @@ export function ShopTab({
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-x-5 gap-y-2 empty:hidden">
-        {shop.tiers.length > 0 && canAddItems ? addItemsButton : null}
+        {shop.tiers.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
 
@@ -449,7 +449,7 @@ export function ShopTab({
             <p className="text-sm leading-relaxed text-smoke-700">
               No items in the shop yet.
             </p>
-            {canAddItems ? <div className="mt-2">{addItemsButton}</div> : null}
+            <div className="mt-2">{addItemsButton}</div>
           </div>
         </div>
       ) : (
@@ -538,6 +538,7 @@ export function ShopTab({
           activePricing={shop.pricing}
           existingCategories={categories}
           isRevnet={isRevnet}
+          permitted={accessKnown ? canAddItems : undefined}
           onClose={() => setAddItemsOpen(false)}
         />
       ) : null}

@@ -26,8 +26,10 @@ export type { ShopWriteTarget } from '@/lib/shop-batch'
 
 type Review = { account: Address; items: DraftItem[]; categories: StoreCategory[]; chainIds: JBChainId[]; snapshots: ShopSnapshot[]; rows: ReturnType<typeof shopAddReviewRows> }
 
-export function AddShopItemsModal({ targets, activePricing, existingCategories, isRevnet, onClose }: {
+export function AddShopItemsModal({ targets, activePricing, existingCategories, isRevnet, permitted, onClose }: {
   targets: ShopWriteTarget[]
+  /** Whether the signed-in wallet can add items; undefined while that is being checked. */
+  permitted?: boolean
   activePricing: { currency: number; decimals: number; symbol: string }
   existingCategories: StoreCategory[]
   isRevnet: boolean
@@ -148,7 +150,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
       <button
         type="button"
         onClick={() => void handleReview()}
-        disabled={busy || !!review}
+        disabled={busy || !!review || (isConnected && permitted === false)}
         className="btn-primary min-h-[44px] px-5 text-sm"
       >
         {!isConnected ? 'Sign in to continue' : 'Add items for sale'}
@@ -163,11 +165,15 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
       onClose={close}
       busy={busy}
     >
-      {isConnected ? null : (
+      {!isConnected ? (
         <div className="callout callout-info text-xs">
           Sign in with the shop owner or an authorized operator to add items.
         </div>
-      )}
+      ) : permitted === false ? (
+        <div className="callout callout-warning text-xs">
+          Only the shop owner or an operator it authorized can add items. This wallet can&apos;t.
+        </div>
+      ) : null}
 
       {/* StoreEditor's phone margin cancels a 16px page gutter; the modal body's is 20px. */}
       <div className="max-sm:[&>div>.rounded-xl]:-mx-5 max-sm:[&>div>.rounded-xl]:px-5">
