@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { SecuredReserveChart } from '@/components/SecuredReserveChart'
 import { ChartRangeSelect } from '@/components/project/StepChartBase'
 import { JBCoreContracts, jbV6ContractAddress, type JBChainId } from '@bananapus/nana-sdk-core'
@@ -210,6 +210,9 @@ async function readTodayRates(
   return rates
 }
 
+type FundingHistory = { moments: BsPriceMoment[]; adds: BsAddToBalance[]; held: BsTokenBalanceMoment[] }
+const NONE: never[] = []
+
 /**
  * Volume/Balance history for non-revnet projects — the Overview counterpart
  * to the revnet price chart, in the homepage reserve chart's voice.
@@ -224,52 +227,39 @@ export function FundingChart({
 }) {
   const config = useConfig()
   const queryClient = useQueryClient()
-  const [moments, setMoments] = useState<BsPriceMoment[] | null>(null)
-  const [adds, setAdds] = useState<BsAddToBalance[]>([])
-  const [held, setHeld] = useState<BsTokenBalanceMoment[]>([])
   const chainsKey = JSON.stringify(chains)
-  const { data: todayRates } = useQuery({
-    queryKey: ['fundingChartRates', chainsKey],
-    staleTime: 60_000,
-    queryFn: () => readTodayRates(config, queryClient, chains),
-  })
   const [metric, setMetric] = useState<Metric>('volume')
   // A quarter, like the price chart's default window.
   const [rangeSeconds, setRangeSeconds] = useState(91 * DAY)
-
-  useEffect(() => {
-    if (!suckerGroupId) return
-    let stopped = false
-    // Leaving the chart stops its indexed reads.
-    const left = new AbortController()
-    const { signal } = left
-    getSuckerGroupMoments(suckerGroupId, { signal })
-      .then(items => {
-        if (!stopped) setMoments(items)
-      })
-      .catch(() => {
-        if (!stopped) setMoments([])
-      })
-    getSuckerGroupAddToBalance(suckerGroupId, { signal })
-      .then(items => {
-        if (!stopped) setAdds(items)
-      })
-      .catch(() => {
+  // Today's prices only feed the balance series.
+  const { data: todayRates } = useQuery({
+    queryKey: ['fundingChartRates', chainsKey],
+    staleTime: 60_000,
+    enabled: metric === 'balance',
+    queryFn: () => readTodayRates(config, queryClient, chains),
+  })
+  // Cached for the visit, so returning to the project draws the chart at once while it refreshes.
+  // ponytail: memory only; the history is unbounded and could overrun the persisted store's byte budget.
+  const { data: history } = useQuery({
+    queryKey: ['fundingChartHistory', suckerGroupId, chainsKey],
+    staleTime: 60_000,
+    gcTime: 30 * 60_000,
+    enabled: !!suckerGroupId,
+    queryFn: async ({ signal }): Promise<FundingHistory> => {
+      const [moments, adds, held] = await Promise.all([
+        getSuckerGroupMoments(suckerGroupId!, { signal }).catch((): BsPriceMoment[] => []),
         // Without the add-to-balance rows the volume series still shows
         // indexed payment volume; it just understates direct additions.
-      })
-    getDeploymentTokenBalanceMoments(JSON.parse(chainsKey) as [number, number][], { signal })
-      .then(items => {
-        if (!stopped) setHeld(items)
-      })
-      .catch(() => {
+        getSuckerGroupAddToBalance(suckerGroupId!, { signal }).catch((): BsAddToBalance[] => []),
         // Without the holdings history the balance series stays empty.
-      })
-    return () => {
-      stopped = true
-      left.abort()
-    }
-  }, [suckerGroupId, chainsKey])
+        getDeploymentTokenBalanceMoments(chains, { signal }).catch((): BsTokenBalanceMoment[] => []),
+      ])
+      return { moments, adds, held }
+    },
+  })
+  const moments = history?.moments ?? null
+  const adds = history?.adds ?? NONE
+  const held = history?.held ?? NONE
 
   const points = useMemo(
     () =>
