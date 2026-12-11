@@ -510,7 +510,7 @@ async function ProjectPageContents({ urn, result: pending }: {
             </Suspense>
           }
           activity={
-            <section className="min-[801px]:mt-8">
+            <section className="min-[801px]:mt-8 min-[801px]:flex grow min-[801px]:flex-col">
               <PendingPaymentsGate key={`${urn.chainId}:${project.projectId}:${chainPairs.join(';')}`} chainId={urn.chainId} projectId={project.projectId} chains={chainPairs} />
               <Suspense fallback={<div role="status" aria-label="Loading activity"><ActivityRows /></div>}>
               <ProjectActivity

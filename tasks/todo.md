@@ -1741,3 +1741,14 @@ A read-only production browser showed “Unavailable” for both example SOS hol
 - **Resource budget:** Scope production changes to the Juicebox Money permissions card and run the current project checks.
 
 - [x] Filtered unrelated entries before calculating per-chain rows and editor defaults. All 15 focused grant and authority-loading tests passed.
+
+## Plan refinement
+
+- **Objective:** Let the project activity viewport fill the available desktop column when About or another tab grows, preserving its current reading space and mobile scrolling.
+- **System fit:** ProjectTabs owns the two-column layout and ActivityList owns the scrollport. Keep filters, pagination and pending payments in their existing positions.
+- **Reuse and simplicity:** Use CSS layout and the existing desktop breakpoint so content changes resize both columns in the same layout pass.
+- **Evidence and unknowns:** The current desktop list has a maximum of max(780px, 82vh). Measure both short and overflowing histories to preserve their original minimum space.
+- **Verification:** Open and close About, compare column bottoms, scroll overflowing activity and check the mobile Activity tab.
+- **Resource budget:** Limit the change to project layout wrappers and the existing feed scrollport. Use actual browser geometry to verify the CSS.
+
+- [ ] Verify desktop and mobile feed sizing.

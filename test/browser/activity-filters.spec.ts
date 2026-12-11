@@ -66,5 +66,16 @@ for (const width of [390, 1280]) {
     await group.getByRole('button', { name: 'All chains' }).click()
     await expect(trigger).toHaveText('All chains')
     await expect(page.getByText('created the project', { exact: false }).first()).toBeVisible()
+    if (width === 1280) {
+      // Give the fixture a tall details column without depending on a specific project's metadata.
+      const feed = page.getByRole('heading', { name: 'Latest' }).locator('../..').locator(':scope > ul')
+      const right = page.locator('aside + div').filter({ has: page.getByRole('tablist', { name: 'Project sections' }) })
+      const before = await feed.evaluate(list => list.clientHeight)
+      const closedHeight = await right.evaluate(column => column.getBoundingClientRect().height)
+      await right.evaluate((column, height) => { column.style.minHeight = height + 'px' }, closedHeight + 900)
+      await expect.poll(() => feed.evaluate(list => list.clientHeight)).toBeGreaterThanOrEqual(before + 899)
+      await right.evaluate(column => { column.style.minHeight = '' })
+      await expect.poll(() => feed.evaluate(list => list.clientHeight)).toBeLessThanOrEqual(before + 1)
+    }
   })
 }

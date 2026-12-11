@@ -179,3 +179,6 @@ For a failed cash-out preview, check the effective policy for the holder and hoo
 
 ## Project permission identity
 An indexed grant can predate its project. Match the granting account to the verified owner on its chain before combining permissions or seeding an editor. A missing owner leaves that chain unverified.
+
+## Desktop project activity height
+Verify the feed with About both collapsed and expanded. A populated feed needs a bounded intrinsic height so a long history scrolls internally while the details column can still provide additional space.
