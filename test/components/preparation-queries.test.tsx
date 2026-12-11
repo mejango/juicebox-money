@@ -278,7 +278,7 @@ it('invalidates completed authority evidence without treating a queued Safe prop
   })
 })
 
-it('opens the split editor, in view, when the URL asks for it, and only once', async () => {
+it('keeps the owner deep link available with the summary trigger hidden, opening the editor only once', async () => {
   const listeners = new Set<() => void>()
   const location = { hash: '#owners/splits/edit', pathname: '/eth:17' }
   const history = Object.assign(
@@ -296,7 +296,7 @@ it('opens the split editor, in view, when the URL asks for it, and only once', a
   await act(async () => {
     renderer = create(
       <QueryClientProvider client={client}>
-        <EditSplitsFlow chainId={1} projectId={17} groupId={RESERVED_TOKEN_SPLIT_GROUP_ID} title="recipients" rulesetId={111n} chains={chains} openOnHash="#owners/splits/edit" />
+        <EditSplitsFlow chainId={1} projectId={17} groupId={RESERVED_TOKEN_SPLIT_GROUP_ID} title="recipients" rulesetId={111n} chains={chains} openOnHash="#owners/splits/edit" showTrigger={false} />
       </QueryClientProvider>,
       { createNodeMock: element => (element.type === 'div' ? { scrollIntoView } : null) },
     )
@@ -306,6 +306,9 @@ it('opens the split editor, in view, when the URL asks for it, and only once', a
   expect(text).toContain('Cancel')
   expect(scrollIntoView).toHaveBeenCalledTimes(1)
   expect(location.hash).toBe('#owners/splits')
+  const cancel = renderer!.root.findAllByType('button').find(button => button.children.includes('Cancel'))!
+  await act(async () => cancel.props.onClick())
+  expect(renderer!.root.findAllByType('button')).toHaveLength(0)
   await act(async () => renderer!.unmount())
   renderer = undefined
   vi.unstubAllGlobals()

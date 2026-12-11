@@ -183,4 +183,8 @@ An indexed grant can predate its project. Match the granting account to the veri
 ## Desktop project activity height
 Verify the feed with About both collapsed and expanded. A populated feed needs a bounded intrinsic height so a long history scrolls internally while the details column can still provide additional space.
 
+In a mixed payment preview, show quoted tokens and selected NFTs together before offering items the remaining shop credit could buy. Check the order with a partially spent budget.
+
+For ruleset summary actions, use the selected ruleset's rate to decide whether a recipient editor is relevant. A positive rate with no split rows still permits adding the first recipient. Keep deliberate owner entry points and transaction recovery available.
+
 When a treasury view summarizes multiple deployments, show the selected token’s values, recipients, and allowance permissions from each deployment’s own snapshot. A display filter should not be required to discover another chain’s funds.
