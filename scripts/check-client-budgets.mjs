@@ -61,7 +61,8 @@ const routes = [
   // /create 411 -> 413: the description's formatting buttons and preview, shared with the
   // project's edit form. Measured 412.7.
   // 413 -> 414: the launch step's raw settings and audit prompt.
-  { route: '/create', path: '/create', kib: 414, text: 'Start a project' },
+  // 414 -> 414.5: the shared header copy buttons (Share streams its link version) measure 414.1 KiB.
+  { route: '/create', path: '/create', kib: 414.5, text: 'Start a project' },
   // 499 -> 502: the pay card decodes why a payment reverted (SDK 3.3.0 decodePayFailure) and offers a looser minimum.
   // 502 -> 503: activity labels amounts with the event's own token symbol and the floor history prices from balanceUsd.
   // 503 -> 504: the pay card and its review say when the pool's price couldn't be read (SDK 3.5.1 quoteFailed).
@@ -79,7 +80,8 @@ const routes = [
   // 549 -> 550: SDK 6.10.3's refusal status and hidden fee review pause measure just over 549.0 KiB.
   // 550 -> 551: moving Shop into Overview and suggesting a cart for a typed payment measures 550.3 KiB.
   // Confirmed payment receipt entry and saved-call recovery measured 551.2 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 552, text: 'Browser Fixture Project' },
+  // 552 -> 552.5: the Share button and its streamed link version measure 552.1 KiB.
+  { route: '/[urn]', path: '/eth:1', kib: 552.5, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.
