@@ -1730,3 +1730,14 @@ A production build reading public chain data showed 0.01 ETH on Base and a $14.6
 ### Review
 
 A read-only production browser showed “Unavailable” for both example SOS holders despite verified balances of 200 tokens on Ethereum and 100 on Base. Regression tests cover the verified tax, independent market sale and failed reads. The deterministic production build and all JavaScript budgets passed against the release candidate. All 107 browser regressions passed. The updated client also showed “Cash outs off” on the real Ethereum and Base positions in View as mode and explained the 100% tax in each cash-out form.
+
+## Plan refinement
+
+- **Objective:** Show only operators with a grant from the current owner of each project deployment.
+- **System fit:** Filter indexed records against the resolved authority before deriving visible powers, chains and editor defaults.
+- **Reuse and simplicity:** Keep the existing owner lookup, wildcard grouping and Revnet owner handling. Remove the obsolete inactive row.
+- **Evidence and unknowns:** Ethereum SOS #13 surfaced a grant from a wallet that never owned it. An unresolved owner cannot verify a grant.
+- **Verification:** Test unrelated grants, mixed records for the same operator, unavailable authority, wildcard and Revnet cases. Verify the deployed SOS panel.
+- **Resource budget:** Scope production changes to the Juicebox Money permissions card and run the current project checks.
+
+- [x] Filtered unrelated entries before calculating per-chain rows and editor defaults. All 15 focused grant and authority-loading tests passed.
