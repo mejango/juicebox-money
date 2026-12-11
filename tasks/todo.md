@@ -1752,3 +1752,18 @@ A read-only production browser showed “Unavailable” for both example SOS hol
 - **Resource budget:** Limit the change to project layout wrappers and the existing feed scrollport. Use actual browser geometry to verify the CSS.
 
 - [ ] Verify desktop and mobile feed sizing.
+
+## Plan refinement
+
+- **Objective:** Join the quoted project tokens and selected NFTs with a small “and” in the pay panel.
+- **System fit:** PayPanel already knows the visible token quote, the selected items and the optional offers.
+- **Reuse and simplicity:** Use the existing quote display condition and list spacing for the connector.
+- **Evidence and unknowns:** Suggested and selected rows can coexist when the payer has additional shop credit.
+- **Verification:** Check the selection transition, the ordering of additional suggestions and the absence of a connector without a token quote.
+- **Resource budget:** Change the pay panel and its existing component coverage. Exercise checkout without sending a transaction.
+
+- [x] Verify the payment summary states.
+
+### Review
+
+Confirmed the original mixed order on live SOS at 0.11 ETH. Component checks cover the connector after selection, optional items appearing below selected items, and removal of the connector when the token quote disappears. Type-check passed.

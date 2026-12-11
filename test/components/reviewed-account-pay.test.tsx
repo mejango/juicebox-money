@@ -2599,6 +2599,7 @@ describe('NFT purchases and the active collection', () => {
     await vi.waitFor(() => expect(offer.textContent).toContain('0.0025 ETH in shop credits you could put toward these:'))
     expect(host.textContent).not.toContain('Paying could also get you')
     expect(host.textContent).not.toContain('of shop credits')
+    expect(host.querySelector('[aria-label="Selected NFTs"]')).toBeNull()
     expect(offer.querySelector('li')?.textContent).toContain('2 × Hat')
     expect(offer.querySelector('li')?.textContent).toContain('0.001 ETH each')
     expect(offer.querySelector('li img')?.getAttribute('src')).toBe('/hat.svg')
@@ -2616,10 +2617,11 @@ describe('NFT purchases and the active collection', () => {
     expect(selectedRow?.textContent).toContain('0.001 ETH each')
     expect(amountField().value).toBe('0.0025')
     await waitUntil(() => tierCalls().some(args => !!args.tiers) && !button('Pay').disabled)
+    expect(host.querySelector('[aria-label="Selected NFTs"]')?.firstElementChild?.textContent).toBe('and')
     expect(host.textContent).toContain('0.0005 ETH of shop credits')
     expect(tierCalls().at(-1)).toMatchObject({ amount: 25n * 10n ** 14n, tiers: { tierIdsToMint: [1n, 1n] } })
     await click('Pay')
-    expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH')
+    await vi.waitFor(() => expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH'))
     await confirmReview()
     // The items come with the tokens: no row of their own, and the review gets each line's artwork.
     const [reviewed] = wallet.requestReview.mock.calls.at(-1) as unknown as [{ context: { label: string; lines?: string[]; lineImages?: string[] }[] }]
@@ -2661,6 +2663,7 @@ describe('NFT purchases and the active collection', () => {
     expect(host.textContent).toContain('Updating estimate…700 TKN')
     await act(async () => wallet.connect(BOB))
     expect(host.textContent).not.toContain('700 TKN')
+    expect(host.querySelector('[aria-label="Selected NFTs"] p')?.textContent).not.toBe('and')
     expect(wallet.writeContract).not.toHaveBeenCalled()
   })
 
@@ -2724,6 +2727,9 @@ describe('NFT purchases and the active collection', () => {
     expect(cart.quantities).toEqual({ 1: 1 })
     await vi.waitFor(() => expect(host.textContent).toContain('0.0025 ETH in shop credits you could put toward these:'))
     await waitUntil(() => !button('Pay').disabled)
+    const selected = host.querySelector('[aria-label="Selected NFTs"]')!
+    expect(selected.firstElementChild?.textContent).toBe('and')
+    expect(selected.compareDocumentPosition(suggestedList()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await click('Pay')
     expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0025 ETH')
     expect(tierCalls().at(-1)).toMatchObject({ amount: 35n * 10n ** 14n, tiers: { tierIdsToMint: [1n] } })
@@ -2782,7 +2788,7 @@ describe('NFT purchases and the active collection', () => {
     expect(amountField().value).toBe('0.0045')
     await waitUntil(() => !button('Pay').disabled)
     await click('Pay')
-    expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH')
+    await vi.waitFor(() => expect(host.querySelector('[data-row="Additional project payment"]')?.textContent).toBe('0.0005 ETH'))
     expect(tierCalls().at(-1)).toMatchObject({ amount: 45n * 10n ** 14n, tiers: { tierIdsToMint: [1n, 1n, 1n, 1n] } })
   })
 
