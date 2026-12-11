@@ -19,24 +19,28 @@ import {
   getSuckerGroupProjects,
   resolveProjectDeployments,
 } from '@/lib/bendystraw'
+import { Skeleton } from '@/components/ui/Skeleton'
 
 function formatWalletBalance(
   value: bigint | undefined,
   decimals: number,
   symbol: string,
   status?: { isLoading: boolean; isError: boolean },
-) {
+): string | null {
   if (status?.isError) return 'Unavailable'
-  if (status?.isLoading) return 'Loading…'
+  if (status?.isLoading) return null
   if (value === undefined) return 'Unavailable'
   return `${formatTokenAmount(value, decimals)} ${symbol}`
 }
 
-function BalanceRow({ label, value }: { label: string; value: string }) {
+/** A null value is still loading and shows a shimmer. */
+function BalanceRow({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="flex items-baseline justify-between gap-5">
       <dt className="text-smoke-600">{label}</dt>
-      <dd className="whitespace-nowrap font-medium text-ink">{value}</dd>
+      <dd className="whitespace-nowrap font-medium text-ink">
+        {value ?? <Skeleton as="span" role="status" aria-label="Loading" className="inline-block h-3 w-16 rounded align-middle" />}
+      </dd>
     </div>
   )
 }
@@ -126,7 +130,7 @@ function ProjectWalletBalances({
           label={balances.data?.nativeSymbol ?? 'ETH'}
           value={
             loading
-              ? 'Loading…'
+              ? null
               : balances.data
                 ? formatWalletBalance(
                     balances.data.native,
@@ -140,7 +144,7 @@ function ProjectWalletBalances({
           label="USDC"
           value={
             loading
-              ? 'Loading…'
+              ? null
               : balances.data
                 ? formatWalletBalance(balances.data.usdc, 6, 'USDC')
                 : 'Unavailable'
@@ -150,7 +154,7 @@ function ProjectWalletBalances({
           label={projectToken?.symbol ?? 'Project token'}
           value={
             loading || projectTokenLoading
-              ? 'Loading…'
+              ? null
               : balances.data && projectToken
                 ? formatWalletBalance(
                     balances.data.project,

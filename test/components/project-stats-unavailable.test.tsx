@@ -51,8 +51,8 @@ describe('total by chain', () => {
         balance={null}
         totalRaisedUsd="1200000000000000000000"
         raisedByChain={[
-          { chainId: 8453, usd: '1188740000000000000000', volume: '460670000000000000', symbol: 'ETH', decimals: 18 },
-          { chainId: 1, usd: '12180000000000000000' },
+          { chainId: 8453, usd: '1188740000000000000000', tokens: [{ volume: '460670000000000000', symbol: 'ETH', decimals: 18 }] },
+          { chainId: 1, usd: '12180000000000000000', tokens: [] },
         ]}
         paymentsCount={0}
         suckerGroupId={null}

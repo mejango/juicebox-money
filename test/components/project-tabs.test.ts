@@ -85,8 +85,9 @@ describe('the single-column activity tab', () => {
         }),
       )
     })
+    // Phones open on the first tab; Activity is the tab beside it.
     const [tab] = renderer.root.findAll(
-      node => node.type === 'button' && node.props['aria-selected'] === true,
+      node => node.type === 'button' && node.props['aria-selected'] === false && node.props.role === 'tab',
     )
     const label = tab.children.filter(child => typeof child === 'string')
     await act(async () => tab.props.onClick())
@@ -94,7 +95,7 @@ describe('the single-column activity tab', () => {
     return { label, hash: win.nativePushState.mock.lastCall?.[2] }
   }
 
-  it('reads Activity and keeps #activity by default', async () => {
+  it('opens on Overview, and Activity keeps #activity', async () => {
     expect(await clickActivityTab()).toEqual({
       label: ['Activity'],
       hash: '#activity',

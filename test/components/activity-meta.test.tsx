@@ -209,7 +209,7 @@ describe('single accounting-token determination', () => {
     expect(suckerGroupAccountingToken(rows)).toBeNull()
   })
 
-  it('gives a raised amount a unit only on a one-token deployment', () => {
+  it('reads a multi-token deployment raised amount per token, never the mixed sum', () => {
     const rows = raisedByChainRows([
       projectRow({ chainId: 1, volume: '5', volumeUsd: '7' }),
       projectRow({
@@ -217,11 +217,15 @@ describe('single accounting-token determination', () => {
         volume: '9',
         volumeUsd: '11',
         accountingTokenCount: 2,
+        projectTokenBalances: { items: [
+          { token: '0xe', tokenSymbol: 'ETH', decimals: 18, balance: '1', balanceUsd: '1', volume: '4' },
+          { token: '0xu', tokenSymbol: 'USDC', decimals: 6, balance: '1', balanceUsd: '1', volume: '0' },
+        ] },
       }),
     ])
     expect(rows).toEqual([
-      { chainId: 1, usd: '7', volume: '5', symbol: 'USDC', decimals: 6 },
-      { chainId: 8453, usd: '11' },
+      { chainId: 1, usd: '7', tokens: [{ volume: '5', symbol: 'USDC', decimals: 6 }] },
+      { chainId: 8453, usd: '11', tokens: [{ volume: '4', symbol: 'ETH', decimals: 18 }] },
     ])
   })
 

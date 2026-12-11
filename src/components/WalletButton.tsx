@@ -15,6 +15,7 @@ import { projectRouteSegmentFromPathname } from '@/lib/project-handle-route'
 import { useProjectHandleFromRoute } from '@/hooks/useProjectHandleFromRoute'
 import { useViewAs } from '@/lib/viewAs'
 import { useResolvedProjectRoute } from '@/providers/ProjectRouteContext'
+import { SkeletonLines } from '@/components/ui/Skeleton'
 
 // The menu's contents load with the menu: balances (bendystraw and token
 // reads) and View as (ENS lookups). Pointing at the button
@@ -26,7 +27,7 @@ const preloadMenu = () => {
   void loadViewAsForm()
 }
 const menuLoading = () => (
-  <div className="px-4 py-3 text-xs text-smoke-600" role="status">Loading…</div>
+  <div className="px-4 py-3" role="status" aria-label="Loading"><SkeletonLines lines={3} /></div>
 )
 const WalletBalances = dynamic(() => loadWalletBalances().then(module => module.WalletBalances), { ssr: false, loading: menuLoading })
 const ViewAsForm = dynamic(() => loadViewAsForm().then(module => module.ViewAsForm), { ssr: false, loading: menuLoading })

@@ -59,7 +59,8 @@ afterEach(async () => { await act(async () => { roots.splice(0).forEach(root => 
 const rowValues = (renderer: TestRenderer.ReactTestRenderer) =>
   renderer.root
     .findAllByType('dd')
-    .map((row: ReactTestInstance) => row.children.join(''))
+    // A loading value is a shimmer labelled "Loading".
+    .map((row: ReactTestInstance) => row.findAll(node => node.props['aria-label'] === 'Loading').length ? 'Loading' : row.children.join(''))
 
 async function menuRows() {
   let renderer!: TestRenderer.ReactTestRenderer
@@ -150,6 +151,6 @@ describe('the wallet balances in the account menu', () => {
   it('shows a balance that is still loading as loading', async () => {
     mocks.nativeLoading = true
     mocks.usdcLoading = true
-    expect(await menuRows()).toEqual(['Loading…', 'Loading…'])
+    expect(await menuRows()).toEqual(['Loading', 'Loading'])
   })
 })

@@ -267,7 +267,7 @@ export function ProjectTabs({
         }
       }
 
-      setActiveSlug(singleColumn ? activitySlug : firstSlug)
+      setActiveSlug(firstSlug)
     }
     apply()
     window.addEventListener('hashchange', apply)

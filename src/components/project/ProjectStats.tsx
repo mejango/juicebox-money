@@ -267,9 +267,8 @@ export function ProjectStats({
   raisedByChain: {
     chainId: number
     usd: string
-    volume?: string
-    symbol?: string | null
-    decimals?: number | null
+    /** The raw amount paid in each token, like the balance breakdown. */
+    tokens: { volume: string; symbol: string; decimals: number }[]
   }[]
   paymentsCount: number
   suckerGroupId: string | null
@@ -316,7 +315,7 @@ export function ProjectStats({
             Total by chain
           </p>
           <div className="space-y-2">
-            {raisedByChain.filter(row => BigInt(row.usd) !== 0n || BigInt(row.volume ?? 0) !== 0n).map(row => (
+            {raisedByChain.filter(row => BigInt(row.usd) !== 0n || row.tokens.some(token => BigInt(token.volume) !== 0n)).map(row => (
               <div
                 key={row.chainId}
                 className="flex items-start justify-between gap-4 text-xs"
@@ -325,20 +324,16 @@ export function ProjectStats({
                   <ChainIcon chainId={row.chainId} size={17} />
                   <span className="truncate">{chainName(row.chainId)}</span>
                 </span>
-                {row.volume != null && row.symbol && row.decimals != null ? (
-                  <span className="shrink-0 text-right tabular-nums text-ink">
-                    <span className="block">
-                      {formatTokenAmount(row.volume, row.decimals)} {row.symbol}
+                <span className="shrink-0 text-right tabular-nums text-ink">
+                  {row.tokens.map(token => (
+                    <span key={token.symbol} className="block">
+                      {formatTokenAmount(token.volume, token.decimals)} {token.symbol}
                     </span>
-                    <span className="block text-[11px] text-smoke-500">
-                      {formatUsd18(row.usd)}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="shrink-0 tabular-nums text-ink">
+                  ))}
+                  <span className={row.tokens.length ? 'block text-[11px] text-smoke-500' : 'block'}>
                     {formatUsd18(row.usd)}
                   </span>
-                )}
+                </span>
               </div>
             ))}
           </div>

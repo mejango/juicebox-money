@@ -4,6 +4,7 @@ import { Expandable } from "@/components/Expandable";
 import { ProjectLink } from "@/components/ProjectLink";
 import { RICH_CONTENT_CLASS, RichContent } from "@/components/RichContent";
 import { FundingChart } from "@/components/project/FundingChart";
+import { HolderDistributionCard } from "@/components/project/HolderDistribution";
 import { RevnetPriceCard } from "@/components/project/RevnetPriceCard";
 import { OverviewShopPreviewHost } from "@/components/project/ShopCartProvider";
 import { TokenPanel } from "@/components/project/TokenPanel";
@@ -183,6 +184,8 @@ export function OverviewTab({
       ) : (
         <FundingChart suckerGroupId={suckerGroupId} chains={chains} />
       )}
+
+      <HolderDistributionCard chainId={chainId} projectId={projectId} suckerGroupId={suckerGroupId} chains={chains} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TokenPanel chainId={chainId} projectId={projectId} />

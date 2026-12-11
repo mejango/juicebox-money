@@ -116,6 +116,8 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     // wallet or a saved batch. A saved alias (whose journal is gone) opens it.
     await page.addInitScript(() => localStorage.setItem('jb-project-batch:v1:alias:route-destination-payments:1:1', 'gone'))
     await page.goto('/eth:1', { waitUntil: 'domcontentloaded' })
+    // Mobile opens on Overview; the pending panel lives in Activity.
+    if (viewport.name === 'mobile') await page.getByRole('tab', { name: 'Activity', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Browser Fixture Project', exact: true })).toBeVisible()
     await expect.poll(() => blockReads).toBeGreaterThan(0)
     const panel = page.getByRole('region', { name: 'Payments needing processing', exact: true })

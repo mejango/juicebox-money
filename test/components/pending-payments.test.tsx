@@ -377,10 +377,10 @@ describe('pending payment review above activity', () => {
     expect(mocks.run).not.toHaveBeenCalled()
   })
 
-  it('shows loading before discovering any payments, including beside saved recovery', async () => {
+  it('shows nothing while discovering payments, and loading beside saved recovery', async () => {
     mocks.loading = true
     await render()
-    expect(text(tree!.root)).toContain('Loading pending payments')
+    expect(text(tree!.root)).toBe('')
     mocks.load.mockReturnValue({ calls: [{}, {}, {}], completedIds: [], status: 'pending' })
     await render()
     expect(text(tree!.root)).toContain('Loading pending payments')

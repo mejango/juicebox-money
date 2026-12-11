@@ -50,6 +50,7 @@ import { ChainIcon } from '@/components/ChainIcon'
 import { SplitRecipient, type Split } from '@/components/project/SplitRecipient'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { reviewedCall, useReviewedAction } from '@/hooks/useReviewedAction'
 import { useWallet } from '@/hooks/useWallet'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
@@ -458,6 +459,8 @@ export function FundsTab({
     matrix.find(kind => kind.key === selectedKey) ?? matrix[0]
   // The same total as the page header: priced tokens, the unpriced named.
   const allReadsVerified = matrix.every(kind => kind.readsVerified)
+  const anyPending = matrix.some(kind => kind.snapshots.some(result => result.pending))
+  const selectedPending = !selected.readsVerified && selected.snapshots.some(result => result.pending)
   const treasury = allReadsVerified
     ? treasuryTotal(
         matrix.flatMap(kind =>
@@ -473,7 +476,7 @@ export function FundsTab({
       <span className="field-label">Funds</span>
       <p className="mt-2 text-sm text-smoke-700">Total balance</p>
       <p className="mt-1 font-agrandir text-2xl font-medium text-ink">
-        {treasury ? formatUsd18(treasury.usd) : '—'}
+        {treasury ? formatUsd18(treasury.usd) : anyPending ? <ValueShimmer className="h-6 w-28" /> : '—'}
       </p>
       {treasury?.unpriced.length ? (
         <p className="mt-1 text-xs text-smoke-500">
@@ -501,17 +504,16 @@ export function FundsTab({
                 {kind.symbol}
               </span>
               <span className="text-xs font-normal text-smoke-600">
-                {kind.readsVerified ? formatTokenAmount(kind.totalBalance, kind.decimals) : '…'}
+                {kind.readsVerified ? formatTokenAmount(kind.totalBalance, kind.decimals) : kind.snapshots.some(result => result.pending) ? <ValueShimmer className="h-2.5 w-8" /> : '…'}
               </span>
             </button>
           )
         })}
       </div>
 
-      <p className="mt-5 text-sm text-smoke-700">{selected.readsVerified ? 'Balance' : 'Verified balance so far'}</p>
+      <p className="mt-5 text-sm text-smoke-700">{selected.readsVerified || selectedPending ? 'Balance' : 'Verified balance so far'}</p>
       <p className="mt-1 font-agrandir text-2xl font-medium text-ink">
-        {formatTokenAmount(selected.totalBalance, selected.decimals)}{' '}
-        {selected.symbol}
+        {selectedPending ? <ValueShimmer className="h-6 w-28" /> : `${formatTokenAmount(selected.totalBalance, selected.decimals)} ${selected.symbol}`}
       </p>
 
       <div className="mt-5 overflow-x-auto">
@@ -556,7 +558,7 @@ export function FundsTab({
                           snapshot.ctx,
                           snapshot.tokenSymbol,
                         )
-                      : '—'}
+                      : result.pending ? <ValueShimmer className="h-3 w-16" /> : '—'}
                   </td>
                   <td className="py-2 text-right">
                     {snapshot
@@ -564,7 +566,7 @@ export function FundsTab({
                           snapshot.surplus,
                           snapshot.ctx.decimals,
                         )} ${snapshot.tokenSymbol}`
-                      : '—'}
+                      : result.pending ? <ValueShimmer className="h-3 w-16" /> : '—'}
                   </td>
                 </tr>
               )
@@ -573,7 +575,7 @@ export function FundsTab({
         </table>
       </div>
 
-      {!allReadsVerified ? <p className="mt-3 text-sm text-smoke-700">{matrix.some(kind => kind.snapshots.some(result => result.pending)) ? 'Other chains are still loading.' : 'Some chains could not be verified.'} <button className="underline" onClick={() => void refetch()}>Retry</button></p> : null}
+      {!allReadsVerified && !anyPending ? <p className="mt-3 text-sm text-smoke-700">Some chains could not be verified. <button className="underline" onClick={() => void refetch()}>Retry</button></p> : null}
 
       <section aria-label="Current payout limit remaining" className="mt-6 border-t border-smoke-200 pt-6">
         <h3 className="font-agrandir text-lg font-medium text-ink">Current payout limit remaining</h3>
@@ -614,7 +616,11 @@ export function FundsTab({
 }
 
 function missingSnapshotLabel(result: ChainFundsResult) {
-  return result.verified ? 'Not added' : result.pending ? 'Loading…' : 'Unavailable'
+  return result.verified ? 'Not added' : result.pending ? <ValueShimmer className="h-3 w-16" /> : 'Unavailable'
+}
+
+function ValueShimmer({ className }: { className: string }) {
+  return <Skeleton as="span" role="status" aria-label="Loading" className={`inline-block rounded align-middle ${className}`} />
 }
 
 function ChainLimit({ result, lines }: { result: ChainFundsResult; lines: 'payoutLines' | 'allowanceLines' }) {
