@@ -188,3 +188,5 @@ In a mixed payment preview, show quoted tokens and selected NFTs together before
 For ruleset summary actions, use the selected ruleset's rate to decide whether a recipient editor is relevant. A positive rate with no split rows still permits adding the first recipient. Keep deliberate owner entry points and transaction recovery available.
 
 When a treasury view summarizes multiple deployments, show the selected token’s values, recipients, and allowance permissions from each deployment’s own snapshot. A display filter should not be required to discover another chain’s funds.
+
+For treasury payout and allowance summaries, verify the vertical order within each chain row as well as the order between sections. The chain name, value and full-width recipient table each belong on their own line at desktop and mobile widths.

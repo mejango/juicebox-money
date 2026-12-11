@@ -152,8 +152,8 @@ describe('project display request dependencies', () => {
     expect(text()).toContain('Loading…')
     for (const section of renderer!.root.findAllByType('section')) {
       const [ready, pending] = section.findAllByType('li')
-      expect(ready.findAllByType('span').some(span => span.children.includes('None'))).toBe(true)
-      expect(pending.findAllByType('span').some(span => span.children.includes('Loading…'))).toBe(true)
+      expect(ready.findByType('dd').children).toContain('None')
+      expect(pending.findByType('dd').children).toContain('Loading…')
     }
     expect(text()).toContain('Verified balance so far')
     expect(text()).toContain('Distribution controls')
@@ -193,6 +193,12 @@ describe('project display request dependencies', () => {
     const sections = renderer!.root.findAllByType('section')
     expect(sections.map(section => section.props['aria-label'])).toEqual(['Current payout limit remaining', 'Current surplus allowance remaining'])
     const [payouts, allowances] = sections
+    for (const row of payouts.findAllByType('li')) {
+      const heading = row.findByType('dl')
+      expect(heading.children.map(child => typeof child !== 'string' && child.type)).toEqual(['dt', 'dd'])
+      expect(row.props.className).not.toMatch(/grid|flex/)
+      expect(row.findByType('table').props.className).toContain('w-full')
+    }
     function rowText(section: typeof payouts) {
       return section.findAllByType('li').map(row =>
         row.findAll(node => typeof node.type === 'string')
