@@ -605,11 +605,11 @@ export function ActivityList({
   }
 
   return (
-    <div>
+    <div className={visible.length ? "min-[801px]:grid min-[801px]:grow min-[801px]:grid-rows-[auto_minmax(0,1fr)_auto]" : undefined}>
       {header}
       {visible.length ? (
-        // Reserve a gutter for classic scrollbars and padding for overlay scrollbars.
-        <ul className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] min-[801px]:max-h-[max(780px,82vh)]">
+        // The desktop cap sets the list’s natural size. A taller tab stretches its grid row past that cap.
+        <ul className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
           {mergeCrossChainGroups(visible).map(({ group, chains }) => (
             <Row
               key={group[0].id}
