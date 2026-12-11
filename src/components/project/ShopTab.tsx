@@ -428,7 +428,7 @@ export function ShopTab({
           The items in your cart are no longer sold on {chainName(chainId)}.
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-end gap-x-5 gap-y-2 empty:hidden">
+      <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
         {shop.tiers.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
