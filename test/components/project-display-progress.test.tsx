@@ -11,10 +11,14 @@ const reads = vi.hoisted(() => ({
   all: vi.fn(),
   upcoming: vi.fn(),
   contract: vi.fn(),
+  account: vi.fn(),
+  permissions: vi.fn(),
+  reviewedAction: vi.fn(),
 }))
 vi.mock('@bananapus/nana-sdk-core/v6', async (original) => ({
   ...(await original<typeof import('@bananapus/nana-sdk-core/v6')>()),
   getAccountingContexts: reads.contexts,
+  hasPermissions: reads.permissions,
   getCurrentRuleset: reads.current,
   getAllRulesets: reads.all,
   getUpcomingRuleset: reads.upcoming,
@@ -35,8 +39,10 @@ vi.mock('@wagmi/core', () => ({
 }))
 vi.mock('@/providers/Providers', () => ({ wagmiConfig: {} }))
 vi.mock('@/hooks/useViewedAccount', () => ({
-  useViewedAccount: () => ({ address: undefined }),
+  useViewedAccount: reads.account,
 }))
+vi.mock('@/hooks/useWallet', () => ({ useWallet: () => ({ isConnected: true }) }))
+vi.mock('@/hooks/useReviewedAction', () => ({ useReviewedAction: reads.reviewedAction }))
 vi.mock('@/hooks/useProjectTokenSymbol', () => ({
   useProjectTokenSymbol: () => ({ data: { symbol: 'TEST' } }),
 }))
@@ -89,6 +95,7 @@ const text = () => JSON.stringify(renderer?.toJSON())
 
 beforeEach(() => {
   cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  reads.account.mockReturnValue({ address: undefined })
   reads.contexts.mockResolvedValue([context])
   reads.current.mockResolvedValue(current)
   reads.all.mockResolvedValue([current])
@@ -143,6 +150,11 @@ describe('project display request dependencies', () => {
     for (let attempt = 0; attempt < 100 && !text().includes('1 ETH'); attempt++) await flush()
     expect(text()).toContain('1 ETH')
     expect(text()).toContain('Loading…')
+    for (const section of renderer!.root.findAllByType('section')) {
+      const [ready, pending] = section.findAllByType('li')
+      expect(ready.findAllByType('span').some(span => span.children.includes('None'))).toBe(true)
+      expect(pending.findAllByType('span').some(span => span.children.includes('Loading…'))).toBe(true)
+    }
     expect(text()).toContain('Verified balance so far')
     expect(text()).toContain('Distribution controls')
     expect(text()).toContain('—')
@@ -154,6 +166,47 @@ describe('project display request dependencies', () => {
     await flush()
     expect(text()).not.toContain('Loading…')
     expect(text()).not.toContain('Verified balance so far')
+  })
+
+  it('shows each chain’s treasury limits and recipients, with allowance controls only on its authorized chain', async () => {
+    const account = '0x1111111111111111111111111111111111111111'
+    const unit = 10n ** 18n
+    reads.account.mockReturnValue({ address: account })
+    reads.permissions.mockResolvedValue(false)
+    reads.reviewedAction.mockReturnValue({ phase: 'idle' })
+    reads.contract.mockImplementation(async ({ functionName, args }) => {
+      const home = args[0] === 13n
+      switch (functionName) {
+        case 'payoutLimitsOf': return [{ amount: (home ? 7n : 11n) * unit, currency: context.currency }]
+        case 'surplusAllowancesOf': return [{ amount: (home ? 3n : 5n) * unit, currency: context.currency }]
+        case 'balanceOf': return 20n * unit
+        case 'pricePerUnitOf': return unit
+        case 'ownerOf': return home ? zeroAddress : account
+        case 'splitsOf': return home ? [] : [{ percent: 1_000_000_000, beneficiary: zeroAddress, hook: zeroAddress, projectId: 0n }]
+        default: return 0n
+      }
+    })
+    await act(async () => {
+      renderer = create(<QueryClientProvider client={cache}><FundsTab chainId={1} projectId={13} chains={[[1, 13], [8453, 45]]} /></QueryClientProvider>)
+    })
+    for (let i = 0; i < 100 && !text().includes('Use surplus allowance'); i++) await flush()
+    const sections = renderer!.root.findAllByType('section')
+    expect(sections.map(section => section.props['aria-label'])).toEqual(['Current payout limit remaining', 'Current surplus allowance remaining'])
+    const [payouts, allowances] = sections
+    function rowText(section: typeof payouts) {
+      return section.findAllByType('li').map(row =>
+        row.findAll(node => typeof node.type === 'string')
+          .flatMap(node => node.children.filter(child => typeof child === 'string')).join(' '),
+      )
+    }
+    expect(rowText(payouts)).toEqual([expect.stringMatching(/Ethereum.*7 ETH.*Project owner/), expect.stringMatching(/Base.*11 ETH.*[Cc]aller/)])
+    const [ethAllowance, baseAllowance] = rowText(allowances)
+    expect(ethAllowance).toMatch(/Ethereum.*3 ETH/)
+    expect(ethAllowance).not.toContain('Use surplus allowance')
+    expect(baseAllowance).toMatch(/Base.*5 ETH.*Use surplus allowance/)
+    expect(reads.reviewedAction).toHaveBeenCalledWith(8453)
+    expect(reads.permissions).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ chainId: 1, projectId: 13n }))
+    expect(allowances.findAllByType('select')).toHaveLength(0)
   })
 
   it.each([0, 2500])('offers reserved recipient editing only at a positive reserved rate, even with empty splits (%i)', async reservedPercent => {

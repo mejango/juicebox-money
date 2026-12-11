@@ -32,7 +32,7 @@ import {
   payoutSplitGroupId,
   type JBAccountingContext,
 } from '@bananapus/nana-sdk-core/v6'
-import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -456,9 +456,6 @@ export function FundsTab({
 
   const selected =
     matrix.find(kind => kind.key === selectedKey) ?? matrix[0]
-  const home = selected.snapshots.find(
-    result => result.chainId === chainId && result.projectId === projectId,
-  )?.snapshot
   // The same total as the page header: priced tokens, the unpriced named.
   const allReadsVerified = matrix.every(kind => kind.readsVerified)
   const treasury = allReadsVerified
@@ -471,12 +468,6 @@ export function FundsTab({
         [],
       )
     : null
-  const hasPayoutLimit =
-    home?.payoutLines.some(line => line.amount > 0n) ?? false
-  const activePayoutLine =
-    home?.payoutLines.find(line => line.remaining > 0n) ??
-    home?.payoutLines[0]
-
   return (
     <div className="card p-6">
       <span className="field-label">Funds</span>
@@ -556,9 +547,7 @@ export function FundsTab({
                           snapshot.balance,
                           snapshot.ctx.decimals,
                         )} ${snapshot.tokenSymbol}`
-                      : result.verified
-                        ? 'Not added'
-                        : result.pending ? 'Loading…' : 'Unavailable'}
+                      : missingSnapshotLabel(result)}
                   </td>
                   <td className="py-2 text-right">
                     {snapshot
@@ -586,48 +575,58 @@ export function FundsTab({
 
       {!allReadsVerified ? <p className="mt-3 text-sm text-smoke-700">{matrix.some(kind => kind.snapshots.some(result => result.pending)) ? 'Other chains are still loading.' : 'Some chains could not be verified.'} <button className="underline" onClick={() => void refetch()}>Retry</button></p> : null}
 
-      {home ? (
-        <div className="mt-6 grid gap-6 border-t border-smoke-200 pt-6 lg:grid-cols-2">
-          <section className="min-w-0 lg:border-r lg:border-smoke-200 lg:pr-6">
-            <p className="flex items-center gap-1.5 text-sm text-smoke-700">
-              <ChainIcon chainId={chainId} size={16} />
-              Current payout limit remaining
-            </p>
-            <p className="mt-1 text-lg font-medium text-ink">
-              {remainingLabel(
-                home.payoutLines,
-                home.ctx,
-                home.tokenSymbol,
-              )}
-            </p>
-            <p className="mt-5 text-sm text-smoke-700">Payouts</p>
-            {hasPayoutLimit ? (
-              <PayoutsTable
-                chainId={chainId}
-                splits={home.splits}
-                activeLine={activePayoutLine}
-                ctx={home.ctx}
-                tokenSymbol={home.tokenSymbol}
-              />
-            ) : (
-              <p className="mt-1 text-sm text-ink">
-                No payout limit is configured for this token in the current
-                ruleset.
-              </p>
-            )}
-            <div className="mt-4">
-              <DistributionBatchFlow key={home.ctx.token} kind="payouts" chainId={chainId} projectId={projectId} chains={chainPairs} homeToken={home.ctx.token} onDone={() => void refetch()} />
-            </div>
-          </section>
+      <section aria-label="Current payout limit remaining" className="mt-6 border-t border-smoke-200 pt-6">
+        <h3 className="font-agrandir text-lg font-medium text-ink">Current payout limit remaining</h3>
+        <ul className="mt-4 divide-y divide-smoke-100">
+          {selected.snapshots.map(result => {
+            const snapshot = result.snapshot
+            const activeLine = snapshot?.payoutLines.find(line => line.remaining > 0n) ?? snapshot?.payoutLines[0]
+            return (
+              <li key={`${result.chainId}:${result.projectId}`} className="min-w-0 py-4 first:pt-0 sm:grid sm:grid-cols-3 sm:gap-x-4">
+                <ChainLimit result={result} lines="payoutLines" />
+                {snapshot?.payoutLines.some(line => line.amount > 0n) ? (
+                  <PayoutsTable chainId={snapshot.chainId} splits={snapshot.splits} activeLine={activeLine} ctx={snapshot.ctx} tokenSymbol={snapshot.tokenSymbol} />
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+        {selected.snapshots.some(result => !!result.snapshot) ? (
+          <DistributionBatchFlow key={selected.key} kind="payouts" chainId={chainId} projectId={projectId} chains={chainPairs} homeToken={selected.homeToken} onDone={() => void refetch()} />
+        ) : null}
+      </section>
 
-          <SurplusAllowance
-            key={selected.key}
-            chainId={chainId}
-            results={selected.snapshots}
-            onDone={() => void refetch()}
-          />
-        </div>
-      ) : null}
+      <section aria-label="Current surplus allowance remaining" className="mt-6 border-t border-smoke-200 pt-6">
+        <h3 className="font-agrandir text-lg font-medium text-ink">Current surplus allowance remaining</h3>
+        <ul className="mt-4 divide-y divide-smoke-100">
+          {selected.snapshots.map(result => (
+            <li key={`${selected.key}:${result.chainId}:${result.projectId}`} className="min-w-0 py-3 first:pt-0">
+              <ChainLimit result={result} lines="allowanceLines" />
+              {result.snapshot?.allowanceLines.some(line => line.amount > 0n) ? (
+                <SurplusAllowance snapshot={result.snapshot} onDone={() => void refetch()} />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}
+
+function missingSnapshotLabel(result: ChainFundsResult) {
+  return result.verified ? 'Not added' : result.pending ? 'Loading…' : 'Unavailable'
+}
+
+function ChainLimit({ result, lines }: { result: ChainFundsResult; lines: 'payoutLines' | 'allowanceLines' }) {
+  const snapshot = result.snapshot
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:justify-start">
+      <span className="inline-flex items-center gap-2 text-sm text-smoke-700">
+        <ChainIcon chainId={result.chainId} size={16} />{chainName(result.chainId)}
+      </span>
+      <span className="text-sm font-medium text-ink">
+        {snapshot ? remainingLabel(snapshot[lines], snapshot.ctx, snapshot.tokenSymbol) : missingSnapshotLabel(result)}
+      </span>
     </div>
   )
 }
@@ -654,49 +653,47 @@ function PayoutsTable({
   }
 
   return (
-    <div className="mt-4">
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-smoke-500">
-              <th className="pb-1.5 font-normal">Recipient</th>
-              <th className="pb-1.5 text-right font-normal">Share</th>
-              <th className="pb-1.5 text-right font-normal">Before fees</th>
+    <div className="mt-2 min-w-0 overflow-x-auto sm:col-span-2 sm:mt-0">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-smoke-500">
+            <th className="pb-1.5 font-normal">Recipient</th>
+            <th className="pb-1.5 text-right font-normal">Share</th>
+            <th className="pb-1.5 text-right font-normal">Before fees</th>
+          </tr>
+        </thead>
+        <tbody className="text-ink">
+          {splits.map((split, i) => (
+            <tr key={i} className="border-t border-smoke-100">
+              <td className="py-1.5 pr-3">
+                <SplitRecipient
+                  split={split}
+                  chainId={chainId}
+                />
+              </td>
+              <td className="py-1.5 text-right">
+                {formatPercent(split.percent)}
+              </td>
+              <td className="py-1.5 text-right">
+                {shareLabel(allocation?.amounts[i])}
+              </td>
             </tr>
-          </thead>
-          <tbody className="text-ink">
-            {splits.map((split, i) => (
-              <tr key={i} className="border-t border-smoke-100">
-                <td className="py-1.5 pr-3">
-                  <SplitRecipient
-                    split={split}
-                    chainId={chainId}
-                  />
-                </td>
-                <td className="py-1.5 text-right">
-                  {formatPercent(split.percent)}
-                </td>
-                <td className="py-1.5 text-right">
-                  {shareLabel(allocation?.amounts[i])}
-                </td>
-              </tr>
-            ))}
-            {ownerPercent > 0 ? (
-              <tr className="border-t border-smoke-100">
-                <td className="py-1.5 pr-3 text-smoke-700">
-                  Project owner (the rest)
-                </td>
-                <td className="py-1.5 text-right">
-                  {formatPercent(ownerPercent)}
-                </td>
-                <td className="py-1.5 text-right">
-                  {shareLabel(allocation?.leftover)}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+          ))}
+          {ownerPercent > 0 ? (
+            <tr className="border-t border-smoke-100">
+              <td className="py-1.5 pr-3 text-smoke-700">
+                Project owner (the rest)
+              </td>
+              <td className="py-1.5 text-right">
+                {formatPercent(ownerPercent)}
+              </td>
+              <td className="py-1.5 text-right">
+                {shareLabel(allocation?.leftover)}
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -731,72 +728,33 @@ export async function canUseAllowance(client: PublicClient, chainId: JBChainId, 
   return hasPermissions(client, { chainId, operator: account, account: owner, projectId: BigInt(projectId), permissionIds: [JBPermissionIdsV6.USE_ALLOWANCE] })
 }
 
-/** The selected token's surplus allowance on one of the project's chains,
- *  the page's chain first; each chain has its own allowance and its own rights. */
-function SurplusAllowance({ chainId, results, onDone }: {
-  chainId: JBChainId
-  results: ChainFundsResult[]
-  onDone: () => void
-}) {
+/** A surplus allowance belongs to this deployment and its own spending authority. */
+function SurplusAllowance({ snapshot, onDone }: { snapshot: ChainFundsSnapshot; onDone: () => void }) {
   const { address } = useViewedAccount()
-  const options = results.filter(result => result.snapshot).sort((a, b) => byChainOrder(a.chainId, b.chainId))
-  const [picked, setPicked] = useState<number>(chainId)
-  const result = options.find(option => option.chainId === picked) ?? options.find(option => option.chainId === chainId) ?? options[0]
-  const home = result?.snapshot
-  const client = usePublicClient({ chainId: result?.chainId }) as PublicClient | undefined
+  const { chainId, projectId } = snapshot
+  const client = usePublicClient({ chainId }) as PublicClient | undefined
   const { data: allowed = false } = useQuery({
-    queryKey: ['canUseAllowance', result?.chainId, result?.projectId, address],
-    enabled: !!client && !!result && !!address,
+    queryKey: ['canUseAllowance', chainId, projectId, address],
+    enabled: !!client && !!address,
     staleTime: 60_000,
-    queryFn: () => canUseAllowance(client!, result!.chainId, result!.projectId, address!),
+    queryFn: () => canUseAllowance(client!, chainId, projectId, address!),
   })
-  if (!result || !home) return null
-  const hasAllowance = home.allowanceLines.some(line => line.amount > 0n)
+  if (!allowed) return null
   return (
-    <section className="min-w-0">
-      <p className="flex flex-wrap items-center gap-1.5 text-sm text-smoke-700">
-        <ChainIcon chainId={result.chainId} size={16} />
-        Current surplus allowance remaining
-        {options.length > 1 ? (
-          <select
-            aria-label="Surplus allowance chain"
-            value={result.chainId}
-            onChange={event => setPicked(Number(event.target.value))}
-            className="input-well select-caret ml-auto min-h-[32px] !w-auto px-2.5 pr-8 text-xs"
-          >
-            {options.map(option => (
-              <option key={option.chainId} value={option.chainId}>
-                {chainName(option.chainId)}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </p>
-      <p className="mt-1 text-lg font-medium text-ink">
-        {remainingLabel(home.allowanceLines, home.ctx, home.tokenSymbol)}
-      </p>
-      <div className="mt-5">
-        {allowed && hasAllowance ? (
-          <FundsTxFlow
-            key={result.chainId}
-            chainId={result.chainId}
-            projectId={result.projectId}
-            ctx={home.ctx}
-            terminal={home.terminal}
-            store={home.store}
-            limitsAddress={home.limitsAddress}
-            lines={home.allowanceLines.filter(line => line.amount > 0n)}
-            balance={home.balance}
-            tokenSymbol={home.tokenSymbol}
-            onDone={onDone}
-          />
-        ) : (
-          <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" disabled>
-            Use surplus allowance
-          </button>
-        )}
-      </div>
-    </section>
+    <div className="mt-3">
+      <FundsTxFlow
+        chainId={chainId}
+        projectId={projectId}
+        ctx={snapshot.ctx}
+        terminal={snapshot.terminal}
+        store={snapshot.store}
+        limitsAddress={snapshot.limitsAddress}
+        lines={snapshot.allowanceLines.filter(line => line.amount > 0n)}
+        balance={snapshot.balance}
+        tokenSymbol={snapshot.tokenSymbol}
+        onDone={onDone}
+      />
+    </div>
   )
 }
 
