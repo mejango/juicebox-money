@@ -119,7 +119,7 @@ const projectFields = `
   projectId chainId version name logoUri projectTagline volume volumeUsd balance
   paymentsCount contributorsCount createdAt suckerGroupId token tokenSymbol
   decimals currency isRevnet owner metadataUri accountingTokenCount balanceUsd
-  projectTokenBalances { items { token tokenSymbol decimals balance balanceUsd } }
+  projectTokenBalances { items { token tokenSymbol decimals balance balanceUsd volume } }
 `
 const activityEventFields = `
   id chainId projectId timestamp from txHash
@@ -179,7 +179,7 @@ const project = {
   balanceUsd: '0',
   projectTokenBalances: {
     items: [
-      { token: USDC.toLowerCase(), tokenSymbol: 'USDC', decimals: 6, balance: '0', balanceUsd: '0' },
+      { token: USDC.toLowerCase(), tokenSymbol: 'USDC', decimals: 6, balance: '0', balanceUsd: '0', volume: '0' },
     ],
   },
 }

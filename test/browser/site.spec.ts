@@ -279,10 +279,10 @@ async function exerciseProjectSurfaces(
   viewport: (typeof viewports)[number],
 ) {
   const projectTabs = page.getByRole('tablist', { name: 'Project sections' })
-  const activeTab = viewport.width <= 800 ? 'Activity' : 'Overview'
   await expect(projectTabs).toBeVisible()
+  // Every width opens on Overview; phones reach Activity as a tab beside it.
   await expect(
-    projectTabs.getByRole('tab', { name: activeTab, exact: true }),
+    projectTabs.getByRole('tab', { name: 'Overview', exact: true }),
   ).toHaveAttribute('aria-selected', 'true')
   const tabScroll = page.locator('[data-project-tab-scroll]')
   await expect(tabScroll).toHaveCSS('touch-action', 'pan-x')
