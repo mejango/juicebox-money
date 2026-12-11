@@ -82,10 +82,12 @@ const ACTIVITY_CATEGORY_LABELS: Record<ActivityCategory, string> = {
   bridgeSend: 'Bridge sends',
 }
 
-function ActivityFilterMenu({ label, name, icon, children }: {
+function ActivityFilterMenu({ label, name, icon, iconOnly, children }: {
   label: string
   name?: string
   icon?: ReactNode
+  /** Show only the icon; the summary's aria-label still names the choice. */
+  iconOnly?: boolean
   children: (close: () => void) => ReactNode
 }) {
   const root = useRef<HTMLDetailsElement>(null)
@@ -110,7 +112,7 @@ function ActivityFilterMenu({ label, name, icon, children }: {
       }}
     >
       <summary aria-label={name ? `${name}: ${label}` : undefined} className="flex min-h-11 cursor-pointer list-none select-none items-center gap-2 rounded-md px-3 py-2 text-sm text-smoke-700 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 [&::-webkit-details-marker]:hidden">
-        {icon}<span className="truncate">{label}</span>
+        {icon}{iconOnly ? null : <span className="truncate">{label}</span>}
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -140,8 +142,13 @@ function ActivityChainFilter({ chains, selected, onChange }: {
 }) {
   const chain = selected !== null && chains.includes(selected) ? selected : null
   return (
-    <ActivityFilterMenu name="Chain" label={chain === null ? 'All chains' : displayChainName(chain)}
-      icon={chain === null ? undefined : <ChainIcon chainId={chain} size={18} className="shrink-0" />}>
+    <ActivityFilterMenu name="Chain" label={chain === null ? 'All chains' : displayChainName(chain)} iconOnly={chain === null}
+      icon={chain === null
+        // All chains: every icon, overlapped, the leftmost on top.
+        ? <span className="flex shrink-0 -space-x-1.5">{chains.map((id, index) => (
+            <ChainIcon key={id} chainId={id} size={18} className="relative ring-2 ring-bone" style={{ zIndex: chains.length - index }} />
+          ))}</span>
+        : <ChainIcon chainId={chain} size={18} className="shrink-0" />}>
       {close => (
         <div role="group" aria-label="Filter activity by chain" onKeyDown={event => {
           const buttons = Array.from(event.currentTarget.querySelectorAll('button'))

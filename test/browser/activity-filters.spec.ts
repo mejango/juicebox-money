@@ -33,7 +33,8 @@ for (const width of [390, 1280]) {
     await page.clock.setFixedTime(new Date(Date.now() + 60_000))
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     const trigger = page.locator('summary[aria-label^="Chain:"]')
-    await expect(trigger).toHaveText('All chains')
+    await expect(trigger).toHaveAttribute('aria-label', 'Chain: All chains')
+    await expect(trigger.locator('img')).toHaveCount(4)
     await trigger.evaluate(element => element.scrollIntoView({ block: 'center' }))
     await trigger.click()
     const group = page.getByRole('group', { name: 'Filter activity by chain' })
@@ -64,7 +65,8 @@ for (const width of [390, 1280]) {
     await expect(group).toBeHidden()
     await trigger.click()
     await group.getByRole('button', { name: 'All chains' }).click()
-    await expect(trigger).toHaveText('All chains')
+    await expect(trigger).toHaveAttribute('aria-label', 'Chain: All chains')
+    await expect(trigger.locator('img')).toHaveCount(4)
     await expect(page.getByText('created the project', { exact: false }).first()).toBeVisible()
     if (width === 1280) {
       // Give the fixture a tall details column without depending on a specific project's metadata.

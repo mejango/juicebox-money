@@ -1535,10 +1535,10 @@ export function PayPanel({
   const sequenceRows: TxConfirmRow[] = summaryRows.map(row => withItems(row.label)
     ? { ...row, value: <>{row.value}<ItemArtLines lines={itemLines} images={itemImages} /></> }
     : row);
-  const sequenceContext: (ReviewContextRow & ItemArtRow)[] = [
+  const sequenceContext: (ReviewContextRow & ItemArtRow & { notice?: boolean })[] = [
     ...summaryRows.map(row => withItems(row.label) ? { ...row, lines: itemLines, lineImages: itemImages } : row),
     ...(mode === "pay" && sequenceSummary?.quoteFailed ? [{ label: "Quote", value: PAY_QUOTE_FAILED_MESSAGE }] : []),
-    ...(noticeView.notice ? [{ label: "Project notice", value: noticeView.notice, strong: true }] : []),
+    ...(noticeView.notice ? [{ label: "Project notice", value: noticeView.notice, notice: true }] : []),
   ];
 
   const runPaymentSequence = async () => {
