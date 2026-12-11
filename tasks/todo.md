@@ -1712,3 +1712,21 @@ A production build reading public chain data showed 0.01 ETH on Base and a $14.6
 - **Evidence and unknowns:** Counting module 58252 across the built application found about 6.8 KiB of duplicate gzip payload. Webpack chunk reassignment can affect per-route costs, so the deterministic build and route budgets must pass.
 - **Verification:** Build, measure aggregate JS and check every route budget in CI. Existing tests and read-only route measurements verify the formatter and balance behavior.
 - **Resource budget:** Change one build rule scoped to the measured module and rerun the existing artifact tests.
+
+## Plan refinement
+
+- **Objective:** Explain when a holder's standard token cash outs are off on immutable deployments and retain its verified holdings.
+- **System fit:** The SDK checks the terminal, holder and cash-out hooks. The Accounts row and the fungible action read the same policy. An inconclusive read still needs a real preview. Independent pool sales retain their existing review and protection.
+- **Reuse and simplicity:** Share a short-lived policy query and retain the existing quote, balance, market and retry paths.
+- **Evidence and unknowns:** SOS has a full cash-out tax and an omnichain deployer. The hook can change the effective tax for some holders. Treat only the SDK's positive classification as disabled.
+- **Verification:** Test disabled, unknown, zero balance and independent market paths in the normal UI. Run client checks and verify the public Accounts screen read-only after deployment.
+- **Resource budget:** Use the published SDK and one query per chain, terminal, project and holder. Keep verification read-only.
+
+- [x] Reflect verified disabled cash outs in Accounts and the fungible action.
+- [x] Verify disabled, fallback and market behavior.
+- [x] Pin the published SDK 6.11.4.
+- [ ] Verify the public deployment once the client release rolls out.
+
+### Review
+
+A read-only production browser showed “Unavailable” for both example SOS holders despite verified balances of 200 tokens on Ethereum and 100 on Base. Regression tests cover the verified tax, independent market sale and failed reads. The deterministic production build and all JavaScript budgets passed against the release candidate. All 107 browser regressions passed. The updated client also showed “Cash outs off” on the real Ethereum and Base positions in View as mode and explained the 100% tax in each cash-out form.

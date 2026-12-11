@@ -17,7 +17,8 @@ import {
   getTokenAddress,
   prepareHookAwareCashOut,
   quoteUniswapV4ExactInputSingle,
-  resolvePaymentTerminal,
+  getDirectCashOutSwapCandidate,
+  type CashOutRoute,
   uniswapV4Deployment,
   uniswapV4SwapDirection,
 } from '@bananapus/nana-sdk-core/v6'
@@ -40,7 +41,9 @@ import { useWallet } from '@/hooks/useWallet'
 import { contextRows, TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import {
+  cashOutAvailabilityQuery,
   cashOutExecutionErrorMessage,
+  cashOutTerminalQuery,
   cashOutPoolBufferBps,
   getCashOutContext,
   minimumDropNotice,
@@ -174,7 +177,7 @@ export function CashOutPanel({
 
   // The accounting context: the token reclaimed by cash-outs. Never assume
   // native — USDC-accounting projects exist.
-  const { data: context } = useQuery({
+  const contextRead = useQuery({
     queryKey: ['cashOutContext', chainId, projectId],
     enabled: !!publicClient,
     staleTime: 5 * 60_000,
@@ -186,27 +189,17 @@ export function CashOutPanel({
       }),
   })
 
-  const { data: terminal } = useQuery({
-    queryKey: ['cashOutTerminal', chainId, projectId, context?.token],
-    enabled: !!publicClient && !!context,
-    staleTime: 5 * 60_000,
-    retry: 1,
-    queryFn: () =>
-      resolvePaymentTerminal(publicClient!, {
-        chainId,
-        projectId: BigInt(projectId),
-        token: context!.token,
-      }),
-  })
+  const context = contextRead.data
+  const terminalRead = useQuery(cashOutTerminalQuery(publicClient, chainId, projectId, context?.token))
+  const terminal = terminalRead.data
+  const failedSetup = contextRead.isError ? contextRead : terminalRead.isError ? terminalRead : undefined
+  const availability = useQuery(cashOutAvailabilityQuery(publicClient, chainId, projectId, terminal?.address, viewed))
+  const cashOutOff = !failedSetup && availability.data === 'disabled-by-tax'
+  const checkingAvailability = !!terminal && !!viewed && availability.isPending
 
   // Hook-aware quote: previewCashOutFrom simulates the REAL cash-out path
   // (data hook, buyback routing) and yields a slippage-protected route.
-  const {
-    data: route,
-    isFetching: quoteLoading,
-    isError: quoteFailed,
-    refetch: refetchCashOutRoute,
-  } = useQuery({
+  const quoteRead = useQuery({
     queryKey: [
       'cashOutQuote',
       chainId,
@@ -214,8 +207,10 @@ export function CashOutPanel({
       cashOutCount.toString(),
       viewed ?? zeroAddress,
       slippageBps,
+      terminal?.address,
+      context?.token,
     ],
-    enabled: !!publicClient && !!context && !!terminal && cashOutCount > 0n,
+    enabled: !!publicClient && !!context && !!terminal && !failedSetup && cashOutCount > 0n && !checkingAvailability && !cashOutOff,
     retry: false,
     queryFn: () =>
       getHookAwareCashOutQuote(publicClient!, {
@@ -228,6 +223,8 @@ export function CashOutPanel({
         slippageBps: BigInt(slippageBps),
       }),
   })
+
+  const { data: route, isFetching: quoteLoading, isError: quoteFailed, refetch: refetchCashOutRoute } = quoteRead
 
   // Claimed project tokens can be sold directly into the buyback pool. This
   // bypasses the terminal fee, so compare its protected output against the
@@ -290,20 +287,21 @@ export function CashOutPanel({
       })
     },
   })
-  const bestRoute =
-    route && market?.status === 'pool'
-      ? chooseBestCashOutRoute({
-          cashOut: route,
-          directSwapQuote: directSellQuote,
-          directSwapPoolKey: market.key,
-          directSwapZeroForOne: directSellDirection ?? undefined,
-          spendableProjectTokenCount: claimedBalance ?? 0n,
-          cashOutCount,
-          slippageBps: BigInt(slippageBps),
-        })
-      : route
-        ? chooseBestCashOutRoute({ cashOut: route, cashOutCount })
-        : null
+  // A verified-disabled terminal is excluded from comparison. A pool sale
+  // still requires spendable ERC-20s, a fresh pool quote and a positive floor.
+  function chooseExit(treasury: CashOutRoute | undefined, poolQuote: bigint | undefined, treasuryOff: boolean) {
+    const swap = {
+      directSwapQuote: poolQuote,
+      directSwapPoolKey: market?.status === 'pool' ? market.key : undefined,
+      directSwapZeroForOne: directSellDirection ?? undefined,
+      spendableProjectTokenCount: claimedBalance ?? 0n,
+      cashOutCount,
+      slippageBps: BigInt(slippageBps),
+    }
+    if (treasuryOff) return getDirectCashOutSwapCandidate(swap)
+    return treasury ? chooseBestCashOutRoute({ cashOut: treasury, ...swap }) : null
+  }
+  const bestRoute = failedSetup || checkingAvailability ? null : chooseExit(route, directSellQuote, cashOutOff)
   const directSellWins = bestRoute?.kind === 'direct-swap'
 
   // A revnet's cash out delay makes the terminal quote fail; say why instead of "try again shortly".
@@ -315,6 +313,7 @@ export function CashOutPanel({
     queryFn: () => getCashOutDelay(publicClient!, { chainId, revnetId: BigInt(projectId) }),
   })
   const delayActive = !!cashOutDelay && cashOutDelay > BigInt(Math.floor(Date.now() / 1000))
+  const failedQuoteRead = failedSetup ?? (cashOutCount > 0n && !cashOutOff && !delayActive && quoteFailed ? quoteRead : undefined)
   const poolBufferBps = cashOutPoolBufferBps(route)
 
   const swapDeployment = directSellWins
@@ -400,8 +399,8 @@ export function CashOutPanel({
   })
   const receiveSymbol = receiveSymbolRead ?? ''
   const receiveDecimals = context?.decimals ?? 18
-  const minimumLine = route
-    ? `${formatTokenAmount(bestRoute?.minimumReturn ?? route.minimumReturn, receiveDecimals)} ${receiveSymbol}`
+  const minimumLine = bestRoute
+    ? `${formatTokenAmount(bestRoute.minimumReturn, receiveDecimals)} ${receiveSymbol}`
     : ''
 
   const zeroBalance = !!viewed && balance === 0n
@@ -410,6 +409,7 @@ export function CashOutPanel({
   const nothingToReclaim =
     cashOutCount > 0n &&
     !quoteLoading &&
+    !cashOutOff && !directSellWins &&
     route !== undefined &&
     route.expectedReturn <= 0n
 
@@ -474,8 +474,7 @@ export function CashOutPanel({
     if (
       !terminal ||
       !context ||
-      !route ||
-      route.expectedReturn <= 0n ||
+      !bestRoute || bestRoute.minimumReturn <= 0n ||
       cashOutCount <= 0n ||
       exceedsBalance ||
       busy
@@ -483,11 +482,12 @@ export function CashOutPanel({
       return
     setErrorMsg(null)
     // What the panel promised, captured before anything is re-quoted.
-    const displayedMinimum = bestRoute?.minimumReturn ?? route.minimumReturn
+    const displayedMinimum = bestRoute.minimumReturn
     if (directSellWins && market?.status === 'pool' && projectToken && swapDeployment) {
       setPlan({ kind: 'pool', minimumReturn: displayedMinimum, account: address })
       return
     }
+    if (cashOutOff || !route || route.expectedReturn <= 0n) return
     setPreparing(true)
     try {
       // Quote, lock and build one matching request from fresh protocol state.
@@ -563,6 +563,10 @@ export function CashOutPanel({
 
   const cashOut = async () => {
     if (!plan || !address || busy || submitting.current) return
+    if (cashOutOff && plan.kind === 'treasury') {
+      setPlan(null)
+      return
+    }
     submitting.current = true
     setErrorMsg(null)
     const reviewedAccount = plan.account
@@ -575,15 +579,11 @@ export function CashOutPanel({
         if (market?.status !== 'pool' || !projectToken || !swapDeployment) {
           throw new Error('No direct sell route is available.')
         }
-        const refreshedCashOut = await refetchCashOutRoute()
-        if (
-          refreshedCashOut.isError ||
-          !refreshedCashOut.data ||
-          refreshedCashOut.data.expectedReturn <= 0n
-        ) {
-          throw new Error(
-            'The cash out quote is no longer available. Review and try again.',
-          )
+        const freshAvailability = cashOutOff ? await availability.refetch() : undefined
+        const treasuryOff = freshAvailability?.data === 'disabled-by-tax' && !freshAvailability.isError
+        const refreshedCashOut = treasuryOff ? undefined : await refetchCashOutRoute()
+        if (!treasuryOff && (refreshedCashOut?.isError || !refreshedCashOut?.data || refreshedCashOut.data.expectedReturn <= 0n)) {
+          throw new Error('The cash out quote is no longer available. Review and try again.')
         }
         const freshQuote = await quoteUniswapV4ExactInputSingle(publicClient!, {
           chainId,
@@ -591,16 +591,8 @@ export function CashOutPanel({
           zeroForOne: directSellDirection!,
           amountIn: cashOutCount,
         })
-        const refreshedBest = chooseBestCashOutRoute({
-          cashOut: refreshedCashOut.data,
-          directSwapQuote: freshQuote,
-          directSwapPoolKey: market.key,
-          directSwapZeroForOne: directSellDirection!,
-          spendableProjectTokenCount: claimedBalance ?? 0n,
-          cashOutCount,
-          slippageBps: BigInt(slippageBps),
-        })
-        if (refreshedBest.kind !== 'direct-swap') {
+        const refreshedBest = chooseExit(refreshedCashOut?.data, freshQuote, treasuryOff)
+        if (refreshedBest?.kind !== 'direct-swap') {
           throw new Error('The pool no longer beats the project cash out route. Review the refreshed quote.')
         }
         if (refreshedBest.minimumReturn < plan.minimumReturn) {
@@ -807,16 +799,24 @@ export function CashOutPanel({
     )
   }
 
+  const taxNotice = cashOutOff ? (
+    <p className="mt-3 text-sm text-smoke-700" role="status">
+      Treasury cash outs are off for this account. The current cash-out tax is 100%.
+    </p>
+  ) : null
+  if (cashOutOff && !directSellAvailable && !plan && !preparing) return taxNotice
+
   return (
     <div>
       {showHeading ? (
         <h3 className="font-agrandir text-lg font-medium">
-          Cash out your tokens
+          {cashOutOff ? 'Sell your tokens' : 'Cash out your tokens'}
         </h3>
       ) : null}
 
+      {taxNotice}
       <label className="mt-3 block">
-        <span className="field-label">Amount to cash out</span>
+        <span className="field-label">{cashOutOff ? 'Amount to sell' : 'Amount to cash out'}</span>
         <div
           className={`input-well mt-1.5 flex items-center px-4 ${
             zeroBalance ? 'opacity-50' : ''
@@ -896,12 +896,20 @@ export function CashOutPanel({
       <div className="mt-4 min-h-[20px] text-sm text-smoke-700" aria-live="polite">
         {exceedsBalance ? (
           <span className="text-red-600">That&apos;s more than you hold.</span>
+        ) : failedQuoteRead ? (
+          <>
+            Quote unavailable.{' '}
+            <button type="button" className="underline underline-offset-2" disabled={failedQuoteRead.isFetching}
+              onClick={() => void failedQuoteRead.refetch()}>Retry</button>
+          </>
+        ) : contextRead.isSuccess && !context ? (
+          'This project has no accounting token for cash outs.'
+        ) : cashOutOff ? (
+          directSellWins ? `Selling on the market: ~${formatTokenAmount(directSellQuote!, receiveDecimals)} ${receiveSymbol}, at least ${minimumLine}.` : null
         ) : nothingToReclaim ? (
           'The current cash out quote returns no funds.'
         ) : cashOutCount > 0n && quoteFailed && delayActive ? (
           `Cash outs are locked until this revnet’s cash out delay passes (${formatDate(Number(cashOutDelay))}).`
-        ) : cashOutCount > 0n && quoteFailed ? (
-          'Couldn’t get a quote right now. Try again shortly.'
         ) : cashOutCount > 0n && route && route.expectedReturn > 0n ? (
           directSellWins
             ? `Selling on the market: ~${formatTokenAmount(directSellQuote!, receiveDecimals)} ${receiveSymbol}, at least ${minimumLine}. Cashing out: ~${formatTokenAmount(route.expectedReturn, receiveDecimals)} ${receiveSymbol}.`
@@ -921,9 +929,9 @@ export function CashOutPanel({
             (isConnected &&
               (cashOutCount <= 0n ||
                 exceedsBalance ||
-                !route ||
+                !bestRoute ||
                 directSellLoading ||
-                route.expectedReturn <= 0n))
+                bestRoute.minimumReturn <= 0n))
           }
           className="btn-primary min-h-[44px] px-5 text-sm"
         >
