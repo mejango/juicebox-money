@@ -1829,3 +1829,18 @@ Seven component tests passed, including payout and allowance rows with distinct 
 ### Review
 
 All seven project display tests passed. The final desktop and phone measurements will be checked against production.
+
+## Plan refinement
+
+- **Objective:** Label the payout recipient amount column “Available”.
+- **System fit:** FundsTab renders this single heading for every chain.
+- **Reuse and simplicity:** Change the existing table header text.
+- **Evidence and unknowns:** The screenshot matches the sole “Before fees” header in the project.
+- **Verification:** Inspect the diff and run the focused treasury tests.
+- **Resource budget:** One UI string and the existing component test suite.
+
+- [x] Verify the heading.
+
+### Review
+
+Confirmed the payout table renders “Available”. All seven project display tests passed.

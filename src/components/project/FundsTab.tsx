@@ -659,7 +659,7 @@ function PayoutsTable({
           <tr className="text-left text-xs text-smoke-500">
             <th className="pb-1.5 font-normal">Recipient</th>
             <th className="pb-1.5 text-right font-normal">Share</th>
-            <th className="pb-1.5 text-right font-normal">Before fees</th>
+            <th className="pb-1.5 text-right font-normal">Available</th>
           </tr>
         </thead>
         <tbody className="text-ink">
