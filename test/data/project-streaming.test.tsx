@@ -16,7 +16,7 @@ vi.mock('@/lib/project-route.server', () => ({
   resolveProjectRouteCached: async () => ({ chainId: 1, projectId: 7, handle: null, verifiedAuthority: null, verifiedIsRevnet: null }),
   projectRouteSnapshot: (route: unknown) => route,
 }))
-vi.mock('@/lib/project-link-preview', () => ({ getProjectLinkPreview: vi.fn(), projectPreviewSlogan: vi.fn(), previewVersion: vi.fn() }))
+vi.mock('@/lib/project-link-preview', () => ({ getProjectLinkPreview: vi.fn(async () => null), projectPreviewSlogan: vi.fn(), previewVersion: vi.fn(() => '1-0') }))
 vi.mock('@/lib/bendystraw', async original => ({
   ...await original<typeof import('@/lib/bendystraw')>(),
   getRevnetOperatorCandidates: async () => [],

@@ -17,6 +17,7 @@ import type { ProjectMetadata } from '@/lib/project-server-data'
 import type { ResolvedProjectRoute } from '@/lib/project-route.server'
 import { formatDate, ipfsUrl, projectLogoUrl } from '@/lib/format'
 import { toUrn } from '@/lib/urn'
+import { getProjectLinkPreview, previewVersion } from '@/lib/project-link-preview'
 
 type MetadataSectionProps = { project: BsProject; metadata: ProjectMetadata | null | Promise<ProjectMetadata | null> }
 /** Escaped, hydration-safe fallback while the browser sanitizer initializes. */
@@ -180,7 +181,13 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
         ) : null}
         {/* Header */}
         <header className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
-          <CopyProjectAuditPrompt urn={toUrn(urn.chainId, urn.projectId)} />
+          <CopyProjectAuditPrompt
+            urn={toUrn(urn.chainId, urn.projectId)}
+            share={{
+              path: urn.handle ? `/@${encodeURIComponent(urn.handle)}` : `/${toUrn(urn.chainId, urn.projectId)}`,
+              version: getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null).then(previewVersion),
+            }}
+          />
           <ProjectLogoWithFallback
             name={name}
             logoUri={logoUri}
