@@ -1814,3 +1814,18 @@ The two-chain component test verifies distinct payout amounts, recipients and al
 ### Review
 
 Seven component tests passed, including payout and allowance rows with distinct Ethereum and Base data. The recipient table now occupies the row beneath the chain and limit. The public desktop and mobile check follows deployment.
+
+## Plan refinement
+
+- **Objective:** Give the chain, amount and recipient table more vertical space.
+- **System fit:** FundsTab owns both treasury summaries and the payout table.
+- **Reuse and simplicity:** Adjust the two existing spacing utilities.
+- **Evidence and unknowns:** The live gaps measure 4px and 8px. Use 8px and 16px for clearer grouping.
+- **Verification:** Run the treasury tests and measure both gaps in the deployed page on desktop and phone.
+- **Resource budget:** Limit production edits to the two layout classes.
+
+- [ ] Check the desktop and mobile spacing.
+
+### Review
+
+All seven project display tests passed. The final desktop and phone measurements will be checked against production.

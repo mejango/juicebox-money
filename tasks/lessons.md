@@ -190,3 +190,5 @@ For ruleset summary actions, use the selected ruleset's rate to decide whether a
 When a treasury view summarizes multiple deployments, show the selected token’s values, recipients, and allowance permissions from each deployment’s own snapshot. A display filter should not be required to discover another chain’s funds.
 
 For treasury payout and allowance summaries, verify the vertical order within each chain row as well as the order between sections. The chain name, value and full-width recipient table each belong on their own line at desktop and mobile widths.
+
+For a treasury chain row, give the value 8px below the chain and the table 16px below the value. Measure both gaps on desktop and mobile.

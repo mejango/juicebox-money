@@ -620,7 +620,7 @@ function missingSnapshotLabel(result: ChainFundsResult) {
 function ChainLimit({ result, lines }: { result: ChainFundsResult; lines: 'payoutLines' | 'allowanceLines' }) {
   const snapshot = result.snapshot
   return (
-    <dl className="space-y-1">
+    <dl className="space-y-2">
       <dt className="flex items-center gap-2 text-sm text-smoke-700">
         <ChainIcon chainId={result.chainId} size={16} />{chainName(result.chainId)}
       </dt>
@@ -653,7 +653,7 @@ function PayoutsTable({
   }
 
   return (
-    <div className="mt-2 min-w-0 overflow-x-auto">
+    <div className="mt-4 min-w-0 overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-smoke-500">
