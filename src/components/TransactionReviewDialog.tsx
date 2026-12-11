@@ -642,7 +642,7 @@ function ReviewModal({
           ) : null}
           {/* The project's own words, set apart from what the payer entered. */}
           {model.context.map((row, index) => (row as { notice?: boolean }).notice ? (
-            <figure key={index} data-review-notice className="mb-4 rounded-r-lg border-l-4 border-bluebs-300 bg-white/60 px-4 py-3 text-sm">
+            <figure key={index} data-review-notice className="mb-4 border-l-2 border-bluebs-300 px-4 py-1 text-sm">
               <figcaption className="text-xs text-smoke-500">{row.label}</figcaption>
               <blockquote className="mt-1 whitespace-pre-line break-words italic text-ink">{row.value}</blockquote>
             </figure>

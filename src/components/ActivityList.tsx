@@ -145,8 +145,8 @@ function ActivityChainFilter({ chains, selected, onChange }: {
     <ActivityFilterMenu name="Chain" label={chain === null ? 'All chains' : displayChainName(chain)} iconOnly={chain === null}
       icon={chain === null
         // All chains: every icon, overlapped, the leftmost on top.
-        ? <span className="flex shrink-0 -space-x-1.5">{chains.map((id, index) => (
-            <ChainIcon key={id} chainId={id} size={18} className="relative ring-2 ring-bone" style={{ zIndex: chains.length - index }} />
+        ? <span className="flex shrink-0 -space-x-1">{chains.map((id, index) => (
+            <ChainIcon key={id} chainId={id} size={18} className="relative ring-2 ring-white" style={{ zIndex: chains.length - index }} />
           ))}</span>
         : <ChainIcon chainId={chain} size={18} className="shrink-0" />}>
       {close => (
