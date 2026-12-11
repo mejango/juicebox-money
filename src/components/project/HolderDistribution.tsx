@@ -10,6 +10,7 @@ import { AddressText } from '@/components/ui/AddressLabel'
 import { byChainOrder } from '@/lib/chainDisplay'
 import { donutSlicePath } from '@/lib/donut'
 import { compactTokenTotal, formatTokenAmount } from '@/lib/format'
+import { replaceProjectTabHash } from '@/components/project/Tabs'
 
 export type AggregatedHolder = {
   address: string
@@ -74,11 +75,14 @@ export function OwnersDonut({
   total,
   countLabel,
   tokenUnit,
+  isRevnet,
 }: {
   holders: AggregatedHolder[]
   total: bigint
   countLabel: string
   tokenUnit: string
+  /** Revnet holders are "owners"; every other project's are "holders". */
+  isRevnet: boolean
 }) {
   const [activeHolder, setActiveHolder] = useState<AggregatedHolder | null>(null)
   const drawable = holders.filter(holder => holder.balance > 0n).reverse()
@@ -143,7 +147,7 @@ export function OwnersDonut({
           textAnchor="middle"
           className="fill-smoke-500 text-[11px] uppercase tracking-wide"
         >
-          owners
+          {isRevnet ? 'owners' : 'holders'}
         </text>
       </svg>
       {activeHolder ? (
@@ -173,11 +177,13 @@ export function HolderDistributionCard({
   projectId,
   suckerGroupId,
   chains: listed,
+  isRevnet,
 }: {
   chainId: JBChainId
   projectId: number
   suckerGroupId: string | null
   chains: [number, number][]
+  isRevnet: boolean
 }) {
   // Same per-deployment read as the Tokens tab, so the two always agree.
   const { deployments: chains, pending } = useLinkedDeployments([chainId, projectId], listed)
@@ -190,7 +196,16 @@ export function HolderDistributionCard({
   const exact = !!data && data.totalCount <= data.items.length
   return (
     <div className="card p-5">
-      <span className="field-label">Holders</span>
+      <div className="flex items-center justify-between gap-3">
+        <span className="field-label">Holders</span>
+        <button
+          type="button"
+          onClick={() => replaceProjectTabHash(isRevnet ? '#owners' : '#tokens')}
+          className="text-xs font-medium text-bluebs-600 hover:underline"
+        >
+          View token info
+        </button>
+      </div>
       {pending || isLoading ? (
         <Skeleton className="mx-auto mt-4 aspect-square w-full max-w-[220px] rounded-full" />
       ) : (
@@ -200,6 +215,7 @@ export function HolderDistributionCard({
             total={total}
             countLabel={exact ? String(holders.length) : `${holders.length}+`}
             tokenUnit={projectToken?.symbol || 'tokens'}
+            isRevnet={isRevnet}
           />
         </div>
       )}

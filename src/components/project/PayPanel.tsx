@@ -1955,7 +1955,7 @@ export function PayPanel({
                 }}
                 className="text-xs font-medium text-bluebs-600 hover:underline"
               >
-                All →
+                See all
               </button>
             </div>
             <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
