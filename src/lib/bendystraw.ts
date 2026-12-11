@@ -205,6 +205,8 @@ type BsTokenBalance = {
   balance: string
   /** `balance` at the token's latest indexed USD rate. 18-dec. */
   balanceUsd: string
+  /** Payments received in this token, raw in its decimals. Read with the project fields only. */
+  volume?: string
 }
 
 export type BsSearchProject = BsProject & {
@@ -215,7 +217,7 @@ const PROJECT_FIELDS = `
   projectId chainId version name logoUri projectTagline volume volumeUsd balance
   paymentsCount contributorsCount createdAt suckerGroupId token tokenSymbol
   decimals currency isRevnet owner metadataUri accountingTokenCount balanceUsd
-  projectTokenBalances { items { token tokenSymbol decimals balance balanceUsd } }
+  projectTokenBalances { items { token tokenSymbol decimals balance balanceUsd volume } }
 `
 
 const PROJECTS_BY_FILTER_QUERY = `query ProjectsByFilter($where: projectFilter!, $limit: Int!) {
@@ -1454,9 +1456,9 @@ export function suckerGroupAccountingToken(
 }
 
 /**
- * What each deployment raised: USD always, and the raw amount with its symbol
- * only for a deployment that accepts one token. The indexer adds every payment
- * to one `volume`, so above one token that sum has no unit.
+ * What each deployment raised: USD always, and the raw amount in each token it
+ * was paid in. The project's own `volume` adds every token together, so above
+ * one token the per-token rows are read instead.
  */
 export function raisedByChainRows(
   deployments: readonly Pick<
@@ -1467,16 +1469,20 @@ export function raisedByChainRows(
     | 'tokenSymbol'
     | 'decimals'
     | 'accountingTokenCount'
+    | 'projectTokenBalances'
   >[],
 ) {
   return deployments.map(row => ({
     chainId: row.chainId,
     usd: row.volumeUsd || '0',
-    ...((row.accountingTokenCount ?? 1) <= 1 && {
-      volume: row.volume || '0',
-      symbol: row.tokenSymbol,
-      decimals: row.decimals,
-    }),
+    tokens: (row.accountingTokenCount ?? 1) <= 1
+      ? row.tokenSymbol && row.decimals != null
+        ? [{ volume: row.volume || '0', symbol: row.tokenSymbol, decimals: row.decimals }]
+        : []
+      : (row.projectTokenBalances?.items ?? []).flatMap(token =>
+          token.volume && BigInt(token.volume) !== 0n
+            ? [{ volume: token.volume, symbol: token.tokenSymbol ?? 'tokens', decimals: token.decimals }]
+            : []),
   }))
 }
 

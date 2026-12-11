@@ -25,7 +25,8 @@ function deferred<T>() {
 let host: HTMLDivElement | undefined
 let root: Root | undefined
 let queries: QueryClient | undefined
-const values = () => Array.from(host!.querySelectorAll('dd')).map(row => row.textContent)
+// A loading value is a shimmer labelled "Loading".
+const values = () => Array.from(host!.querySelectorAll('dd')).map(row => row.querySelector('[aria-label="Loading"]') ? 'Loading' : row.textContent)
 async function waitFor(check: () => void) {
   await vi.waitFor(async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
@@ -46,7 +47,7 @@ describe('wallet balance query recovery', () => {
       root = createRoot(host!)
       root.render(<QueryClientProvider client={queries!}><WalletBalances address={ACCOUNT} chainId={1} /></QueryClientProvider>)
     })
-    expect(values()).toEqual(['Loading…', 'Loading…'])
+    expect(values()).toEqual(['Loading', 'Loading'])
     await act(async () => { native.reject(new Error('RPC unavailable')); usdc.resolve(0n) })
     await waitFor(() => expect(values()).toEqual(['Unavailable', '0 USDC']))
 
@@ -54,7 +55,7 @@ describe('wallet balance query recovery', () => {
     reads.native.mockReturnValueOnce(recoveredNative.promise)
     let nativeRetry!: Promise<void>
     await act(async () => { nativeRetry = queries!.refetchQueries({ queryKey: ['wallet-native', ACCOUNT, 1] }) })
-    await waitFor(() => expect(values()).toEqual(['Loading…', '0 USDC']))
+    await waitFor(() => expect(values()).toEqual(['Loading', '0 USDC']))
     await act(async () => { recoveredNative.resolve({ value: 0n }); await nativeRetry })
     await waitFor(() => expect(values()).toEqual(['0 ETH', '0 USDC']))
 

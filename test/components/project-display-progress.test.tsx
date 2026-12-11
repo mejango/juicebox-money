@@ -149,22 +149,22 @@ describe('project display request dependencies', () => {
     // The ready chain's reads settle in their own time under a loaded run.
     for (let attempt = 0; attempt < 100 && !text().includes('1 ETH'); attempt++) await flush()
     expect(text()).toContain('1 ETH')
-    expect(text()).toContain('Loading…')
+    expect(text()).toContain('"aria-label":"Loading"')
     for (const section of renderer!.root.findAllByType('section')) {
       const [ready, pending] = section.findAllByType('li')
       expect(ready.findByType('dd').children).toContain('None')
-      expect(pending.findByType('dd').children).toContain('Loading…')
+      expect(pending.findByType('dd').findAll(node => node.props['aria-label'] === 'Loading')).not.toHaveLength(0)
     }
-    expect(text()).toContain('Verified balance so far')
+    // Still loading reads as plain Balance with a shimmer, not a partial total.
+    expect(text()).not.toContain('Verified balance so far')
     expect(text()).toContain('Distribution controls')
-    expect(text()).toContain('—')
     // The home contexts used by descriptors and snapshot are fetched once.
     expect(
       reads.contexts.mock.calls.filter(([, args]) => args.chainId === 1),
     ).toHaveLength(1)
     await act(async () => finish([context]))
     await flush()
-    expect(text()).not.toContain('Loading…')
+    expect(text()).not.toContain('"aria-label":"Loading"')
     expect(text()).not.toContain('Verified balance so far')
   })
 

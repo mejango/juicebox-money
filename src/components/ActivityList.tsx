@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type TouchEvent,
 } from 'react'
 import { formatUnits } from 'viem'
 import { mergeCrossChainActivityGroups, SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
@@ -474,6 +475,39 @@ function Row({
   )
 }
 
+/** Hold this long without moving before the feed takes over a touch scroll. */
+const DWELL_MS = 250
+/** Movement within this many pixels still counts as holding still. */
+const DWELL_SLOP_PX = 8
+
+/**
+ * Touch handlers for a phone-sized inner scroller. A swipe scrolls the page;
+ * press and hold first and the list scrolls instead. The element styles
+ * `data-armed` as scrollable, and each new touch starts unarmed again.
+ */
+function useDwellToScroll() {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const cancel = () => { clearTimeout(timer.current); start.current = null }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return {
+    onTouchStart: (event: TouchEvent<HTMLElement>) => {
+      const element = event.currentTarget
+      const touch = event.touches[0]
+      cancel()
+      delete element.dataset.armed
+      start.current = { x: touch.clientX, y: touch.clientY }
+      timer.current = setTimeout(() => { element.dataset.armed = '' }, DWELL_MS)
+    },
+    onTouchMove: (event: TouchEvent<HTMLElement>) => {
+      const touch = event.touches[0]
+      if (start.current && Math.hypot(touch.clientX - start.current.x, touch.clientY - start.current.y) > DWELL_SLOP_PX) cancel()
+    },
+    onTouchEnd: cancel,
+    onTouchCancel: cancel,
+  }
+}
+
 export function ActivityList({
   events,
   chainId,
@@ -503,6 +537,7 @@ export function ActivityList({
   /** Successful server read time (epoch ms), including a verified empty page. */
   initialEventsUpdatedAt?: number
 }) {
+  const dwellToScroll = useDwellToScroll()
   const feed = useLiveFeed({
     initial: events,
     initialTotal: total ?? events.length,
@@ -609,7 +644,8 @@ export function ActivityList({
       {header}
       {visible.length ? (
         // The desktop cap sets the list’s natural size. A taller tab stretches its grid row past that cap.
-        <ul className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
+        // On phones a swipe scrolls the page; press and hold first to scroll the feed itself.
+        <ul {...dwellToScroll} className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] max-[800px]:overflow-y-hidden max-[800px]:data-armed:overflow-y-auto min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
           {mergeCrossChainGroups(visible).map(({ group, chains }) => (
             <Row
               key={group[0].id}

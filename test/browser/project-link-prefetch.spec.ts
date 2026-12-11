@@ -107,19 +107,9 @@ test('Latest activity opens its project and shows feedback while the route is pe
   await project.click({ modifiers: ['ControlOrMeta'] })
   await expect(page.locator('html')).toHaveAttribute('data-project-click-handled', 'false')
 
-  let release!: () => void
-  const paused = new Promise<void>(resolve => { release = resolve })
-  await page.route(url => url.pathname === path, async route => {
-    await paused
-    await route.continue()
-  })
-  try {
-    // Row padding used to highlight on hover without opening anything.
-    await row.click({ position: { x: 6, y: 6 } })
-    await expect(row.getByText('Opening Browser Fixture Project…')).toBeVisible()
-  } finally {
-    release()
-  }
+  // Row padding used to highlight on hover without opening anything. The name never turns into a status line.
+  await row.click({ position: { x: 6, y: 6 } })
+  await expect(row.getByText(/^Opening /)).toHaveCount(0)
   await expect(page).toHaveURL(url => url.pathname === path)
   await expect(page.getByRole('heading', { name: 'Browser Fixture Project', exact: true })).toBeVisible()
 

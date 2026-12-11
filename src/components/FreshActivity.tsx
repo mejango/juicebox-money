@@ -1,6 +1,5 @@
 'use client'
 
-import { useLinkStatus } from 'next/link'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
 import { useProjectTokenUnit } from '@/hooks/useProjectTokenUnit'
@@ -69,11 +68,6 @@ export function FreshActivity({
   )
 }
 
-function ProjectName({ name }: { name: string }) {
-  const { pending } = useLinkStatus()
-  return <span aria-live="polite">{pending ? `Opening ${name}…` : name}</span>
-}
-
 function Row({
   group,
   eagerLogo,
@@ -129,7 +123,7 @@ function Row({
             projectHint={projectHint}
             className="mt-1 block min-w-0 truncate text-sm font-medium activity-project-link text-bluebs-600 hover:underline"
           >
-            <ProjectName name={name} />
+            {name}
           </ProjectLink>
           {parts.attribution && (
             <p className="mt-1 break-words text-[13px] leading-relaxed text-ink [&_a]:relative [&_a]:z-10">{parts.attribution}</p>

@@ -218,7 +218,8 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
 
   if (!hydrated) return null
   if (!rows.length && !recovery && !open) {
-    if (pending.isPending) return <p className="mb-5 text-sm text-smoke-500" role="status"><LoadingText text="Loading pending payments…" /></p>
+    // ponytail: nothing to show while the check runs; most projects have no pending payments.
+    if (pending.isPending) return null
     return pending.error || error ? <p className="mb-5 text-sm text-smoke-500" role="status">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void pending.refetch()}>Retry</button></p> : null
   }
   const reviewedRows: TxConfirmRow[] = (calls ?? []).flatMap(call => {
