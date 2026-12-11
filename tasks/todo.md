@@ -1767,3 +1767,19 @@ A read-only production browser showed “Unavailable” for both example SOS hol
 ### Review
 
 Confirmed the original mixed order on live SOS at 0.11 ETH. Component checks cover the connector after selection, optional items appearing below selected items, and removal of the connector when the token quote disappears. Type-check passed.
+
+## Plan refinement
+
+- **Objective:** Hide the reserved-recipient edit button at a zero reserved rate and give payout-split editing space below the recipient list, and put the full data hook entry after the surplus and hook-use flags.
+- **System fit:** The current selected ruleset supplies the chain-specific rate. The existing split editor owns authorization, Owner-tab deep links and pending transaction recovery.
+- **Reuse and simplicity:** Use the selected metadata for the ordinary trigger and match the reserved editor’s existing spacing below each payout list. Positive rate supports adding the first recipient.
+- **Evidence and unknowns:** The current Rulesets summary shows “None” at zero but mounts a separate edit trigger regardless of rate. Historical and upcoming rules are already read-only.
+- **Verification:** Exercise zero and positive rates with empty recipients and the real editor entry, verify payout list spacing and hook row order with its links and description, run CI and view live SOS read-only.
+- **Resource budget:** Scope the change to the two Rulesets summary controls and existing component tests. Reuse current ruleset reads and authority checks.
+
+- [x] Implement and verify both summary states.
+- [ ] Release through CI and inspect the public ruleset.
+
+### Review
+
+The Rulesets and split-editor tests verify positive and zero rates, existing owner links, two payout recipients and the final hook row. The client type check and focused lint passed.

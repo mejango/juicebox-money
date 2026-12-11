@@ -505,10 +505,8 @@ export function dataHookRows(m: JBRulesetWithMetadata["metadata"], chainId: JBCh
   return [
     {
       section: "Other rules",
-      label: "Data hook",
-      value: identity.name,
-      address: none ? undefined : dataHook,
-      hint: identity.description,
+      label: "Cash outs use total surplus",
+      value: m.scopeCashOutsToLocalBalances ? "No, this chain only" : "Yes",
     },
     {
       section: "Other rules",
@@ -522,8 +520,10 @@ export function dataHookRows(m: JBRulesetWithMetadata["metadata"], chainId: JBCh
     },
     {
       section: "Other rules",
-      label: "Cash outs use total surplus",
-      value: m.scopeCashOutsToLocalBalances ? "No, this chain only" : "Yes",
+      label: "Data hook",
+      value: identity.name,
+      address: none ? undefined : dataHook,
+      hint: identity.description,
     },
   ];
 }
@@ -1083,12 +1083,13 @@ export function RulesetsTab({
                     <SkeletonTable rows={3} columns={2} className="mt-3" />
                   )}
                   {isCurrent && rulesetId > 0 ? (
-                    <div className="mt-3">
+                    <div className="mt-3 empty:hidden">
                       <EditSplitsFlow
                         chainId={chainId}
                         projectId={projectId}
                         groupId={RESERVED_TOKEN_SPLIT_GROUP_ID}
                         title="reserved recipients"
+                        showTrigger={selected.data.metadata.reservedPercent > 0}
                         rulesetId={BigInt(rulesetId)}
                         chains={projectChains}
                         openOnHash={editReservedSplitsHash(false)}
@@ -1153,14 +1154,16 @@ export function RulesetsTab({
                           chainId={chainId}
                         />
                         {isCurrent && rulesetId > 0 ? (
-                          <EditSplitsFlow
-                            chainId={chainId}
-                            projectId={projectId}
-                            groupId={payoutSplitGroupId(ctx.token)}
-                            title={`${ctx.symbol} payout splits`}
-                            ownerMustSendPayouts={selected.data.metadata.ownerMustSendPayouts}
-                            rulesetId={BigInt(rulesetId)}
-                          />
+                          <div className="mt-3 empty:hidden">
+                            <EditSplitsFlow
+                              chainId={chainId}
+                              projectId={projectId}
+                              groupId={payoutSplitGroupId(ctx.token)}
+                              title={`${ctx.symbol} payout splits`}
+                              ownerMustSendPayouts={selected.data.metadata.ownerMustSendPayouts}
+                              rulesetId={BigInt(rulesetId)}
+                            />
+                          </div>
                         ) : null}
                       </div>
                     ) : null}

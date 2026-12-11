@@ -517,6 +517,7 @@ export function EditSplitsFlow({
   isRevnet = false,
   chains = [],
   openOnHash,
+  showTrigger = true,
 }: {
   chainId: JBChainId
   projectId: number
@@ -528,6 +529,7 @@ export function EditSplitsFlow({
   chains?: readonly (readonly [number, number])[]
   /** Opens the editor, in view, when the URL reaches this hash. */
   openOnHash?: string
+  showTrigger?: boolean
 }) {
   const { isConnected, address } = useWallet()
   const queryClient = useQueryClient()
@@ -662,6 +664,7 @@ export function EditSplitsFlow({
       chains={chains}
       onPending={() => void refreshPending()}
       openOnHash={openOnHash}
+      showTrigger={showTrigger}
     />
   )
 }
@@ -678,6 +681,7 @@ function EditSplitsModal({
   chains,
   onPending,
   openOnHash,
+  showTrigger,
 }: {
   chainId: JBChainId
   projectId: number
@@ -690,6 +694,7 @@ function EditSplitsModal({
   chains: readonly (readonly [number, number])[]
   onPending: () => void
   openOnHash?: string
+  showTrigger: boolean
 }) {
   const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
   const queryClient = useQueryClient()
@@ -964,6 +969,7 @@ function EditSplitsModal({
   }) : []
 
   if (!open) {
+    if (!showTrigger) return null
     return (
       <button
         onClick={() => setOpen(true)}
