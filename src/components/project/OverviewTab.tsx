@@ -185,7 +185,7 @@ export function OverviewTab({
         <FundingChart suckerGroupId={suckerGroupId} chains={chains} />
       )}
 
-      <HolderDistributionCard chainId={chainId} projectId={projectId} suckerGroupId={suckerGroupId} chains={chains} />
+      <HolderDistributionCard chainId={chainId} projectId={projectId} suckerGroupId={suckerGroupId} chains={chains} isRevnet={isRevnet} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TokenPanel chainId={chainId} projectId={projectId} />

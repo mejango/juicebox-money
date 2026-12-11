@@ -1063,7 +1063,7 @@ describe('a checkout whose items change at the same total', () => {
       expect(document.querySelector<HTMLInputElement>('input[aria-label="Amount"]')?.value).toBe('0.001')
       expect(document.body.textContent).not.toContain('Amount due')
       expect(document.body.textContent).not.toContain('1 item')
-      await click('All →')
+      await click('See all')
       expect(window.location.hash).toBe('#shop')
     })
 
@@ -1083,7 +1083,7 @@ describe('a checkout whose items change at the same total', () => {
       const cart = await withCart({ data: {}, isLoading: false }, false)
       await act(async () => cart.setQuantity(1, 1, undefined, USDC))
       expect(document.querySelector('[data-nft-checkout-tier="1"]')).toBeNull()
-      expect(document.body.textContent).not.toContain('All →')
+      expect(document.body.textContent).not.toContain('See all')
       expect(document.body.textContent).toContain('No directly accepted payment token has a verified price feed')
     })
   })
