@@ -582,7 +582,7 @@ export function FundsTab({
             const snapshot = result.snapshot
             const activeLine = snapshot?.payoutLines.find(line => line.remaining > 0n) ?? snapshot?.payoutLines[0]
             return (
-              <li key={`${result.chainId}:${result.projectId}`} className="min-w-0 py-4 first:pt-0 sm:grid sm:grid-cols-3 sm:gap-x-4">
+              <li key={`${result.chainId}:${result.projectId}`} className="min-w-0 py-4 first:pt-0">
                 <ChainLimit result={result} lines="payoutLines" />
                 {snapshot?.payoutLines.some(line => line.amount > 0n) ? (
                   <PayoutsTable chainId={snapshot.chainId} splits={snapshot.splits} activeLine={activeLine} ctx={snapshot.ctx} tokenSymbol={snapshot.tokenSymbol} />
@@ -620,14 +620,14 @@ function missingSnapshotLabel(result: ChainFundsResult) {
 function ChainLimit({ result, lines }: { result: ChainFundsResult; lines: 'payoutLines' | 'allowanceLines' }) {
   const snapshot = result.snapshot
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:justify-start">
-      <span className="inline-flex items-center gap-2 text-sm text-smoke-700">
+    <dl className="space-y-1">
+      <dt className="flex items-center gap-2 text-sm text-smoke-700">
         <ChainIcon chainId={result.chainId} size={16} />{chainName(result.chainId)}
-      </span>
-      <span className="text-sm font-medium text-ink">
+      </dt>
+      <dd className="text-sm font-medium text-ink">
         {snapshot ? remainingLabel(snapshot[lines], snapshot.ctx, snapshot.tokenSymbol) : missingSnapshotLabel(result)}
-      </span>
-    </div>
+      </dd>
+    </dl>
   )
 }
 
@@ -653,7 +653,7 @@ function PayoutsTable({
   }
 
   return (
-    <div className="mt-2 min-w-0 overflow-x-auto sm:col-span-2 sm:mt-0">
+    <div className="mt-2 min-w-0 overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-smoke-500">

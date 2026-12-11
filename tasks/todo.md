@@ -1799,3 +1799,18 @@ The Rulesets and split-editor tests verify positive and zero rates, existing own
 ### Review
 
 The two-chain component test verifies distinct payout amounts, recipients and allowances, including that only the authorized Base project shows the withdrawal action. Pending reads remain visible in both sections. All 22 focused treasury, authority and distribution tests, TypeScript and scoped lint passed.
+
+## Plan refinement
+
+- **Objective:** Place each chain’s payout limit below its name and the full-width recipient table beneath both at every screen width. Show each surplus allowance directly below its chain.
+- **System fit:** Change the shared limit heading and the payout row layout within FundsTab. The deployed snapshot, local split authority and distribution flow are already verified.
+- **Reuse and simplicity:** Use ordinary block flow and the existing chain limit component and table.
+- **Evidence and unknowns:** Desktop uses a three-column grid. The heading uses a wrapping horizontal flex layout at every width.
+- **Verification:** Exercise the real component and measure chain, value and table boxes on desktop and mobile before and after release.
+- **Resource budget:** Keep the change confined to existing utilities and a focused regression, then use the normal client release checks.
+
+- [ ] Verify chain names, values and recipient tables read from top to bottom at both widths.
+
+### Review
+
+Seven component tests passed, including payout and allowance rows with distinct Ethereum and Base data. The recipient table now occupies the row beneath the chain and limit. The public desktop and mobile check follows deployment.
