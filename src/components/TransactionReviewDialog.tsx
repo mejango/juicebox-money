@@ -612,7 +612,7 @@ function ReviewModal({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {model.context.length ? (
             <dl data-review-context className="mb-4 grid text-sm">
-              {model.context.map((row, index) => (
+              {model.context.map((row, index) => (row as { notice?: boolean }).notice ? null : (
                 <Fragment key={index}>
                   <dt className="text-xs text-smoke-500 not-first:mt-3">{row.label}</dt>
                   <dd className={`min-w-0 text-ink ${row.mono ? 'break-all font-mono text-xs' : 'break-words'} ${row.strong ? 'font-medium' : ''}`}>
@@ -640,6 +640,13 @@ function ReviewModal({
               ))}
             </dl>
           ) : null}
+          {/* The project's own words, set apart from what the payer entered. */}
+          {model.context.map((row, index) => (row as { notice?: boolean }).notice ? (
+            <figure key={index} data-review-notice className="mb-4 border-l-2 border-bluebs-300 px-4 py-1 text-sm">
+              <figcaption className="text-xs text-smoke-500">{row.label}</figcaption>
+              <blockquote className="mt-1 whitespace-pre-line break-words italic text-ink">{row.value}</blockquote>
+            </figure>
+          ) : null)}
           <div className="rounded-xl border border-bluebs-100 bg-bluebs-25 px-4 py-3">
             <p
               id={descriptionId}

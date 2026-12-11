@@ -1,4 +1,5 @@
 import Image, { type StaticImageData } from 'next/image'
+import type { CSSProperties } from 'react'
 import arbitrumIcon from '@/assets/chains/arbitrum.svg'
 import baseIcon from '@/assets/chains/base.svg'
 import mainnetIcon from '@/assets/chains/mainnet.svg'
@@ -27,10 +28,12 @@ export function ChainIcon({
   size = 18,
   className = '',
   standalone = false,
+  style,
 }: {
   chainId: number
   size?: number
   className?: string
+  style?: CSSProperties
   standalone?: boolean
 }) {
   const src = CHAIN_ICON[chainId]
@@ -47,6 +50,7 @@ export function ChainIcon({
       width={size}
       height={size}
       className={`inline-block rounded-full ${className}`}
+      style={style}
     />
   )
 }

@@ -388,7 +388,7 @@ describe('a payment reviewed for one account', () => {
     await reviewPayment('1', notice)
     await waitUntil(() => wallet.openReviews > 0)
     const [model] = wallet.requestReview.mock.calls[0] as unknown as [{ context: { label: string; value: string; strong?: boolean }[] }]
-    expect(model.context).toContainEqual({ label: 'Project notice', value: notice, strong: true })
+    expect(model.context).toContainEqual({ label: 'Project notice', value: notice, notice: true })
     expect(model.context[0]).toMatchObject({ label: 'Send', strong: true })
     expect(wallet.writeContract).not.toHaveBeenCalled()
   })

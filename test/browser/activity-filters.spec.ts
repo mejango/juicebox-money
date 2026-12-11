@@ -27,13 +27,21 @@ for (const width of [390, 1280]) {
       return route.continue()
     })
     await page.goto('/eth:1')
-    if (width < 800) await page.getByRole('tab', { name: 'Activity', exact: true }).click()
+    if (width < 800) {
+      // A tap before hydration is lost; retry until the tab reports itself selected.
+      const activityTab = page.getByRole('tab', { name: 'Activity', exact: true })
+      await expect(async () => {
+        await activityTab.click()
+        await expect(activityTab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
+      }).toPass()
+    }
     await expect(page.getByRole('heading', { name: 'Latest' })).toBeVisible()
     // Advance the real feed's first polling window after its initial server-rendered page.
     await page.clock.setFixedTime(new Date(Date.now() + 60_000))
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     const trigger = page.locator('summary[aria-label^="Chain:"]')
-    await expect(trigger).toHaveText('All chains')
+    await expect(trigger).toHaveAttribute('aria-label', 'Chain: All chains')
+    await expect(trigger.locator('img')).toHaveCount(4)
     await trigger.evaluate(element => element.scrollIntoView({ block: 'center' }))
     await trigger.click()
     const group = page.getByRole('group', { name: 'Filter activity by chain' })
@@ -64,7 +72,8 @@ for (const width of [390, 1280]) {
     await expect(group).toBeHidden()
     await trigger.click()
     await group.getByRole('button', { name: 'All chains' }).click()
-    await expect(trigger).toHaveText('All chains')
+    await expect(trigger).toHaveAttribute('aria-label', 'Chain: All chains')
+    await expect(trigger.locator('img')).toHaveCount(4)
     await expect(page.getByText('created the project', { exact: false }).first()).toBeVisible()
     if (width === 1280) {
       // Give the fixture a tall details column without depending on a specific project's metadata.

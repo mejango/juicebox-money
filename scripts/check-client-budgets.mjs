@@ -135,7 +135,9 @@ const budgets = {
   // (light pages back to 222 KiB): measured just over 1993.0 KiB locally.
   allScripts: 1999 * KIB,
   largestChunk: 400 * KIB,
-  styles: 20 * KIB,
+  // The pay review's project notice box and the overlapped chain icons on the activity filter measured
+  // 20.0 KiB locally and just over it in Linux CI.
+  styles: 20.5 * KIB,
 }
 
 const distDir = resolve(process.env.NEXT_DIST_DIR || '.next')
