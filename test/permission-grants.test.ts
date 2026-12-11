@@ -42,29 +42,22 @@ const holder = (
 })
 
 describe('aggregateGrants', () => {
-  it('flags a grant whose grantor is no longer the project authority', () => {
-    const [dead] = aggregateGrants(
-      [holder(FORMER, [24, 26])] as never[],
-      DEPLOYMENTS,
-      authorityRows(),
-    )
-    expect(dead.live).toBe(false)
-
-    const [alive] = aggregateGrants(
-      [holder(OWNER, [24, 26])] as never[],
-      DEPLOYMENTS,
-      authorityRows(),
-    )
-    expect(alive.live).toBe(true)
+  it('omits grants from unrelated accounts and grants on chains with an unknown owner', () => {
+    const indexed = [holder(FORMER, [24]), holder(FORMER, [1], 1, { wildcard: true })] as never[]
+    expect(aggregateGrants(indexed, DEPLOYMENTS, authorityRows())).toEqual([])
+    expect(aggregateGrants(indexed, DEPLOYMENTS, [])).toEqual([])
   })
 
-  it('stays live when any chain still carries the current authority’s grant', () => {
+  it('only uses the current owner’s rows for each chain when showing or editing an operator', () => {
     const [grant] = aggregateGrants(
-      [holder(FORMER, [24]), holder(OWNER, [24], 1)] as never[],
+      [holder(FORMER, [24]), holder(FORMER, [1], 1), holder(OWNER, [26], 1)] as never[],
       DEPLOYMENTS,
       authorityRows(),
     )
-    expect(grant.live).toBe(true)
+    expect(grant.rows).toHaveLength(1)
+    expect(grant.union).toEqual([26])
+    expect(permissionIdsOnChain(grant, 1)).toEqual([26])
+    expect(permissionIdsOnChain(grant, 8453)).toEqual([])
   })
 
   // The union alone claims powers the operator may hold on exactly one chain.
@@ -132,8 +125,8 @@ describe('a revnet operator grant', () => {
   // /eth:3 read Inactive while REVOwner.isOperatorOf was true: REVOwner grants, the operator holds.
   it('is live because REVOwner, the JBProjects owner, granted it', () => {
     const operator = holder(REV_OWNER, [24], 8453, { isRevnetOperator: true })
-    expect(aggregateGrants([operator] as never[], DEPLOYMENTS, rows)[0].live).toBe(false)
-    expect(aggregateGrants([operator] as never[], DEPLOYMENTS, projectOwnerRows(rows, true))[0].live).toBe(true)
+    expect(aggregateGrants([operator] as never[], DEPLOYMENTS, rows)).toEqual([])
+    expect(aggregateGrants([operator] as never[], DEPLOYMENTS, projectOwnerRows(rows, true))).toHaveLength(1)
   })
 
   it('leaves a project owner comparing with the owner itself', () => {

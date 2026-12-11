@@ -125,12 +125,10 @@ function samePermissionSet(a: number[], b: number[]): boolean {
 
 type OperatorGrant = {
   operator: Address;
-  account: Address;
   isRevnetOperator: boolean;
   rows: BsPermissionHolder[];
   union: number[];
   differs: boolean;
-  live: boolean;
   wildcard: boolean;
 };
 
@@ -148,28 +146,24 @@ export function aggregateGrants(
   deployments: AuthorityDeployment[],
   authorityRows: AuthorityRow[],
 ): OperatorGrant[] {
-  // A grant is keyed by (operator, GRANTOR, project) and only confers anything while the grantor is
-  // still that chain's project authority. Grants written by a former owner stay indexed but are dead.
+  // Project numbers can appear in grants issued by any account, even before the project exists.
   const authorityByChain = new Map(
     authorityRows.map((row) => [row.chainId, row.authority?.toLowerCase()]),
   );
   const groups = new Map<string, OperatorGrant>();
   for (const holder of holders) {
+    if (authorityByChain.get(holder.chainId as JBChainId) !== holder.account.toLowerCase()) continue;
     // Wildcard (projectId 0) grants stay a SEPARATE entry from project-scoped ones: they're distinct
     // grants with a wider blast radius, and editing one is a different write from editing the other.
     const key = `${holder.operator.toLowerCase()}|${holder.wildcard ? "w" : "p"}`;
     const current = groups.get(key) ?? {
       operator: holder.operator as Address,
-      account: holder.account as Address,
       isRevnetOperator: false,
       rows: [],
       union: [],
       differs: false,
-      live: false,
       wildcard: !!holder.wildcard,
     };
-    const authority = authorityByChain.get(holder.chainId as JBChainId);
-    current.live ||= !authority || authority === holder.account.toLowerCase();
     current.rows.push(holder);
     current.isRevnetOperator ||= !!holder.isRevnetOperator;
     current.union = [
@@ -926,9 +920,14 @@ function PermissionsAcrossChains({
         </div>
       ) : null}
 
-      {query.isLoading ? (
+      {ownerRows.some((row) => !row.authority && row.error) ? (
+        <p className="mt-4 text-sm text-smoke-700">Permissions are unavailable on chains where the owner could not be verified.</p>
+      ) : null}
+      {query.isError ? (
+        <p className="mt-4 text-sm text-smoke-700">Couldn’t load permissions. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p>
+      ) : query.isLoading || (grants.length === 0 && ownerRows.some((row) => !row.authority && row.checking)) ? (
         <ActionRowsSkeleton rows={4} label="Loading permissions" />
-      ) : grants.length === 0 ? (
+      ) : grants.length === 0 && ownerRows.every((row) => row.authority) ? (
         <p className="mt-4 text-sm text-smoke-500">
           No other accounts have been granted permissions, according to the
           indexer. Grants are read from the index, so one made very recently may
@@ -952,7 +951,7 @@ function PermissionsAcrossChains({
                 {grant.wildcard ? (
                   <span
                     className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"
-                    title={`Granted for every project ${grant.account} owns, not just this one.`}
+                    title="Applies to every project the granting owner owns on the indicated chain."
                   >
                     Every project this owner owns
                   </span>
@@ -965,14 +964,6 @@ function PermissionsAcrossChains({
                 {grant.differs ? (
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                     Differs by chain
-                  </span>
-                ) : null}
-                {!grant.live ? (
-                  <span
-                    className="rounded-full bg-smoke-100 px-2 py-0.5 text-[11px] font-medium text-smoke-700"
-                    title={`Granted by ${grant.account}, who is no longer the project owner — these powers confer nothing. Re-grant them to make them effective.`}
-                  >
-                    Inactive
                   </span>
                 ) : null}
               </div>
