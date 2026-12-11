@@ -280,30 +280,34 @@ export function ShopTab({
       : shop?.tiers.find(tier => tier.id === mintTierId) ?? null
 
   // Which item actions the viewer may take here: all of them for the hook's
-  // owner or a signer of its Safe, otherwise one per permission held.
-  const { data: itemModes = NO_ITEM_MODES } = useQuery({
+  // owner or a signer of its Safe, otherwise one per permission held. Only
+  // the owner can grant powers, so only the owner adds managers.
+  const { data: access = NO_ACCESS, isSuccess: accessKnown } = useQuery({
     queryKey: ['shop721ItemModes', chainId, shop?.hook, address],
     enabled: !!publicClient && !!shop && shop.protocol !== 'defifa' && !!address,
     staleTime: 60_000,
-    queryFn: async (): Promise<ShopItemMode[]> => {
-      if (!publicClient || !shop || shop.protocol === 'defifa' || !address) return NO_ITEM_MODES
+    queryFn: async (): Promise<ShopAccess> => {
+      if (!publicClient || !shop || shop.protocol === 'defifa' || !address) return NO_ACCESS
       const owner = await publicClient.readContract({
         address: shop.hook,
         abi: jb721TiersHookAbi,
         functionName: 'owner',
       })
       const all: ShopItemMode[] = ['details', 'media', 'discount', 'remove']
-      if (owner.toLowerCase() === address.toLowerCase()) return all
+      if (owner.toLowerCase() === address.toLowerCase()) return { modes: all, owner: true }
       const identity = await readAuthorityIdentity(publicClient, owner)
-      if (identity?.kind === 'safe' && identity.owners.some(signer => signer.toLowerCase() === address.toLowerCase())) return all
+      if (identity?.kind === 'safe' && identity.owners.some(signer => signer.toLowerCase() === address.toLowerCase())) return { modes: all, owner: true }
       const held = await Promise.all(
         ([JBPermissionIdsV6.SET_721_METADATA, JBPermissionIdsV6.SET_721_DISCOUNT_PERCENT, JBPermissionIdsV6.ADJUST_721_TIERS] as const).map(permissionId =>
           hasPermissions(publicClient, { chainId, operator: address, account: owner, projectId: BigInt(projectId), permissionIds: [permissionId] }),
         ),
       )
-      return all.filter(mode => held[mode === 'discount' ? 1 : mode === 'remove' ? 2 : 0])
+      return { modes: all.filter(mode => held[mode === 'discount' ? 1 : mode === 'remove' ? 2 : 0]), owner: false }
     },
   })
+  const itemModes = access.modes
+  // Adding items takes the same ADJUST_721_TIERS power as removing them.
+  const canAddItems = itemModes.includes('remove')
 
   // Resolve each linked collection only when the operator opens the editor.
   // Per-chain failures stay local so one flaky RPC does not hide the chains
@@ -395,7 +399,7 @@ export function ShopTab({
   )
 
   // A revnet operator can't grant shop powers, so managers exist only on owner-run projects.
-  const addManagerLink = isRevnet ? null : (
+  const addManagerLink = isRevnet || !access.owner ? null : (
     <a
       href={ADD_SHOP_MANAGER_HASH}
       title="Let another account add, mint, or reprice items"
@@ -534,6 +538,7 @@ export function ShopTab({
           activePricing={shop.pricing}
           existingCategories={categories}
           isRevnet={isRevnet}
+          permitted={accessKnown ? canAddItems : undefined}
           onClose={() => setAddItemsOpen(false)}
         />
       ) : null}
@@ -2038,7 +2043,8 @@ function plainText(value: string): string {
   ).trim()
 }
 
-const NO_ITEM_MODES: ShopItemMode[] = []
+type ShopAccess = { modes: ShopItemMode[]; owner: boolean }
+const NO_ACCESS: ShopAccess = { modes: [], owner: false }
 const ITEM_MODE_LABELS: Record<ShopItemMode, string> = { details: 'Edit details', media: 'Replace media', discount: 'Set discount', remove: 'Remove item' }
 
 /** Shopper-facing "X% off" — the stored value is out of the SDK's denominator. */
