@@ -321,7 +321,7 @@ export function ProjectTabs({
         <div
           className={`order-3 ${
             activityActive ? 'block' : 'hidden'
-          } pt-6 min-[801px]:order-none min-[801px]:flex min-[801px]:grow min-[801px]:flex-col min-[801px]:pt-0`}
+          } pt-6 min-[801px]:order-none min-[801px]:flex grow min-[801px]:flex-col min-[801px]:pt-0`}
         >
           {activity}
         </div>

@@ -605,7 +605,7 @@ export function ActivityList({
   }
 
   return (
-    <div className={visible.length ? "min-[801px]:grid min-[801px]:grow min-[801px]:grid-rows-[auto_minmax(0,1fr)_auto]" : undefined}>
+    <div className={visible.length ? "grid grow grid-rows-[auto_minmax(0,1fr)_auto]" : undefined}>
       {header}
       {visible.length ? (
         // The desktop cap sets the list’s natural size. A taller tab stretches its grid row past that cap.
