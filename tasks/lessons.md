@@ -182,3 +182,5 @@ An indexed grant can predate its project. Match the granting account to the veri
 
 ## Desktop project activity height
 Verify the feed with About both collapsed and expanded. A populated feed needs a bounded intrinsic height so a long history scrolls internally while the details column can still provide additional space.
+
+In a mixed payment preview, show quoted tokens and selected NFTs together before offering items the remaining shop credit could buy. Check the order with a partially spent budget.
