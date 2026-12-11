@@ -2185,7 +2185,7 @@ export function PayPanel({
       ) : mode === "pay" && cartCount > 0 ? (
         <div className="mt-3">
           {selectedCartRows.length > 0 ? (
-            <div role="group" aria-label="Selected NFTs" className="space-y-2">
+            <div role="group" aria-label="Selected NFTs" className="space-y-2 pb-2.5">
               {showReceipt && showTokenAmount && nftReady ? <p className="text-xs text-smoke-500">and</p> : null}
               {selectedCartRows.map((row) => (
                 <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity} price={row.price}
