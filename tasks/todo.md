@@ -1755,6 +1755,21 @@ A read-only production browser showed “Unavailable” for both example SOS hol
 
 ## Plan refinement
 
+- **Objective:** Join the quoted project tokens and selected NFTs with a small “and” in the pay panel.
+- **System fit:** PayPanel already knows the visible token quote, the selected items and the optional offers.
+- **Reuse and simplicity:** Use the existing quote display condition and list spacing for the connector.
+- **Evidence and unknowns:** Suggested and selected rows can coexist when the payer has additional shop credit.
+- **Verification:** Check the selection transition, the ordering of additional suggestions and the absence of a connector without a token quote.
+- **Resource budget:** Change the pay panel and its existing component coverage. Exercise checkout without sending a transaction.
+
+- [x] Verify the payment summary states.
+
+### Review
+
+Confirmed the original mixed order on live SOS at 0.11 ETH. Component checks cover the connector after selection, optional items appearing below selected items, and removal of the connector when the token quote disappears. Type-check passed.
+
+## Plan refinement
+
 - **Objective:** Hide the reserved-recipient edit button at a zero reserved rate and give payout-split editing space below the recipient list, and put the full data hook entry after the surplus and hook-use flags.
 - **System fit:** The current selected ruleset supplies the chain-specific rate. The existing split editor owns authorization, Owner-tab deep links and pending transaction recovery.
 - **Reuse and simplicity:** Use the selected metadata for the ordinary trigger and match the reserved editor’s existing spacing below each payout list. Positive rate supports adding the first recipient.

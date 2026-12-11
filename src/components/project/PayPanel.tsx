@@ -1095,6 +1095,7 @@ export function PayPanel({
     mode === "pay" &&
     amountRaw > 0n && !previewError &&
     ((previewLoading && (!prepared || previewIsPrevious)) || quotesTokens);
+  const showTokenAmount = (currentQuote || estimateKept) && prepared && quotesTokens;
   // The payment whose quote the payer asked to read again, until that read settles.
   // A background refetch keeps the notice; only the payer's own retry says Refreshing.
   const [quoteRetryFor, setQuoteRetryFor] = useState<string | null>(null);
@@ -2130,7 +2131,7 @@ export function PayPanel({
       {showReceipt || (earnedCreditLabel && !offered.length) ? (
           <div className="mt-3">
             <p className="text-xs text-smoke-500">{estimateKept ? "Updating estimate…" : tokenReturnLabel(prepared)}</p>
-            {(currentQuote || estimateKept) && prepared && quotesTokens ? (
+            {showTokenAmount ? (
               <p
                 aria-live="polite"
                 aria-busy={receiptPending}
@@ -2154,29 +2155,6 @@ export function PayPanel({
           </div>
         ) : null}
       </div>
-
-      {offered.length > 0 && shop ? (
-        <div className="mt-3 space-y-2 text-sm">
-          <p aria-live="polite">
-            {earnedCreditLabel
-              ? `${earnedCreditLabel} in shop credits you could put toward these:`
-              : "Paying could also get you"}
-          </p>
-          <ul className="space-y-2">
-            {offered.map(tier => {
-              const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
-              const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
-              return (
-                <li key={tier.id}>
-                  <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
-                    quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered(tier.id)} />
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
-      {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}
 
       {mode === "pay" && cartCount > 0 && shopCreditsFailed ? (
         <p role="alert" className="mt-4 text-sm text-red-600">
@@ -2205,9 +2183,10 @@ export function PayPanel({
       ) : mode === "pay" && cartCount > 0 && !shop && shopPending ? (
         <Skeleton className="mt-4 h-16 w-full rounded-lg" role="status" aria-label="Loading your items" />
       ) : mode === "pay" && cartCount > 0 ? (
-        <div className="mt-4">
+        <div className="mt-3">
           {selectedCartRows.length > 0 ? (
-            <div role="group" aria-label="Selected NFTs" className="mt-2 space-y-2 py-2.5">
+            <div role="group" aria-label="Selected NFTs" className="space-y-2 pb-2.5">
+              {showReceipt && showTokenAmount && nftReady ? <p className="text-xs text-smoke-500">and</p> : null}
               {selectedCartRows.map((row) => (
                 <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity} price={row.price}
                   onRemove={() => setQuantity(row.tierId, row.quantity - 1)}
@@ -2234,6 +2213,29 @@ export function PayPanel({
 
         </div>
       ) : null}
+
+      {offered.length > 0 && shop ? (
+        <div className="mt-3 space-y-2 text-sm">
+          <p aria-live="polite">
+            {earnedCreditLabel
+              ? `${earnedCreditLabel} in shop credits you could put toward these:`
+              : "Paying could also get you"}
+          </p>
+          <ul className="space-y-2">
+            {offered.map(tier => {
+              const registered = sameCollection(cartCollection, shop.hook) ? cartItems[tier.id] : undefined;
+              const name = tier.name ?? registered?.name ?? `Item #${tier.id}`;
+              return (
+                <li key={tier.id}>
+                  <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
+                    quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered(tier.id)} />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}
 
       {mode === "pay" && amountRaw > 0n && previewFailure instanceof PaySwapQuoteFailedError ? (
         <p className="mt-2 text-sm text-smoke-700" aria-live="polite">
