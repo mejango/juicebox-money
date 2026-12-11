@@ -759,6 +759,7 @@ function AllHoldersCard({
               total={total}
               countLabel={holderCount}
               tokenUnit={tokenUnit}
+              isRevnet={isRevnet}
             />
             <div className="min-w-0">
               <div className="overflow-x-auto rounded-xl border border-smoke-200">

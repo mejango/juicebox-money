@@ -75,11 +75,14 @@ export function OwnersDonut({
   total,
   countLabel,
   tokenUnit,
+  isRevnet,
 }: {
   holders: AggregatedHolder[]
   total: bigint
   countLabel: string
   tokenUnit: string
+  /** Revnet holders are "owners"; every other project's are "holders". */
+  isRevnet: boolean
 }) {
   const [activeHolder, setActiveHolder] = useState<AggregatedHolder | null>(null)
   const drawable = holders.filter(holder => holder.balance > 0n).reverse()
@@ -144,7 +147,7 @@ export function OwnersDonut({
           textAnchor="middle"
           className="fill-smoke-500 text-[11px] uppercase tracking-wide"
         >
-          owners
+          {isRevnet ? 'owners' : 'holders'}
         </text>
       </svg>
       {activeHolder ? (
@@ -212,6 +215,7 @@ export function HolderDistributionCard({
             total={total}
             countLabel={exact ? String(holders.length) : `${holders.length}+`}
             tokenUnit={projectToken?.symbol || 'tokens'}
+            isRevnet={isRevnet}
           />
         </div>
       )}
