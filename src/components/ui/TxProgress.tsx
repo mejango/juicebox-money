@@ -188,7 +188,7 @@ export function TxProgress({
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
               {confirming ? <PaymentProcessingArtwork /> : null}
-              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm ${complete ? 'text-smoke-700' : 'text-bluebs-700'}${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active={!complete && (busy || confirming)} /> : status}</div> : null}
+              {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm ${complete ? 'text-smoke-700' : 'text-bluebs-700'}${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <StatusLines text={transactionMessage(status)} active={!complete && (busy || confirming)} /> : status}</div> : null}
             </>
           )}
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-600">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}
@@ -272,4 +272,14 @@ function TxConfirmRowItem({ row }: { row: TxConfirmRow }) {
       </span>
     </>
   )
+}
+
+/** "Submitted. Confirming onchain…": what happened on its own line, what is happening below it. */
+function StatusLines({ text, active }: { text: string; active: boolean }) {
+  const split = /^(.+\.)\s+(Confirming onchain…)$/.exec(text)
+  if (!split) return <LoadingText text={text} active={active} />
+  return <>
+    <span className="block">{split[1]}</span>
+    <span className="mt-1 block"><LoadingText text={split[2]} active={active} /></span>
+  </>
 }
