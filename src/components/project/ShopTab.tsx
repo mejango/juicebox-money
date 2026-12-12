@@ -66,6 +66,7 @@ import { formatTokenAmount } from '@/lib/format'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { ShopMediaStatus, ShopReadFailed } from '@/components/project/ShopMediaStatus'
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
+import { Stat } from '@/components/project/ProjectStats'
 import { ShopItemShare } from './ShopItemShare'
 import { parseShopItem, shopItemHref } from '@/lib/shop-item-link'
 import { chainName } from '@/lib/urn'
@@ -1051,9 +1052,9 @@ function CustomerAllCard({
   return (
     <div className="card p-5 sm:p-6">
       <span className="field-label">All</span>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <ShopStat value={customers} label={customers === 1 ? 'customer' : 'customers'} />
-        <ShopStat value={total} label={total === 1 ? 'item sold' : 'items sold'} />
+      <div className="mt-2 flex items-center gap-x-4">
+        <Stat value={customers.toLocaleString('en-US')} label={customers === 1 ? 'customer' : 'customers'} />
+        <Stat value={total.toLocaleString('en-US')} label={total === 1 ? 'item sold' : 'items sold'} className="border-l border-smoke-200 pl-4" />
       </div>
       {data.capped ? (
         <p className="mt-2 text-xs text-smoke-500">Counted from the latest {data.items.length} sales.</p>
@@ -1111,15 +1112,6 @@ function OwnedItems({ items, total, capped, names, images }: {
   )
 }
 
-function ShopStat({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="rounded-xl border border-smoke-200 bg-smoke-50 px-4 py-3">
-      <p className="font-agrandir text-2xl font-medium text-ink">{value.toLocaleString('en-US')}</p>
-      <p className="text-sm text-smoke-600">{label}</p>
-    </div>
-  )
-}
-
 type SoldItemRow = {
   tierId: number
   label: string
@@ -1158,8 +1150,9 @@ function SoldItem({ item, image, fallbackChainId }: { item: SoldItemRow; image: 
       <div className="min-w-0 flex-1">
         <p className="font-medium text-ink">{item.label}</p>
         <p className="mt-0.5 text-xs text-smoke-500">
-          {item.sold.toLocaleString('en-US')} sold | {item.buyers.length.toLocaleString('en-US')}{' '}
-          {item.buyers.length === 1 ? 'customer' : 'customers'}
+          {item.sold.toLocaleString('en-US')} sold
+          <span aria-hidden className="mx-2.5 text-smoke-300">|</span>
+          {item.buyers.length.toLocaleString('en-US')} {item.buyers.length === 1 ? 'customer' : 'customers'}
         </p>
         <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
           {shown.map(buyer => (

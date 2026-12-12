@@ -30,7 +30,7 @@ import { accountingContextsQuery, projectDisplayQuery } from '@/lib/project-disp
 import { distinctTokenHolders, PROJECT_TOTAL_LABEL } from '@/lib/project-stats'
 import { Revalidating } from '@/components/ui/Revalidating'
 
-function Stat({
+export function Stat({
   label,
   value,
   className = '',
