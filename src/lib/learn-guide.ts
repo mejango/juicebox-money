@@ -6,7 +6,7 @@ export const LEARN_SECTIONS: readonly GuideSection[] = [
     "id": "learn-what",
     "title": "What is Juicebox?",
     "paragraphs": [
-      "Juicebox lets people fund a project together and receive incentives in return, under rules for the money that anyone can read. Smart contracts run those rules as public programs on a blockchain.",
+      "Juicebox lets people fund a project together and receive incentives in return, under rules for the money that anyone can read. Smart contracts run those rules as public programs on Ethereum.",
       "Incentives are digital assets with certain guarantees. Depending on the rules, incentive holders can [cash them out](#learn-cash-outs) for a share of the project’s balance sheet.",
       "A project’s page shows what your payment supports, what you receive, and who can change the rules."
     ],
