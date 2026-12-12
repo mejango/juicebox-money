@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type TouchEvent,
 } from 'react'
 import { formatUnits } from 'viem'
 import { mergeCrossChainActivityGroups, SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
@@ -17,6 +16,8 @@ import { shopItemHref } from '@/lib/shop-item-link'
 import Image from 'next/image'
 import quietIllustration from '@/assets/illustrations/quiet.png'
 import { useProjectTokenUnit } from '@/hooks/useProjectTokenUnit'
+import { useLoadOnReach } from '@/hooks/useLoadOnReach'
+import { useNarrowScreen } from '@/hooks/useNarrowScreen'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
 import { getProjectActivity, getProjectActivityByProject, type BsActivityEvent } from '@/lib/bendystraw'
 import { activityChains, activityOnChain, withoutPartialOldest } from '@/lib/activity-rows'
@@ -482,66 +483,6 @@ function Row({
   )
 }
 
-/** Hold this long without moving before the feed takes over touch scrolling. */
-const DWELL_MS = 200
-/** Movement within this many pixels still counts as holding still. */
-const DWELL_SLOP_PX = 8
-/** An armed feed hands scrolling back to the page after this long untouched. */
-const ARMED_IDLE_MS = 4000
-
-/**
- * On narrow screens the feed sits inside the page's scroll, so a swipe scrolls the page until a
- * short hold arms the feed. iOS picks a touch's scroller when the touch starts, so arming only
- * takes hold on the next swipe: it stays armed across swipes (outlined), and disarms on a touch
- * outside it or after a few idle seconds.
- */
-export function useDwellToScroll() {
-  const ref = useRef<HTMLUListElement>(null)
-  const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const start = useRef<{ x: number; y: number } | null>(null)
-  const cancel = () => { clearTimeout(dwell.current); start.current = null }
-  // Listens only while armed: a touch outside the feed hands scrolling back to the page.
-  const outside = useRef((event: globalThis.TouchEvent) => {
-    if (ref.current && !ref.current.contains(event.target as Node)) disarm.current()
-  })
-  const disarm = useRef(() => {
-    clearTimeout(idle.current)
-    document.removeEventListener('touchstart', outside.current)
-    if (ref.current) delete ref.current.dataset.armed
-  })
-  useEffect(() => () => {
-    clearTimeout(dwell.current)
-    clearTimeout(idle.current)
-    if (typeof document !== 'undefined') document.removeEventListener('touchstart', outside.current)
-  }, [])
-  return {
-    ref,
-    onTouchStart: (event: TouchEvent<HTMLElement>) => {
-      const element = event.currentTarget
-      const touch = event.touches[0]
-      cancel()
-      clearTimeout(idle.current)
-      if ('armed' in element.dataset) return
-      start.current = { x: touch.clientX, y: touch.clientY }
-      dwell.current = setTimeout(() => {
-        element.dataset.armed = ''
-        document.addEventListener('touchstart', outside.current, { passive: true })
-        navigator.vibrate?.(8)
-      }, DWELL_MS)
-    },
-    onTouchMove: (event: TouchEvent<HTMLElement>) => {
-      const touch = event.touches[0]
-      if (start.current && Math.hypot(touch.clientX - start.current.x, touch.clientY - start.current.y) > DWELL_SLOP_PX) cancel()
-    },
-    onTouchEnd: () => {
-      cancel()
-      if (ref.current && 'armed' in ref.current.dataset) idle.current = setTimeout(disarm.current, ARMED_IDLE_MS)
-    },
-    onTouchCancel: cancel,
-  }
-}
-
 export function ActivityList({
   events,
   chainId,
@@ -571,7 +512,6 @@ export function ActivityList({
   /** Successful server read time (epoch ms), including a verified empty page. */
   initialEventsUpdatedAt?: number
 }) {
-  const dwellToScroll = useDwellToScroll()
   const feed = useLiveFeed({
     initial: events,
     initialTotal: total ?? events.length,
@@ -600,6 +540,12 @@ export function ActivityList({
   // Every loaded event shares one moment: nothing is whole yet, so read on rather than show a part.
   const readOn = moreToLoad && liveEvents.length > 0 && wholeEvents.length === 0 && !feed.loading && !feed.error
   const loadMore = feed.loadMore
+  const phone = useNarrowScreen()
+  const loadOnReach = useLoadOnReach<HTMLDivElement>(
+    () => { if (!feed.loading && !feed.error) void loadMore() },
+    phone && liveEvents.length < liveTotal && !feed.error,
+    liveEvents.length,
+  )
   useEffect(() => {
     if (readOn) void loadMore()
   }, [readOn, loadMore, liveEvents.length])
@@ -678,8 +624,8 @@ export function ActivityList({
       {header}
       {visible.length ? (
         // The desktop cap sets the list’s natural size. A taller tab stretches its grid row past that cap.
-        // On phones a swipe scrolls the page; press and hold first to scroll the feed itself.
-        <ul {...dwellToScroll} className="max-h-[70dvh] divide-y divide-smoke-100 overflow-y-auto py-1 pr-6 [scrollbar-gutter:stable] max-[800px]:overflow-y-hidden max-[800px]:select-none max-[800px]:rounded-lg max-[800px]:transition-shadow max-[800px]:duration-150 max-[800px]:[-webkit-touch-callout:none] max-[800px]:data-armed:overflow-y-auto max-[800px]:data-armed:overscroll-contain max-[800px]:data-armed:ring-1 max-[800px]:data-armed:ring-bluebs-300 min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
+        // Phones show the feed as the whole Latest tab: it is part of the page and loads more at its end.
+        <ul className="divide-y divide-smoke-100 py-1 min-[801px]:overflow-y-auto min-[801px]:pr-6 min-[801px]:[scrollbar-gutter:stable] min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
           {mergeCrossChainGroups(visible).map(({ group, chains }) => (
             <Row
               key={group[0].id}
@@ -699,12 +645,13 @@ export function ActivityList({
         </div>
       )}
       {liveEvents.length < liveTotal ? (
-        <div className="mt-3 flex flex-col items-start gap-2">
+        <div ref={loadOnReach} className="mt-3 flex flex-col items-start gap-2">
+          {/* Phones load the next page on reaching it; the button stays as the retry after a failure. */}
           <button
             onClick={() => void feed.loadMore()}
             disabled={feed.loading}
             title={`${liveEvents.length} of ${liveTotal} loaded`}
-            className="min-h-[32px] text-xs font-medium text-smoke-700 underline underline-offset-2 hover:text-ink disabled:opacity-60"
+            className={`min-h-[32px] text-xs font-medium text-smoke-700 underline underline-offset-2 hover:text-ink disabled:opacity-60${feed.error ? '' : ' max-[800px]:hidden'}`}
           >
             {feed.loading ? 'Loading…' : 'more'}
           </button>
