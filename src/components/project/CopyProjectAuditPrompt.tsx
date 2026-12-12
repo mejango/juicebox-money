@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, use, useRef, useState } from 'react'
+import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
 import { track, type AnalyticsEvent } from '@/lib/analytics'
 
@@ -35,10 +35,45 @@ function ShareLink({ path, version }: { path: string; version: Promise<string> }
   return <CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
 }
 
-/** The project header's copy actions: the share link (when given) above the audit prompt. */
+/**
+ * Side by side (audit prompt, then share) when the title's first line leaves room beside them;
+ * stacked (share above) on phones and when a long title reaches into that space.
+ */
+function useFitsInRow() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [row, setRow] = useState(false)
+  useLayoutEffect(() => {
+    const actions = ref.current
+    const header = actions?.parentElement
+    const title = header?.querySelector('h1')
+    if (!actions || !header || !title || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const buttons = [...actions.children] as HTMLElement[]
+      const width = buttons.reduce((sum, button) => sum + button.offsetWidth, 0) + 4 * (buttons.length - 1)
+      const box = actions.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      // The title's text beside the row: its lines that start within the row's height.
+      const titleRight = Math.max(title.getBoundingClientRect().left, ...[...range.getClientRects()]
+        .filter(line => line.top < box.top + 32)
+        .map(line => line.right))
+      setRow(window.matchMedia('(min-width: 640px)').matches && box.right - titleRight >= width + 16)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(header)
+    observer.observe(title)
+    observer.observe(actions)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, row }
+}
+
+/** The project header's copy actions: the share link (when given) and the audit prompt. */
 export function CopyProjectAuditPrompt({ urn, share }: { urn: string; share?: { path: string; version: Promise<string> } }) {
+  const { ref, row } = useFitsInRow()
   return (
-    <div className="absolute right-0 top-0 flex flex-col items-end gap-1">
+    <div ref={ref} className={`absolute right-0 top-0 flex gap-1 ${row ? 'flex-row-reverse items-center' : 'flex-col items-end'}`}>
       {share ? (
         <Suspense fallback={<CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${share.path}`} />}>
           <ShareLink path={share.path} version={share.version} />
