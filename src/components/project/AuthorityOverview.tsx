@@ -72,7 +72,7 @@ export type AuthorityDeployment = {
   indexedAuthority: Address | null;
 };
 
-type AuthorityRow = AuthorityDeployment & {
+export type AuthorityRow = AuthorityDeployment & {
   name: string;
   authority: Address | null;
   safe: SafeInfo | null;
@@ -194,20 +194,8 @@ export function projectOwnerRows<Row extends { chainId: JBChainId; authority: Ad
   return rows.map((row) => ({ ...row, authority: owners[row.chainId] ?? row.authority }));
 }
 
-export function AuthorityOverview({
-  deployments,
-  isRevnet,
-  afterAccount,
-  beforePermissions,
-}: {
-  deployments: AuthorityDeployment[];
-  isRevnet: boolean;
-  /** Website-order cards rendered after the Safe queue and before permissions. */
-  /** Rendered right under the Account card, ahead of the Safe queues. */
-  afterAccount?: React.ReactNode;
-  beforePermissions?: React.ReactNode;
-}) {
-  const authorityLabel = isRevnet ? "Revnet operator" : "Project owner";
+/** Each deployment's live owner (or revnet operator) and its account type, read per chain. */
+export function useAuthorityRows(deployments: AuthorityDeployment[], isRevnet: boolean) {
   const authorityQueries = useQueries({
     queries: deployments.map((deployment) => ({
       queryKey: ["projectAuthority", isRevnet, deployment.chainId, deployment.projectId, deployment.indexedAuthority?.toLowerCase() ?? ""],
@@ -243,6 +231,24 @@ export function AuthorityOverview({
       error: control.error?.message ?? (authority ? account.error?.message : undefined),
     };
   });
+  return { rows, authorityQueries, accountQueries };
+}
+
+export function AuthorityOverview({
+  deployments,
+  isRevnet,
+  afterAccount,
+  beforePermissions,
+}: {
+  deployments: AuthorityDeployment[];
+  isRevnet: boolean;
+  /** Website-order cards rendered after the Safe queue and before permissions. */
+  /** Rendered right under the Account card, ahead of the Safe queues. */
+  afterAccount?: React.ReactNode;
+  beforePermissions?: React.ReactNode;
+}) {
+  const authorityLabel = isRevnet ? "Revnet operator" : "Project owner";
+  const { rows, authorityQueries, accountQueries } = useAuthorityRows(deployments, isRevnet);
   const groups = groupAuthorityRows(rows);
   const refreshAccounts = () => {
     void Promise.all(authorityQueries.map((query) => query.refetch()));
