@@ -635,6 +635,10 @@ function ReviewModal({
                       </>
                     )}
                     {row.note ? <span className="block text-xs text-smoke-500">{row.note}</span> : null}
+                    {(row as { image?: string }).image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- the payer's own picture, shown as picked
+                      <img src={(row as { image?: string }).image} alt="" className="mt-2 max-h-40 rounded-lg" />
+                    ) : null}
                   </dd>
                 </Fragment>
               ))}

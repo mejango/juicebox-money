@@ -1492,7 +1492,8 @@ export function PayPanel({
       ? [{ label: reviewedReturnLabel, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
-    ...(sentMemo ? [{ label: "Note", value: sentMemo }] : []),
+    // The note reads as written, with its picture, never as the link the memo carries.
+    ...(sentMemo ? [{ label: "Note", value: memo.trim(), ...(media?.uri ? { image: media.preview } : {}) }] : []),
   ];
   // Bought items come with the tokens: they sit under what the payer gets, on the progress and in the review.
   const withItems = (label: string) => itemLines.length > 0 && label === reviewedReturnLabel;
@@ -2019,7 +2020,7 @@ export function PayPanel({
         </p>
       ) : signal ? (
         <p className="mt-1.5 text-xs leading-relaxed text-smoke-700">
-          Shows your support in Latest without paying. You pay only the network fee.
+          Show your support without paying in.
         </p>
       ) : null}
 
@@ -2289,7 +2290,7 @@ export function PayPanel({
             value={memo}
             onChange={(e) => setMemo(e.target.value.slice(0, 256))}
             disabled={busy}
-            placeholder={signal ? "Say why you support this (optional)" : "Add a public note"}
+            placeholder="Add a public note"
             aria-label="Note"
             className="input-well min-h-[44px] min-w-0 flex-1 pl-3.5 pr-10 text-sm disabled:opacity-60"
           />
