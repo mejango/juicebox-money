@@ -471,7 +471,7 @@ function Row({
         ) : null}
         {noteMedia ? (
           // eslint-disable-next-line @next/next/no-img-element -- pinned by the payer, any size
-          <img src={noteMedia} alt="" loading="lazy" className={`${note.text ? 'mt-2' : 'mt-3'} max-h-80 max-w-full rounded-lg`} />
+          <img src={noteMedia} alt="" loading="lazy" className={`${note.text ? 'mt-2' : 'mt-3'} max-h-40 max-w-full rounded-lg`} />
         ) : null}
         <ul className={`${memo ? 'mt-2' : 'mt-3'} space-y-0.5 text-xs text-smoke-500`}>
           {/* Hand-rolled markers: the dot sits flush left while wrapped

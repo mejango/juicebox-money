@@ -54,3 +54,5 @@ export function ReviewedPaymentReceipt({ context, receipt, onDone }: {
     />
   );
 }
+
+export { ProjectPaymentReceipt };
