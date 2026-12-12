@@ -543,7 +543,10 @@ export function PayPanel({
   // The empty fallback is only used before the queried pay surface exists.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const contexts = surface?.contexts ?? [];
-  const context = (droppedToken === null ? contexts[Math.min(tokenIndex, contexts.length - 1)] : undefined) as
+  // A signal pays the terminal directly, never through the router: ETH when accepted, else the first direct token.
+  const signalContext = contexts.find(ctx => !ctx.viaRouter && ctx.token.toLowerCase() === NATIVE_TOKEN.toLowerCase()) ??
+    contexts.find(ctx => !ctx.viaRouter);
+  const context = (signal ? signalContext : droppedToken === null ? contexts[Math.min(tokenIndex, contexts.length - 1)] : undefined) as
     PayContext | undefined;
   const tokenLabels = payTokenLabels(contexts);
   const symbol = context?.symbol ?? nativeSymbol;
