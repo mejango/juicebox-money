@@ -9,7 +9,7 @@ import { ProjectPaymentReceipt, type ProjectPaymentReceiptProps } from "./Projec
 /** Presentation captured at review. Stored transaction calls provide the facts for a resumed payment. */
 export type PaymentReceiptContext = ProjectPaymentEvidenceIntent & {
   projectName: string;
-  mode: "pay" | "addbalance";
+  mode: "pay" | "addbalance" | "signal";
   amountRaw: bigint;
   token: Address;
   decimals: number;

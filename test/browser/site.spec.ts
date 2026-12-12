@@ -481,6 +481,15 @@ async function exerciseProjectSurfaces(
   expect(paySpacing).not.toBeNull()
   expect(Math.abs(paySpacing!.top - paySpacing!.bottom)).toBeLessThanOrEqual(6)
 
+  // Signal keeps the note and drops the amount.
+  const payMode = payCard.locator('select[aria-label="Payment mode"]')
+  await payMode.selectOption('signal')
+  await expect(payCard.getByLabel('Amount', { exact: true })).toBeHidden()
+  await expect(payCard.getByPlaceholder('Say why you support this (optional)')).toBeVisible()
+  await expect(payCard.getByRole('button', { name: 'Add a picture' })).toBeVisible()
+  await payMode.selectOption('pay')
+  await expect(payCard.getByLabel('Amount', { exact: true })).toBeVisible()
+
   if (viewport.width <= 800) {
     const activity = projectTabs.getByRole('tab', {
       name: 'Latest',

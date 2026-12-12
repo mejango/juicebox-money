@@ -606,8 +606,14 @@ const ACTIVITY_KINDS: [string, string][] = [
   ['autoIssueEvent', 'Auto issuance'],
 ]
 
+/** A payment of nothing: someone showing support with a note, never money in. */
+function isSignal(event: BsActivityEvent): boolean {
+  return event.payEvent?.amount === '0'
+}
+
 function activityKind(event: BsActivityEvent): string | null {
   if (event.swapEvent?.direction.toLowerCase() === 'mint') return 'Issuance'
+  if (isSignal(event)) return 'Signal'
   const fields = event as unknown as Record<string, unknown>
   return ACTIVITY_KINDS.find(([field]) => fields[field])?.[1] ?? null
 }
@@ -708,7 +714,9 @@ export function activityParts(
   const payout = event.sendPayoutsEvent
   const payoutFee = payout && activityAmountLabel(null, activityAmountToken(payout.fee, payout, null, event.chainId))
   const action = pay ? (
-    issuedTokens ? (
+    isSignal(event) ? (
+      <>signaled support</>
+    ) : issuedTokens ? (
       // Same shape as the buyback fragment ("bought X via the buyback pool"):
       // acquisitions always read "bought <amount> <token> <source>".
       <>
@@ -854,12 +862,13 @@ export function activityParts(
     kind: activityKind(event),
     headline,
     memo,
-    amountUsd:
+    // A signal moves no money: no amount, so it never reads as "0 ETH".
+    amountUsd: isSignal(event) ? null :
       pay?.amountUsd ??
       cashOut?.reclaimAmountUsd ??
       event.sendPayoutsEvent?.amountPaidOutUsd ??
       event.addToBalanceEvent?.amountUsd,
-    amountRaw:
+    amountRaw: isSignal(event) ? null :
       pay?.amount ??
       cashOut?.reclaimAmount ??
       event.addToBalanceEvent?.amount ??

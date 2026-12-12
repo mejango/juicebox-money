@@ -530,3 +530,27 @@ describe('a bridge send and the cash out inside it', () => {
     expect(combinedActivityParts([claim], 'REV').actor).toBe(`0x${'ab'.repeat(20)}`)
   })
 })
+
+describe('signals', () => {
+  it('reads a payment of nothing as a signal with its note, never as 0 paid', () => {
+    const signal = event({
+      id: 's',
+      txHash: '0xsignal',
+      payEvent: {
+        amount: '0',
+        amountUsd: '0',
+        beneficiary: '0xfan',
+        caller: '0xfan',
+        memo: 'I believe in uncensorable contracts',
+        newlyIssuedTokenCount: '0',
+      },
+    } as Partial<BsActivityEvent>)
+    const parts = combinedActivityParts([signal], 'SOS')
+    expect(parts.kind).toBe('Signal')
+    expect(parts.amountRaw ?? null).toBeNull()
+    expect(parts.amountUsd ?? null).toBeNull()
+    expect(parts.memo).toBe('I believe in uncensorable contracts')
+    const markup = renderToStaticMarkup(<>{parts.actions}{parts.attribution}</>)
+    expect(markup).not.toMatch(/\b0 (ETH|SOS)\b/)
+  })
+})
