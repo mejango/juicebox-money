@@ -114,6 +114,13 @@ it('skips both quote calls for a verified zero balance', async () => {
   expect(fixture.loan).not.toHaveBeenCalled()
 })
 
+it('says cash outs are off on a chain where the holder has nothing, like every other chain', async () => {
+  fixture.availability.mockResolvedValue('disabled-by-tax')
+  await mount(0n)
+  await settled(() => expect(cells()).toEqual(['Base', '0 GLAMSTERDAMNED0 credits | 0 ERC-20', 'Cash outs off', '—', '1 position']))
+  expect(fixture.quote).not.toHaveBeenCalled()
+})
+
 it('keeps the independent cash-out quote when a revnet loan read fails', async () => {
   fixture.quote.mockResolvedValue({ expectedReturn: unit })
   fixture.loan.mockRejectedValue(new Error('loan unavailable'))

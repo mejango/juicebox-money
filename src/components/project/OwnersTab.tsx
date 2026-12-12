@@ -504,8 +504,10 @@ function YourChainRow({
   const quoteKey = [...key, primary?.token, held?.toString()]
   const canQuote = !!client && !!primary && held !== undefined && held > 0n
   const terminalQuery = cashOutTerminalQuery(client, chainId, projectId, primary?.token)
-  const terminal = useQuery({ ...terminalQuery, enabled: canQuote })
-  const availability = useQuery(cashOutAvailabilityQuery(client, chainId, projectId, canQuote ? terminal.data?.address : undefined, holder))
+  // Whether cash outs are off is a property of the chain's ruleset, not of the balance: read it on
+  // every chain, so an empty balance still says "Cash outs off" where they are.
+  const terminal = useQuery({ ...terminalQuery, enabled: !!client && !!primary })
+  const availability = useQuery(cashOutAvailabilityQuery(client, chainId, projectId, terminal.data?.address, holder))
   const cashOutOff = availability.data === 'disabled-by-tax'
   const cashOut = useQuery({
     queryKey: [...quoteKey, 'cashOut', terminal.data?.address],
@@ -588,7 +590,7 @@ function YourChainRow({
             Retry
           </button>
         </div>
-      ) : estimate(cashOut)}</td>
+      ) : availability.isFetching && availability.data === undefined ? loading : estimate(cashOut)}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right align-top font-medium text-ink">{isRevnet ? estimate(loan, true) : '—'}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right align-top text-smoke-700">
         <YourLpCell chainId={chainId} projectId={projectId} holder={holder} sym={tokenSymbol} chains={chains} />
