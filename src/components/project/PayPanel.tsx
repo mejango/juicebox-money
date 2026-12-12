@@ -93,6 +93,7 @@ import {
 } from "@/lib/pay-authorization";
 import { isSafeConnection } from "@/lib/safe-connector";
 import { chainName } from "@/lib/urn";
+import { track } from "@/lib/analytics";
 import { getProjectPayNotice } from "@/lib/bendystraw";
 import { PayNoticeNote } from "@/components/project/PayNoticeNote";
 import { assertReviewedAccountConnected } from "@/lib/wallet-context";
@@ -421,7 +422,10 @@ export function PayPanel({
       const context = receiptContextOf(action.calls.at(-1), reviewedReceipt.current);
       setSentContext(context);
       return tx.run({ ...action, onSubmitted: (call, step, hash, how) => {
-        if (context && step === action.calls.length - 1) setSubmittedPayment({ hash, context });
+        if (context && step === action.calls.length - 1) {
+          setSubmittedPayment({ hash, context });
+          track("Payment Submitted", paymentEventProps(context));
+        }
         return action.onSubmitted?.(call, step, hash, how);
       } });
     },
@@ -443,6 +447,15 @@ export function PayPanel({
     return () => { current = false; };
   }, [finalHash, tx.receipt, paymentContext]);
   const receipt = tx.receipt ?? (recoveredReceipt?.hash === finalHash ? recoveredReceipt.receipt : null);
+  // Once per payment: a confirmed hash, or a failed run that had a payment in it.
+  const trackedOutcome = useRef<string | null>(null);
+  useEffect(() => {
+    if (!paymentContext) return;
+    const outcome = finalHash ? `confirmed:${finalHash}` : tx.phase === "failed" ? `failed:${tx.hash ?? ""}:${String(tx.error ?? "")}` : null;
+    if (!outcome || trackedOutcome.current === outcome) return;
+    trackedOutcome.current = outcome;
+    track(finalHash ? "Payment Confirmed" : "Payment Failed", paymentEventProps(paymentContext));
+  }, [finalHash, paymentContext, tx.phase, tx.hash, tx.error]);
   const paid = !!finalHash && receipt?.transactionHash === finalHash && receipt.status === "success";
 
   const [mode, setMode] = useState<"pay" | "addbalance">("pay");
@@ -1324,6 +1337,7 @@ export function PayPanel({
 
   const submit = () => {
     if (mode === "pay" && (nativeMarket || !identity.isSuccess)) return;
+    track("Pay Clicked", { mode, chain: chainName(chainId), token: symbol, items: cartCount > 0, signed_in: isConnected });
     if (!isConnected) {
       openSignIn();
       return;
@@ -2448,4 +2462,9 @@ function formatStartCountdown(secs: number): string {
   const h = Math.floor(secs / 3600);
   if (h >= 1) return `${h}h ${Math.floor((secs % 3600) / 60)}m`;
   return `${Math.max(1, Math.floor(secs / 60))}m`;
+}
+
+/** What a payment event says: its kind, chain and token, never its amount or payer. */
+function paymentEventProps(context: PaymentReceiptContext) {
+  return { mode: context.mode, chain: chainName(context.chainId), token: context.symbol, items: context.items.length > 0 };
 }

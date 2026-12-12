@@ -82,7 +82,8 @@ const routes = [
   // Confirmed payment receipt entry and saved-call recovery measured 551.2 KiB.
   // 552 -> 552.5: the Share button and its streamed link version measure 552.1 KiB.
   // 552.5 -> 553: seeding the server's pay card and price reads, plus the shop preview's ghost cards, measure 552.9 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 553, text: 'Browser Fixture Project' },
+  // 553 -> 554: the Plausible events on the project page and its owner, shop and pay flows measure 553.5 KiB.
+  { route: '/[urn]', path: '/eth:1', kib: 554, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.
@@ -136,7 +137,8 @@ const budgets = {
   // Bought items with their artwork under what the payer gets, in the progress and the review: measured 1992.3 KiB in Linux CI.
   // SDK 6.11.1 reads each reviewed call's arguments in the review's own chunk, off every page's path
   // (light pages back to 222 KiB): measured just over 1993.0 KiB locally.
-  allScripts: 1999 * KIB,
+  // 1999 -> 2000: Plausible's events across the pay, owner and create flows measure 1999.1 KiB.
+  allScripts: 2000 * KIB,
   largestChunk: 400 * KIB,
   // The pay review's project notice box and the overlapped chain icons on the activity filter measured
   // 20.0 KiB locally and just over it in Linux CI.

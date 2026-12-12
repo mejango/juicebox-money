@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import type { Address } from 'viem'
 import { useAccount, useConnect, useDisconnect } from 'wagmi'
 import { IS_DETERMINISTIC_BROWSER } from '@/providers/Providers'
@@ -45,6 +46,7 @@ export function useWallet() {
     },
     /** Open the sign-in sheet. */
     openSignIn: () => {
+      track('Sign In Opened')
       if (!IS_DETERMINISTIC_BROWSER) requestSignIn()
     },
     disconnect: () => signOutOnce(() => wagmiDisconnect()),

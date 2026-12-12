@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import { useEffect, useState } from 'react'
 import { useMobileWallet } from '@bananapus/nana-sdk-core/review/react'
 import { WalletIcon } from '@/components/BrandMarks'
@@ -84,7 +85,10 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
             onClick={() => {
               setError(null)
               connectWith(connector.id)
-                .then(onClose)
+                .then(() => {
+                  track('Wallet Connected', { wallet: connector.name })
+                  onClose()
+                })
                 .catch(cause =>
                   setError(cause instanceof Error ? cause.message : String(cause)),
                 )

@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
+import { trackOnchainAction } from '@/lib/analytics'
 import {
   runAuthorityCalls,
   type AuthorityCall,
@@ -69,7 +70,10 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
       })
       onSuccess?.(result)
       setState({ status: 'done', plan: current, step, line: outcome(result, current), result })
+      // A Safe's calls wait for its signers: proposed, not done.
+      trackOnchainAction(current.calls, result.safeResults?.length && !result.directResults?.length ? 'proposed' : 'done')
     } catch (error) {
+      trackOnchainAction(current.calls, 'failed')
       setState({ status: 'failed', plan: current, step, line, relayrProgress, error: error instanceof Error ? error.message : failure })
       discard.capture(error)
     }

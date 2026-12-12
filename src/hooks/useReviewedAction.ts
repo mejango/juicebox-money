@@ -1,5 +1,6 @@
 'use client'
 
+import { trackOnchainAction } from '@/lib/analytics'
 import { createElement, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Address, TransactionReceipt } from 'viem'
@@ -94,6 +95,7 @@ export function useReviewedAction(chainId?: number) {
       // A sent step whose receipt is still being verified is pending (`phase`), never failed, until
       // its hold ends the run. Dismissing its confirm ends this wait with nothing (core's `dismiss`).
       const ended = ran?.status === 'receipt' ? await ran.ended() : ran
+      trackOnchainAction(action.calls, ended?.status === 'done' || ended?.status === 'proposed' || ended?.status === 'failed' ? ended.status : 'cancelled')
       if (ended?.status === 'failed' && ended.failure instanceof ConfirmationQueuedError) setQueuedLine(ended.error)
       const done = ended?.status === 'failed' ? null : ended
       setResult(done)

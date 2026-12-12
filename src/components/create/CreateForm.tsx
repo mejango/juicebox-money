@@ -1,6 +1,7 @@
 "use client";
 
 import { JB_CHAINS, type JBChainId } from "@bananapus/nana-sdk-core";
+import { track } from "@/lib/analytics";
 import { relayrLaunchInFlight } from "@bananapus/nana-sdk-core/review/machines";
 import type { SafeDeploymentPlan } from "@bananapus/nana-sdk-core/safe";
 import {
@@ -773,6 +774,19 @@ export function CreateForm() {
   const nameOk = name.trim().length > 0;
   const isSimpleProject = flavor === "simple";
   const wizardSteps = wizardStepsOf(flavor);
+  // The create funnel: each wizard step shown, and a launch that ends failed, once per change.
+  const trackedStep = useRef<string | null>(null);
+  useEffect(() => {
+    const name = wizardSteps[step];
+    if (!name || trackedStep.current === name) return;
+    trackedStep.current = name;
+    track("Create Step", { step: name, flavor });
+  }, [step, wizardSteps, flavor]);
+  const trackedPhase = useRef(phase);
+  useEffect(() => {
+    if (phase === "failed" && trackedPhase.current !== "failed") track("Launch Failed", { flavor, chains: selected.length });
+    trackedPhase.current = phase;
+  }, [phase, flavor, selected.length]);
   const storeStep = wizardSteps.indexOf("Shop");
   const launchStep = wizardSteps.indexOf("Launch");
   const rulesFlavor = flavor === "revnet" ? "revnet" : "project";
@@ -2005,6 +2019,7 @@ export function CreateForm() {
       restoredSessionRef.current = null;
       resumedRef.current = false;
       setPhase("done");
+      track("Project Launched", { flavor, chains: selected.length });
     }
   };
 
@@ -2098,6 +2113,7 @@ export function CreateForm() {
       return;
     }
     if (!canLaunch || !compiled || !("sections" in compiled)) return;
+    track("Launch Started", { flavor, chains: selected.length });
     setLaunchError(null);
     try {
       let pinned = resumablePinned();
