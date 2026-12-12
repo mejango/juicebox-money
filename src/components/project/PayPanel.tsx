@@ -2289,7 +2289,7 @@ export function PayPanel({
             value={memo}
             onChange={(e) => setMemo(e.target.value.slice(0, 256))}
             disabled={busy}
-            placeholder={signal ? "Say why you support this (optional)" : "Add a public note"}
+            placeholder="Add a public note"
             aria-label="Note"
             className="input-well min-h-[44px] min-w-0 flex-1 pl-3.5 pr-10 text-sm disabled:opacity-60"
           />

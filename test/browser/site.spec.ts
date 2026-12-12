@@ -485,7 +485,7 @@ async function exerciseProjectSurfaces(
   const payMode = payCard.locator('select[aria-label="Payment mode"]')
   await payMode.selectOption('signal')
   await expect(payCard.getByLabel('Amount', { exact: true })).toBeHidden()
-  await expect(payCard.getByPlaceholder('Say why you support this (optional)')).toBeVisible()
+  await expect(payCard.getByPlaceholder('Add a public note')).toBeVisible()
   await expect(payCard.getByRole('button', { name: 'Add a picture' })).toBeVisible()
   await payMode.selectOption('pay')
   await expect(payCard.getByLabel('Amount', { exact: true })).toBeVisible()
