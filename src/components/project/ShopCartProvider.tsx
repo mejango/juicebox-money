@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { track } from '@/lib/analytics'
 import type { Address } from 'viem'
 
 type ShopCartItem = {
@@ -161,8 +162,10 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
         return { ...cart, quantities: { ...cart.quantities, [tierId]: quantity } }
       })
       if (item && itemCollection) registerItem(item, itemCollection)
+      // Choosing an item, from any surface: not each later quantity change.
+      if (quantity > 0 && itemCollection && !quantities[tierId]) track('Shop Item Added')
     },
-    [registerItem, update],
+    [registerItem, update, quantities],
   )
 
   const clear = useCallback((purchased?: PurchasedSelection) => update(cart => {

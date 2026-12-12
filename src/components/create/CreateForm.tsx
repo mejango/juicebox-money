@@ -1,6 +1,7 @@
 "use client";
 
 import { JB_CHAINS, type JBChainId } from "@bananapus/nana-sdk-core";
+import { track } from "@/lib/analytics";
 import { relayrLaunchInFlight } from "@bananapus/nana-sdk-core/review/machines";
 import type { SafeDeploymentPlan } from "@bananapus/nana-sdk-core/safe";
 import {
@@ -2005,6 +2006,7 @@ export function CreateForm() {
       restoredSessionRef.current = null;
       resumedRef.current = false;
       setPhase("done");
+      track("Project Launched", { flavor, chains: selected.length });
     }
   };
 
@@ -2098,6 +2100,7 @@ export function CreateForm() {
       return;
     }
     if (!canLaunch || !compiled || !("sections" in compiled)) return;
+    track("Launch Started", { flavor, chains: selected.length });
     setLaunchError(null);
     try {
       let pinned = resumablePinned();

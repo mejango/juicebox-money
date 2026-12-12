@@ -15,6 +15,7 @@ import { ProjectActivity } from "@/app/[urn]/ProjectActivity";
 import { CopyProjectAuditPrompt } from "@/components/project/CopyProjectAuditPrompt";
 import { ProjectContractWarning } from "@/components/project/ProjectContractWarning";
 import { PendingPaymentsGate } from "@/components/project/PendingPaymentsGate";
+import { ProjectAnalytics } from "@/components/project/ProjectAnalytics";
 import { ChainIcon } from "@/components/ChainIcon";
 import { ProjectLogoWithFallback } from "@/components/ProjectLogoWithFallback";
 import { AddressLink } from "@/components/ui/AddressLink";
@@ -488,6 +489,7 @@ async function ProjectPageContents({ urn, result: pending }: {
   return (
     <ShopCartProvider chainId={urn.chainId}>
     <SafeBatchProvider home={[urn.chainId, project.projectId]} deployments={authorityDeployments} isRevnet={isRevnet}>
+      <ProjectAnalytics project={toUrn(urn.chainId, project.projectId)} flavor={isRevnet ? "revnet" : "custom"} />
       <div className="mx-auto max-w-6xl px-4 pb-8 pt-6 sm:px-6 sm:pb-12">
         <Suspense fallback={<ProjectHeaderSkeleton hint={{ name: project.name?.trim() || `Project ${project.projectId}`, logoUri: project.logoUri, tagline: project.projectTagline }} />}>
         <ProjectHeader treasury={treasury} incompleteGroup={siblings.error} project={project} metadata={metadata} urn={urn} chains={chains} chainPairs={chainPairs} isRevnet={isRevnet} authority={authority} totalRaisedUsd={totalRaisedUsd} paymentsCount={paymentsCount} />

@@ -2,8 +2,9 @@
 
 import { Suspense, use, useRef, useState } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
+import { track, type AnalyticsEvent } from '@/lib/analytics'
 
-function CopyButton({ label, text, accent = false }: { label: string; text: () => string; accent?: boolean }) {
+function CopyButton({ label, text, accent = false, event }: { label: string; text: () => string; accent?: boolean; event: AnalyticsEvent }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   return (
@@ -13,6 +14,7 @@ function CopyButton({ label, text, accent = false }: { label: string; text: () =
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text())
+          track(event)
           setCopied(true)
           if (timer.current) clearTimeout(timer.current)
           timer.current = setTimeout(() => setCopied(false), 2000)
@@ -30,7 +32,7 @@ function CopyButton({ label, text, accent = false }: { label: string; text: () =
 // a post after the numbers change gets a fresh card, and unchanged numbers reuse the cached one.
 function ShareLink({ path, version }: { path: string; version: Promise<string> }) {
   const v = use(version)
-  return <CopyButton accent label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
+  return <CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
 }
 
 /** The project header's copy actions: the share link (when given) above the audit prompt. */
@@ -38,11 +40,11 @@ export function CopyProjectAuditPrompt({ urn, share }: { urn: string; share?: { 
   return (
     <div className="absolute right-0 top-0 flex flex-col items-end gap-1">
       {share ? (
-        <Suspense fallback={<CopyButton accent label="Share" text={() => `${window.location.origin}${share.path}`} />}>
+        <Suspense fallback={<CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${share.path}`} />}>
           <ShareLink path={share.path} version={share.version} />
         </Suspense>
       ) : null}
-      <CopyButton label="Copy audit prompt" text={() => projectAuditPrompt(urn)} />
+      <CopyButton event="Audit Prompt Copied" label="Copy audit prompt" text={() => projectAuditPrompt(urn)} />
     </div>
   )
 }

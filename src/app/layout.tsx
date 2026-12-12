@@ -115,6 +115,18 @@ export default function RootLayout({
         {/* Plain tags, not metadata.alternates: a page that sets its own canonical replaces that whole field. */}
         <link rel="alternate" type="text/markdown" href="/skill.md" title="Agent skill" />
         <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+        {/* Privacy-friendly analytics by Plausible: no cookies, no personal data. Custom events: src/lib/analytics.ts. */}
+        {process.env.NEXT_PUBLIC_DETERMINISTIC_BROWSER === 'true' ? null : (
+          <>
+            <script async src="https://plausible.io/js/pa-yGbR5knPsdgJ63v1eIHZY.js" />
+            <script
+              dangerouslySetInnerHTML={{
+                __html:
+                  'window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()',
+              }}
+            />
+          </>
+        )}
       </head>
       <body className="flex min-h-screen flex-col">
         <a

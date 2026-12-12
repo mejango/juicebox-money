@@ -7,6 +7,7 @@ import {
   ProjectTabIcon,
 } from '@/components/project/ProjectTabIcon'
 import { parseShopItem } from '@/lib/shop-item-link'
+import { track } from '@/lib/analytics'
 import { requestProjectTabNavigation } from '@/providers/ProjectRouteContext'
 import { peekProjectHandleFromRoute, projectRouteSegmentFromPathname } from '@/lib/project-handle-route'
 
@@ -239,6 +240,12 @@ export function ProjectTabs({
     PROJECT_OVERFLOW_TABS.has(tabSlug(tab.label)),
   )
   mounted.current.add(normalActiveSlug)
+  // A change of tab, not the one the page opened on (that is the Project View).
+  const shownTab = useRef<string | null>(null)
+  useEffect(() => {
+    if (shownTab.current !== null && shownTab.current !== normalActiveSlug) track('Project Tab', { tab: normalActiveSlug })
+    shownTab.current = normalActiveSlug
+  }, [normalActiveSlug])
 
   // Resolve the initial tab from the URL hash, and follow hash changes
   // (back/forward navigation). Activity participates whenever the project
