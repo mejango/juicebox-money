@@ -53,7 +53,7 @@ export default function DefifaInventoryProof() {
     {ready ? <ShopCartProvider chainId={1}>
       <section aria-label="Payment surface"><PayPanel chainId={1} projectId={1} projectName="Fixture" isRevnet={false} chains={[[1, 1]]} /></section>
       <section aria-label="Overview"><OverviewShopPreviewHost /></section>
-      <section aria-label="NFT inventory"><ShopTab chainId={1} projectId={1} isRevnet={false} chains={[[1, 1]]} /></section>
+      <section aria-label="NFT inventory"><ShopTab chainId={1} projectId={1} isRevnet={false} chains={[[1, 1]]} deployments={[]} /></section>
     </ShopCartProvider> : null}
   </main>
 }
