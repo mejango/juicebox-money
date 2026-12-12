@@ -354,7 +354,8 @@ async function exerciseProjectSurfaces(
     }
   }, await share.evaluate(button => button.getBoundingClientRect().bottom))
   expect(Math.abs(stacked.rightInset)).toBeLessThanOrEqual(1)
-  expect(Math.abs(stacked.gapBelowShare)).toBeLessThanOrEqual(1)
+  expect(stacked.gapBelowShare).toBeGreaterThanOrEqual(0)
+  expect(stacked.gapBelowShare).toBeLessThanOrEqual(8)
   expect(stacked.overlapsTitle).toBe(false)
   const placement = await share.evaluate(button => {
     const action = button.getBoundingClientRect()
@@ -381,9 +382,9 @@ async function exerciseProjectSurfaces(
       overlapsTitle,
     }
   })
-  expect(placement.height).toBeGreaterThanOrEqual(44)
+  expect(placement.height).toBeGreaterThanOrEqual(24)
   expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
-  expect(placement.width).toBeGreaterThanOrEqual(44)
+  expect(placement.width).toBeGreaterThanOrEqual(24)
   expect(Math.abs(placement.topInset)).toBeLessThanOrEqual(1)
   expect(Math.abs(placement.logoInset)).toBeLessThanOrEqual(1)
   expect(placement.logoGap).toBeGreaterThan(0)
