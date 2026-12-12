@@ -15,6 +15,7 @@ import {
   getProject,
   getProjectActivity,
   getProjectActivityByProject,
+  getRevnetPriceHistory,
   getSuckerGroupProjects,
   projectGroupIsIncomplete,
   type BsProject,
@@ -83,6 +84,14 @@ export async function getPaySeeds(chainId: number, projectId: number, isRevnet: 
     }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, updatedAt })),
   ].map(read => read.catch(() => null)))
   return seeds.filter(seed => seed !== null)
+}
+
+/** A revnet's indexed price history, for its Overview price card, shared across visitors for the display TTL. */
+export async function getPriceHistorySeeds(suckerGroupId: string | null, chainId: number): Promise<QuerySeed[]> {
+  if (!suckerGroupId) return []
+  return displayRead(['project-display', 'revnetPriceHistory', suckerGroupId], () => getRevnetPriceHistory(suckerGroupId, { chainId }), () => true)
+    .then(({ value, updatedAt }) => [{ queryKey: ['revnetPriceHistory', suckerGroupId], data: value, updatedAt }])
+    .catch(() => [])
 }
 
 /** One terminal read per deployment per TTL, shared across concurrent visitors and project URLs. */

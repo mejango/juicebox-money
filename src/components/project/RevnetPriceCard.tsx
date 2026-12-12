@@ -17,6 +17,7 @@ import {
 import {
 } from '@bananapus/nana-sdk-core/v6'
 import { useQueryClient } from '@tanstack/react-query'
+import { useQuerySeeds, type QuerySeed } from '@/hooks/useQuerySeeds'
 import { useMemo } from 'react'
 import type { PublicClient } from 'viem'
 import { getPublicClient } from 'wagmi/actions'
@@ -78,6 +79,7 @@ export function RevnetPriceCard({
   chains,
   suckerGroupId,
   severalTokens,
+  seeds,
 }: {
   chainId: JBChainId
   projectId: number
@@ -85,8 +87,11 @@ export function RevnetPriceCard({
   suckerGroupId: string | null
   /** The group accepts more than one token kind, per the indexed deployments. */
   severalTokens: boolean
+  /** The server's price history read; the browser's own waits for it. */
+  seeds?: Promise<QuerySeed[]>
 }) {
   const queryClient = useQueryClient()
+  const seeded = useQuerySeeds(seeds)
   const polling = useTabPolling()
   const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
   const config = useConfig()
@@ -299,6 +304,7 @@ export function RevnetPriceCard({
       queryKey: ['revnetPriceHistory', suckerGroupId],
       ...priceHistoryRead(suckerGroupId, chainId),
       ...polling,
+      enabled: !!suckerGroupId && seeded,
     }),
   )
 

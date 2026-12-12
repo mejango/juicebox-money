@@ -1,4 +1,5 @@
 import type { JBChainId } from "@bananapus/nana-sdk-core";
+import type { QuerySeed } from "@/hooks/useQuerySeeds";
 import { ChainIcon } from "@/components/ChainIcon";
 import { Expandable } from "@/components/Expandable";
 import { ProjectLink } from "@/components/ProjectLink";
@@ -120,6 +121,7 @@ export function OverviewTab({
   chains,
   suckerGroupId,
   severalTokens,
+  seeds,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -137,6 +139,8 @@ export function OverviewTab({
   suckerGroupId: string | null;
   /** The group accepts more than one token kind, so its raw balance adds unlike units. */
   severalTokens: boolean;
+  /** The server's price history read for a revnet, seeded into the browser cache. */
+  seeds?: Promise<QuerySeed[]>;
 }) {
   const links = socialLinks.filter(([, href]) => href);
   return (
@@ -180,6 +184,7 @@ export function OverviewTab({
           chains={chains}
           suckerGroupId={suckerGroupId}
           severalTokens={severalTokens}
+          seeds={seeds}
         />
       ) : (
         <FundingChart suckerGroupId={suckerGroupId} chains={chains} />
