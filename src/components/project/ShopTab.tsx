@@ -53,6 +53,8 @@ import {
   ModalDialog,
   ModalShell,
 } from '@/components/ui/ModalShell'
+import { CommunityShopSection } from './CommunityShopSection'
+import { splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -257,23 +259,24 @@ export function ShopTab({
   const media = useShop721Media(chainId, shop)
   const mediaById = media.data
 
+  // Items the community added sit apart from the shop's own, in their own section.
+  const shopRows = useMemo(() => splitCommunityTiers(shop?.tiers ?? []), [shop])
   const categories = useMemo(
-    () => shopCategories(shop?.tiers ?? [], mediaById),
-    [shop, mediaById],
+    () => shopCategories(shopRows.own, mediaById),
+    [shopRows, mediaById],
   )
   const categoryChips = useMemo(
-    () => shopCategoryChips(shop?.tiers ?? [], mediaById, media.hasFailures),
-    [shop, mediaById, media.hasFailures],
+    () => shopCategoryChips(shopRows.own, mediaById, media.hasFailures),
+    [shopRows, mediaById, media.hasFailures],
   )
   // A chip can leave as metadata arrives; its filter must not strand the grid on hidden items.
   const activeCategory = categoryChips.some(chip => chip.id === category) ? category : null
 
   const visibleTiers = useMemo(() => {
-    if (!shop) return []
     return activeCategory === null
-      ? shop.tiers
-      : shop.tiers.filter(tier => tier.category === activeCategory)
-  }, [shop, activeCategory])
+      ? shopRows.own
+      : shopRows.own.filter(tier => tier.category === activeCategory)
+  }, [shopRows, activeCategory])
   const detailTier = linked && shop?.hook.toLowerCase() === linked.collection
     ? shop.tiers.find(tier => tier.id === linked.tierId)
     : undefined
@@ -433,7 +436,7 @@ export function ShopTab({
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
-        {shop.tiers.length > 0 ? addItemsButton : null}
+        {shopRows.own.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
       {addManagerOpen ? (
@@ -447,7 +450,7 @@ export function ShopTab({
         </p>
       ) : null}
 
-      {shop.tiers.length === 0 ? (
+      {shopRows.own.length === 0 ? (
         <div className="card p-5">
           <div>
             <p className="text-sm leading-relaxed text-smoke-700">
@@ -498,6 +501,27 @@ export function ShopTab({
           </div>
         </>
       )}
+
+      <CommunityShopSection
+        chainId={chainId}
+        projectId={projectId}
+        isRevnet={isRevnet}
+        shop={{ hook: shop.hook, pricing: shop.pricing, preventOverspending: !!shop.configFlags?.preventOverspending }}
+        tiers={shopRows.community}
+        viewer={address}
+        renderTier={tier => (
+          <TierCard
+            key={tier.id}
+            tier={tier}
+            media={mediaById?.[tier.id]}
+            collection={shop.hook}
+            canAdd={canAdd}
+            pricing={shop.pricing}
+            transfersPaused={shop.transfersPaused && !!tier.flags?.transfersPausable}
+            href={shopItemHref(chainId, projectId, shop.hook, tier.id)}
+          />
+        )}
+      />
 
       <div className="card p-5">
         <span className="field-label">Collection</span>
