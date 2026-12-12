@@ -338,25 +338,37 @@ async function exerciseProjectSurfaces(
   const copyAudit = header.getByRole('button', { name: 'Copy audit prompt', exact: true })
   await expect(copyAudit).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy audit prompt', exact: true, includeHidden: true })).toHaveCount(1)
-  // Share sits at the header's top right, with the audit prompt right below it.
+  // Share sits at the header's top right. Where the title's first line leaves room, the audit prompt
+  // sits just left of it on the same row; otherwise (phones, long titles) right below it.
   const share = header.getByRole('button', { name: 'Share', exact: true })
   await expect(share).toBeVisible()
-  const stacked = await copyAudit.evaluate((audit, shareBottom) => {
+  const actions = await copyAudit.evaluate((audit, shareBox) => {
     const action = audit.getBoundingClientRect()
     const header = audit.closest('header')!.getBoundingClientRect()
     const title = document.createRange()
     title.selectNodeContents(audit.closest('header')!.querySelector('h1')!)
     return {
+      row: Math.abs(action.top - shareBox.top) <= 1,
       rightInset: header.right - action.right,
-      gapBelowShare: action.top - shareBottom,
+      gapBeforeShare: shareBox.left - action.right,
+      gapBelowShare: action.top - shareBox.bottom,
       overlapsTitle: [...title.getClientRects()].some(rect =>
         rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
     }
-  }, await share.evaluate(button => button.getBoundingClientRect().bottom))
-  expect(Math.abs(stacked.rightInset)).toBeLessThanOrEqual(1)
-  expect(stacked.gapBelowShare).toBeGreaterThanOrEqual(0)
-  expect(stacked.gapBelowShare).toBeLessThanOrEqual(8)
-  expect(stacked.overlapsTitle).toBe(false)
+  }, await share.evaluate(button => button.getBoundingClientRect().toJSON() as DOMRect))
+  if (actions.row) {
+    expect(actions.gapBeforeShare).toBeGreaterThanOrEqual(0)
+    expect(actions.gapBeforeShare).toBeLessThanOrEqual(8)
+  } else {
+    expect(Math.abs(actions.rightInset)).toBeLessThanOrEqual(1)
+    expect(actions.gapBelowShare).toBeGreaterThanOrEqual(0)
+    expect(actions.gapBelowShare).toBeLessThanOrEqual(8)
+  }
+  // The fixture's short title leaves room on wide screens; phones always stack.
+  const viewportWidth = page.viewportSize()?.width ?? 0
+  if (viewportWidth >= 1100) expect(actions.row).toBe(true)
+  if (viewportWidth < 640) expect(actions.row).toBe(false)
+  expect(actions.overlapsTitle).toBe(false)
   const placement = await share.evaluate(button => {
     const action = button.getBoundingClientRect()
     const header = button.closest('header')!

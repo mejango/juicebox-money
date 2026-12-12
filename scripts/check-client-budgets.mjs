@@ -83,7 +83,8 @@ const routes = [
   // 552 -> 552.5: the Share button and its streamed link version measure 552.1 KiB.
   // 552.5 -> 553: seeding the server's pay card and price reads, plus the shop preview's ghost cards, measure 552.9 KiB.
   // 553 -> 554: the Plausible events on the project page and its owner, shop and pay flows measure 553.5 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 554, text: 'Browser Fixture Project' },
+  // 554 -> 554.5: the header's Share and audit actions measure whether they fit side by side (554.1 KiB).
+  { route: '/[urn]', path: '/eth:1', kib: 554.5, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.
