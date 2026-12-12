@@ -139,7 +139,8 @@ const budgets = {
   // SDK 6.11.1 reads each reviewed call's arguments in the review's own chunk, off every page's path
   // (light pages back to 222 KiB): measured just over 1993.0 KiB locally.
   // 1999 -> 2000: Plausible's events across the pay, owner and create flows measure 1999.1 KiB.
-  allScripts: 2000 * KIB,
+  // 2000 -> 2001.5: per-wallet WalletConnect links, the in-app browser notice and sign-in failure events measure 2000.8 KiB.
+  allScripts: 2001.5 * KIB,
   largestChunk: 400 * KIB,
   // The pay review's project notice box and the overlapped chain icons on the activity filter measured
   // 20.0 KiB locally and just over it in Linux CI.

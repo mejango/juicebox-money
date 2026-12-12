@@ -7,7 +7,14 @@ import { WalletIcon } from '@/components/BrandMarks'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { ViewAsForm } from '@/components/ViewAsForm'
 import { useWallet } from '@/hooks/useWallet'
-import { mobileWalletLinks, walletDappUrl } from '@/lib/walletLinks'
+import {
+  inAppBrowser,
+  mobileWalletLinks,
+  signInFailureReason,
+  systemBrowserUrl,
+  walletConnectLinks,
+  walletDappUrl,
+} from '@/lib/walletLinks'
 
 /**
  * Every way in: the wallets this browser announces, WalletConnect for one on
@@ -23,6 +30,16 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
   const [viewAsOpen, setViewAsOpen] = useState(false)
   const [pairingQr, setPairingQr] = useState<string | null>(null)
   const [pairingUri, setPairingUri] = useState<string | null>(null)
+  // Phones get one link per wallet; a QR on the same screen can't be scanned.
+  const phone = mobileWallet !== 'not-mobile'
+  const [inApp] = useState(() =>
+    typeof navigator === 'undefined' ? null : inAppBrowser(navigator.userAgent),
+  )
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (inApp) track('In-App Browser', { app: inApp })
+  }, [inApp])
 
   // WalletConnect runs with its own modal suppressed, so the pairing URI
   // arrives as a connector message and this sheet is what shows it.
@@ -53,7 +70,25 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell title="Sign in" maxWidth="max-w-sm" onClose={onClose}>
-      {pairingUri ? (
+      {inApp ? <InAppNotice app={inApp} copied={copied} onCopied={() => setCopied(true)} /> : null}
+
+      {pairingUri && phone ? (
+        <div className="mb-4 rounded-lg border border-smoke-200 bg-white p-3">
+          <p className="text-xs text-smoke-700">Open in your wallet app:</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {walletConnectLinks(pairingUri).map(link => (
+              <a
+                key={link.name}
+                href={link.url}
+                onClick={() => track('Wallet Link Opened', { wallet: link.name, via: 'walletconnect' })}
+                className="btn-secondary flex h-10 items-center px-3 text-xs no-underline"
+              >
+                {link.name}
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : pairingUri ? (
         <div className="mb-4 rounded-lg border border-smoke-200 bg-white p-3 text-center">
           <p className="text-xs text-smoke-700">
             Scan with your wallet app, or open it on this device.
@@ -89,9 +124,14 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
                   track('Wallet Connected', { wallet: connector.name })
                   onClose()
                 })
-                .catch(cause =>
-                  setError(cause instanceof Error ? cause.message : String(cause)),
-                )
+                .catch(cause => {
+                  track('Sign In Failed', {
+                    wallet: connector.name,
+                    reason: signInFailureReason(cause),
+                    ...(inApp ? { app: inApp } : {}),
+                  })
+                  setError(cause instanceof Error ? cause.message : String(cause))
+                })
             }}
             className="btn-secondary flex h-11 w-full items-center justify-start gap-3 px-4 text-sm"
           >
@@ -115,6 +155,7 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
               <a
                 key={link.name}
                 href={link.url}
+                onClick={() => track('Wallet Link Opened', { wallet: link.name, via: 'dapp browser' })}
                 className="btn-secondary flex h-10 items-center px-3 text-xs no-underline"
               >
                 {link.name}
@@ -168,5 +209,37 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
         ) : null}
       </div>
     </ModalShell>
+  )
+}
+
+/**
+ * Built-in app browsers block wallet links and pop-ups: send people to their
+ * own browser, where every way in works.
+ */
+function InAppNotice({ app, copied, onCopied }: { app: string; copied: boolean; onCopied: () => void }) {
+  const href = typeof window === 'undefined' ? '' : window.location.href
+  const open = typeof navigator === 'undefined' ? null : systemBrowserUrl(href, navigator.userAgent)
+  return (
+    <div className="mb-4 rounded-lg border border-smoke-200 bg-smoke-50 p-3">
+      <p className="text-xs text-smoke-700">
+        You&apos;re in {app}&apos;s browser. Wallets connect more reliably in Safari or Chrome.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {open ? (
+          <a href={open} className="btn-primary flex h-10 items-center px-3 text-xs no-underline">
+            Open in browser
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(href).then(onCopied, () => {})
+          }}
+          className="btn-secondary flex h-10 items-center px-3 text-xs"
+        >
+          {copied ? 'Copied' : 'Copy link'}
+        </button>
+      </div>
+    </div>
   )
 }
