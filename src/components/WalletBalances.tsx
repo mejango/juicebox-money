@@ -36,9 +36,10 @@ function formatWalletBalance(
 /** A null value is still loading and shows a shimmer. */
 function BalanceRow({ label, value }: { label: string; value: string | null }) {
   return (
+    // A long token name truncates; the amount always shows whole.
     <div className="flex items-baseline justify-between gap-5">
-      <dt className="text-smoke-600">{label}</dt>
-      <dd className="whitespace-nowrap font-medium text-ink">
+      <dt className="min-w-0 truncate text-smoke-600" title={label}>{label}</dt>
+      <dd className="shrink-0 whitespace-nowrap font-medium text-ink">
         {value ?? <Skeleton as="span" role="status" aria-label="Loading" className="inline-block h-3 w-16 rounded align-middle" />}
       </dd>
     </div>
