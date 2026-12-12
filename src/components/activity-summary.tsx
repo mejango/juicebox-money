@@ -242,23 +242,27 @@ function PayAttributionLine({
   tokensTo,
   beneficiary,
   chainId,
+  signal = false,
 }: {
   payer: PayPayer | null
   tokensTo: string | null
   beneficiary?: string
   chainId: number
+  /** A payment of nothing: its sender signaled support rather than paid. */
+  signal?: boolean
 }) {
   const recipient = tokensTo ?? beneficiary
+  const paidBy = signal ? 'Support signaled by' : 'Paid by'
   if (!payer && !recipient) return null
   return (
     <>
       {payer?.kind === 'payer' ? (
         <>
-          Paid by <ActorLink actor={payer.address} />
+          {paidBy} <ActorLink actor={payer.address} />
         </>
       ) : payer?.kind === 'project' ? (
         <>
-          Paid by <Link href={`/${toUrn(chainId, payer.projectId)}`} prefetch={false} className="underline underline-offset-2 hover:text-ink">project #{payer.projectId}</Link>
+          {paidBy} <Link href={`/${toUrn(chainId, payer.projectId)}`} prefetch={false} className="underline underline-offset-2 hover:text-ink">project #{payer.projectId}</Link>
         </>
       ) : payer?.kind === 'router' ? (
         <>
@@ -266,7 +270,7 @@ function PayAttributionLine({
         </>
       ) : payer ? (
         <>
-          Via <ActorLink actor={payer.address} />
+          {signal ? paidBy : 'Via'} <ActorLink actor={payer.address} />
         </>
       ) : null}
       {recipient ? (
@@ -511,7 +515,7 @@ export function combinedActivityParts(
     ? payAttribution(pays.map(entry => ({ pay: entry.payEvent!, from: entry.from })), matchedRemints, ordered[0].chainId)
     : undefined
   const attribution = roles && (roles.payer || roles.tokensTo || roles.beneficiary
-    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} />
+    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} signal={pays.length === 1 && isSignal(pays[0])} />
     : null)
   return {
     ...primary,

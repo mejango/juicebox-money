@@ -539,8 +539,8 @@ describe('signals', () => {
       payEvent: {
         amount: '0',
         amountUsd: '0',
-        beneficiary: '0xfan',
-        caller: '0xfan',
+        beneficiary: '0x1111111111111111111111111111111111111111',
+        caller: '0x1111111111111111111111111111111111111111',
         memo: 'I believe in uncensorable contracts',
         newlyIssuedTokenCount: '0',
       },
@@ -552,5 +552,6 @@ describe('signals', () => {
     expect(parts.memo).toBe('I believe in uncensorable contracts')
     const markup = renderToStaticMarkup(<>{parts.actions}{parts.attribution}</>)
     expect(markup).not.toMatch(/\b0 (ETH|SOS)\b/)
+    expect(renderToStaticMarkup(<>{parts.attribution}</>)).toContain('Support signaled by')
   })
 })

@@ -560,6 +560,12 @@
   content: "...";
   animation: progress-dots 1.4s steps(1) infinite;
 }
+/* Centered, the dots hang past the words instead of taking width, so the words alone are centered. */
+.text-center .loading-dots {
+  width: 0;
+  overflow: visible;
+  white-space: nowrap;
+}
 @keyframes progress-dots {
   0% { clip-path: inset(0 100% 0 0); }
   25% { clip-path: inset(0 66.666% 0 0); }

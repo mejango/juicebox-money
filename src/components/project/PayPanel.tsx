@@ -123,6 +123,11 @@ const ReviewedPaymentReceipt = dynamic(() => import('./ReviewedPaymentReceipt').
   loading: () => <p role="status" className="text-sm text-smoke-600">Loading payment receipt…</p>,
 })
 
+// From the pay receipt's module, so both receipts load in one chunk.
+const ProjectPaymentReceipt = dynamic(() => import('./ReviewedPaymentReceipt').then(module => module.ProjectPaymentReceipt), {
+  loading: () => <p role="status" className="text-sm text-smoke-600">Loading receipt…</p>,
+})
+
 const NO_NFT_ROUTES: number[] = []
 
 // The loading line is the chunk's own boundary; without it a first load falls
@@ -1744,47 +1749,17 @@ export function PayPanel({
     return <ReviewedPaymentReceipt context={paymentContext} receipt={receipt} onDone={reset} />;
   }
   if (paid) {
+    // A signal or an add to balance gets the payment's receipt, with its own words.
+    const context = paymentContext;
     return (
-      <div className="flex flex-col items-center py-4 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-melon-400">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-7 w-7 text-ink"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="m5 13 4 4L19 7" />
-          </svg>
-        </span>
-        <p className="mt-3 font-agrandir text-lg font-medium">
-          {paymentContext?.mode === "signal" ? "Signal sent" : "Added to the balance"}
-        </p>
-        <p className="mt-1 text-sm text-smoke-700">
-          {paymentContext?.mode === "signal"
-            ? "Your support shows in Latest."
-            : <>{paymentContext?.projectName ?? projectName}&apos;s balance grew. You got no tokens.</>}
-        </p>
-        {tx.hash && explorerTxUrl(paymentContext?.chainId ?? chainId, tx.hash) ? (
-          <a
-            href={explorerTxUrl(paymentContext?.chainId ?? chainId, tx.hash)!}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 text-xs text-smoke-500 underline underline-offset-2 hover:text-ink"
-          >
-            View the transaction
-          </a>
-        ) : null}
-        <button
-          onClick={reset}
-          className="btn-secondary mt-5 min-h-[40px] px-5 text-sm"
-        >
-          Done
-        </button>
-      </div>
+      <ProjectPaymentReceipt
+        kind={context?.mode === "signal" ? "signal" : "addbalance"}
+        projectName={context?.projectName ?? projectName}
+        chainId={context?.chainId ?? chainId}
+        paidAmount={context && context.mode !== "signal" ? `${formatUnits(context.amountRaw, context.decimals)} ${context.symbol}` : undefined}
+        txHash={tx.hash ?? undefined}
+        onDone={reset}
+      />
     );
   }
 
