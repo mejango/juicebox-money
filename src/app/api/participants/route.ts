@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { publicReadHeaders } from '@/lib/api-cache'
+import { livePublicReadHeaders } from '@/lib/api-cache'
 import { parseChainProject } from '@/lib/api-params'
 import { getParticipants, getParticipantsForRefs } from '@/lib/bendystraw'
 
@@ -31,7 +31,7 @@ function parseRefs(value: string | null): { chainId: number; projectId: number }
   return refs
 }
 
-/** Holder-distribution data for the Owners/Tokens tab's ALL card. */
+/** Holder data for the header count and the Tokens tab: it changes with each payment, so it is live public data. */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const suckerGroupId = searchParams.get('suckerGroupId')
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
     if (refs.length) {
       return NextResponse.json(
         await getParticipantsForRefs(refs, suckerGroupId),
-        { headers: publicReadHeaders },
+        { headers: livePublicReadHeaders },
       )
     }
     if (suckerGroupId) {
@@ -55,12 +55,12 @@ export async function GET(request: Request) {
           suckerGroupId,
           chainId: Number.isInteger(chainId) && chainId > 0 ? chainId : undefined,
         }),
-        { headers: publicReadHeaders },
+        { headers: livePublicReadHeaders },
       )
     }
     if (ok) {
       return NextResponse.json(await getParticipants({ chainId, projectId }), {
-        headers: publicReadHeaders,
+        headers: livePublicReadHeaders,
       })
     }
     return NextResponse.json(

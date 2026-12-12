@@ -48,6 +48,10 @@ export async function invalidateProjectDisplayQueries(
       ) {
         return scope === chainId
       }
+      // Holders: a payment can add one. The key's refs read `chainId:projectId,...`.
+      if (root === 'participants') {
+        return typeof scope === 'string' && scope.split(',').some((ref) => ref.startsWith(`${chainId}:`))
+      }
       return (
         ['projectTreasuryUsd', 'gossip', 'settlement-composition'].includes(
           String(root),

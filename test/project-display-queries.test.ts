@@ -254,3 +254,13 @@ describe('bounded display reuse', () => {
     cache.clear()
   })
 })
+
+it("expires the holders of a project with a deployment on the written chain, and no other project's", async () => {
+  const cache = new QueryClient()
+  cache.setQueryData(['participants', '1:13,8453:4', 'group'], { items: [], totalCount: 12 })
+  cache.setQueryData(['participants', '10:7', null], { items: [], totalCount: 3 })
+  await invalidateProjectDisplayQueries(cache, 8453)
+  expect(cache.getQueryState(['participants', '1:13,8453:4', 'group'])?.isInvalidated).toBe(true)
+  expect(cache.getQueryState(['participants', '10:7', null])?.isInvalidated).toBe(false)
+  cache.clear()
+})

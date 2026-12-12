@@ -49,7 +49,7 @@ afterEach(() => {
 })
 
 describe('campaign hardening', () => {
-  it('deduplicates and caps /api/participants refs at 8 and caches suckerGroupId reads', async () => {
+  it('deduplicates and caps /api/participants refs at 8 and caches suckerGroupId reads as live data', async () => {
     mocks.getParticipantsForRefs.mockResolvedValueOnce({ items: [], totalCount: 0 })
     const rawRefs = [
       '1:1', '1:1', '1:2', '1:3', '1:4', '1:5', '1:6', '1:7', '1:8', '1:9', '1:10',
@@ -66,7 +66,7 @@ describe('campaign hardening', () => {
       new Request('https://juicebox.money/api/participants?suckerGroupId=g1'),
     )
     expect(groupRes.status).toBe(200)
-    expect(groupRes.headers.get('cache-control')).toContain('s-maxage=60')
+    expect(groupRes.headers.get('cache-control')).toContain('s-maxage=15, stale-while-revalidate=60')
   })
 
   it('adds publicReadHeaders to /api/loans and /api/movements on success only', async () => {
