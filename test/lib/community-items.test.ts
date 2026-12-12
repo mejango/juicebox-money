@@ -1,0 +1,104 @@
+import { NATIVE_TOKEN, jbPermissionsAbi } from '@bananapus/nana-sdk-core'
+import { decodePermissionBitmap, encodePermissionBitmap, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
+import { decodeFunctionData, encodeFunctionData, zeroAddress, type PublicClient } from 'viem'
+import { describe, expect, it } from 'vitest'
+import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
+import { COMMUNITY_CATEGORY, CT_PUBLISHER, splitCommunityTiers } from '@/lib/community-items'
+import {
+  buildCommunityCriteriaRequest,
+  buildPostItemRequest,
+  buildPublisherGrantRequest,
+  quotePost,
+} from '@/lib/community-items-calls'
+
+const hook = '0x1111111111111111111111111111111111111111' as const
+const poster = '0x2222222222222222222222222222222222222222' as const
+const owner = '0x3333333333333333333333333333333333333333' as const
+const terminal = '0x4444444444444444444444444444444444444444' as const
+const prices = '0x5555555555555555555555555555555555555555' as const
+const uri = `0x${'ab'.repeat(32)}` as const
+
+/** A client answering the reads a quote makes; `ratio` is the feed's ETH per pricing unit. */
+function quoteClient(ratio = 0n) {
+  return {
+    readContract: async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'primaryTerminalOf') return terminal
+      if (functionName === 'accountingContextForTokenOf') return { token: NATIVE_TOKEN, decimals: 18, currency: 61166 }
+      if (functionName === 'PRICES') return prices
+      if (functionName === 'pricePerUnitOf') return ratio
+      throw new Error(`unexpected read ${functionName}`)
+    },
+  } as unknown as PublicClient
+}
+
+describe('community items', () => {
+  it('keeps community items apart from the shop’s own, in order', () => {
+    const tiers = [{ id: 1, category: 0 }, { id: 2, category: COMMUNITY_CATEGORY }, { id: 3, category: 4 }, { id: 4, category: COMMUNITY_CATEGORY }]
+    expect(splitCommunityTiers(tiers)).toEqual({ own: [tiers[0], tiers[2]], community: [tiers[1], tiers[3]] })
+  })
+
+  it('prices an ETH shop exactly: the price plus 1/20 for Croptop, no margin', async () => {
+    const quote = await quotePost(quoteClient(), {
+      chainId: 8453, projectId: 8, hook, price: 10n ** 16n, pricing: { currency: 1, decimals: 18 }, preventOverspending: false,
+    })
+    expect(quote).toEqual({ price: 10n ** 16n, fee: 5n * 10n ** 14n, value: 10n ** 16n + 5n * 10n ** 14n })
+  })
+
+  it('converts a USD price by the project feed, rounding up, with a 1% margin unless overspending is refused', async () => {
+    // 2 USD at 0.0005 ETH per USD = 0.001 ETH.
+    const args = { chainId: 8453 as const, projectId: 8, hook, price: 2n * 10n ** 18n, pricing: { currency: 2, decimals: 18 } }
+    const margin = await quotePost(quoteClient(5n * 10n ** 14n), { ...args, preventOverspending: false })
+    expect(margin).toEqual({ price: 10n ** 15n, fee: 5n * 10n ** 13n, value: 10n ** 15n + 5n * 10n ** 13n + 10n ** 13n })
+    const exact = await quotePost(quoteClient(5n * 10n ** 14n), { ...args, preventOverspending: true })
+    expect(exact.value).toBe(10n ** 15n + 5n * 10n ** 13n)
+    await expect(quotePost(quoteClient(0n), { ...args, preventOverspending: false })).rejects.toThrow('no price feed')
+  })
+
+  it('wallet-action:post-a-community-item sends mintFrom with the item, the poster’s locked split and the quoted value', () => {
+    const request = buildPostItemRequest({ chainId: 8453, hook, poster, encodedIpfsUri: uri, price: 10n ** 16n, supply: 5, splitPct: 25, value: 123n })
+    expect(request.address).toBe(CT_PUBLISHER)
+    expect(request.value).toBe(123n)
+    const decoded = decodeFunctionData({ abi: ctPublisherAbi, data: encodeFunctionData(request) })
+    expect(decoded.functionName).toBe('mintFrom')
+    const [target, posts, token, amount, nftBeneficiary, feeBeneficiary, metadata] = decoded.args as readonly unknown[] as [
+      string, readonly { encodedIpfsUri: string; totalSupply: number; price: bigint; category: number; splitPercent: number; splits: readonly { percent: number; projectId: bigint; beneficiary: string; lockedUntil: number; hook: string }[] }[], string, bigint, string, string, string,
+    ]
+    expect([target, token, amount, nftBeneficiary, feeBeneficiary, metadata]).toEqual([hook, NATIVE_TOKEN, 123n, poster, poster, '0x'])
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ encodedIpfsUri: uri, totalSupply: 5, price: 10n ** 16n, category: COMMUNITY_CATEGORY, splitPercent: 250_000_000 })
+    expect(posts[0].splits).toEqual([{ percent: 1_000_000_000, projectId: 0n, beneficiary: poster, preferAddToBalance: false, lockedUntil: 2 ** 48 - 1, hook: zeroAddress }])
+    // No share, no split group.
+    const plain = buildPostItemRequest({ chainId: 8453, hook, poster, encodedIpfsUri: uri, price: 1n, supply: 1, splitPct: 0, value: 1n })
+    expect(plain.args[1][0]).toMatchObject({ splitPercent: 0, splits: [] })
+    expect(() => buildPostItemRequest({ chainId: 8453, hook, poster, encodedIpfsUri: uri, price: 0n, supply: 1, splitPct: 0, value: 1n })).toThrow()
+    expect(() => buildPostItemRequest({ chainId: 8453, hook, poster, encodedIpfsUri: uri, price: 1n, supply: 0, splitPct: 0, value: 1n })).toThrow()
+  })
+
+  it('wallet-action:open-or-close-community-items opens the category to anyone or closes it to one dead address', () => {
+    const open = buildCommunityCriteriaRequest({ chainId: 8453, hook, open: true, minimumPrice: 7n, maximumSplitPct: 50 })
+    const decoded = decodeFunctionData({ abi: ctPublisherAbi, data: encodeFunctionData(open) })
+    expect(decoded.functionName).toBe('configurePostingCriteriaFor')
+    expect(open.address).toBe(CT_PUBLISHER)
+    expect(decoded.args[0]).toEqual([{
+      hook, category: COMMUNITY_CATEGORY, minimumPrice: 7n, minimumTotalSupply: 1, maximumTotalSupply: 0, maximumSplitPercent: 500_000_000, allowedAddresses: [],
+    }])
+    const closed = buildCommunityCriteriaRequest({ chainId: 8453, hook, open: false, minimumPrice: 7n, maximumSplitPct: 50 })
+    expect(closed.args[0][0].allowedAddresses).toEqual(['0x000000000000000000000000000000000000dEaD'])
+  })
+
+  it('grants the publisher shop items while keeping what the owner already gave it', async () => {
+    const existing = encodePermissionBitmap([JBPermissionIdsV6.MINT_721])
+    const client = {
+      readContract: async ({ functionName, abi, args }: { functionName: string; abi: unknown; args: readonly unknown[] }) => {
+        expect([functionName, abi, args]).toEqual(['permissionsOf', jbPermissionsAbi, [CT_PUBLISHER, owner, 8n]])
+        return existing
+      },
+    } as unknown as PublicClient
+    const grant = await buildPublisherGrantRequest(client, { chainId: 8453, owner, projectId: 8 })
+    const [account, data] = grant.args as unknown as [string, { operator: string; projectId: bigint; permissionIds: number[] }]
+    expect(account).toBe(owner)
+    expect(data.operator).toBe(CT_PUBLISHER)
+    expect(data.projectId).toBe(8n)
+    expect(data.permissionIds).toEqual(decodePermissionBitmap(encodePermissionBitmap([JBPermissionIdsV6.ADJUST_721_TIERS, JBPermissionIdsV6.MINT_721])))
+  })
+})

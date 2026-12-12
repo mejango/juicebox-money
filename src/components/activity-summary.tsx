@@ -1,4 +1,5 @@
 import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { CT_PUBLISHER } from '@/lib/community-items'
 import { type ReactNode } from 'react'
 import { isAddress, zeroAddress, type Address } from 'viem'
 import { type BsActivityEvent, type EventToken } from '@/lib/bendystraw'
@@ -270,7 +271,9 @@ function PayAttributionLine({
         </>
       ) : payer ? (
         <>
-          {signal ? paidBy : 'Via'} <ActorLink actor={payer.address} />
+          {signal ? paidBy : 'Via'} {sameAddress(payer.address, CT_PUBLISHER)
+            ? <ActorLink contract chainId={chainId} actor={payer.address} label="Croptop" />
+            : <ActorLink actor={payer.address} />}
         </>
       ) : null}
       {recipient ? (
@@ -288,6 +291,8 @@ function PayAttributionLine({
  * event's action in `actions` (for bulleted rendering) and joined into one
  * sentence in `action` (for compact surfaces like the home rail).
  */
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
 export function combinedActivityParts(
   group: BsActivityEvent[],
   tokenUnit: string,
