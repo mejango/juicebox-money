@@ -17,8 +17,11 @@ export type AnalyticsEvent =
   | 'Audit Prompt Copied'
   | 'Sign In Opened'
   | 'Wallet Connected'
+  | 'Create Step'
   | 'Launch Started'
+  | 'Launch Failed'
   | 'Project Launched'
+  | 'Onchain Action'
 
 type Props = Record<string, string | number | boolean>
 
@@ -37,5 +40,24 @@ export function setAnalyticsPage(props: Props | null) {
 
 export function track(event: AnalyticsEvent, props: Props = {}) {
   if (typeof window === 'undefined') return
-  window.plausible?.(event, { props: { ...pageProps, ...props } })
+  // Analytics never breaks the flow it observes.
+  try {
+    window.plausible?.(event, { props: { ...pageProps, ...props } })
+  } catch {}
+}
+
+type ActionCall = { chainId: number; functionName?: string; data?: string }
+
+/**
+ * Any reviewed transaction run (owner edits, holder actions, payments): its main call's function,
+ * the last one since approvals come first, or its selector when unnamed, and how the run ended.
+ */
+export function trackOnchainAction(calls: readonly ActionCall[] | undefined, status: 'done' | 'proposed' | 'failed' | 'cancelled') {
+  const main = calls?.at(-1)
+  if (!calls || !main) return
+  track('Onchain Action', {
+    action: main.functionName ?? main.data?.slice(0, 10) ?? 'unknown',
+    status,
+    chains: new Set(calls.map(call => call.chainId)).size,
+  })
 }

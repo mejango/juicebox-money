@@ -774,6 +774,19 @@ export function CreateForm() {
   const nameOk = name.trim().length > 0;
   const isSimpleProject = flavor === "simple";
   const wizardSteps = wizardStepsOf(flavor);
+  // The create funnel: each wizard step shown, and a launch that ends failed, once per change.
+  const trackedStep = useRef<string | null>(null);
+  useEffect(() => {
+    const name = wizardSteps[step];
+    if (!name || trackedStep.current === name) return;
+    trackedStep.current = name;
+    track("Create Step", { step: name, flavor });
+  }, [step, wizardSteps, flavor]);
+  const trackedPhase = useRef(phase);
+  useEffect(() => {
+    if (phase === "failed" && trackedPhase.current !== "failed") track("Launch Failed", { flavor, chains: selected.length });
+    trackedPhase.current = phase;
+  }, [phase, flavor, selected.length]);
   const storeStep = wizardSteps.indexOf("Shop");
   const launchStep = wizardSteps.indexOf("Launch");
   const rulesFlavor = flavor === "revnet" ? "revnet" : "project";
