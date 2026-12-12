@@ -65,7 +65,7 @@ function fakeProjectWindow(pathname: string) {
 }
 
 describe('the single-column activity tab', () => {
-  async function clickActivityTab(activityLabel?: string) {
+  async function clickActivityTab() {
     const win = fakeProjectWindow('/base:7')
     win.matchMedia = () => ({
       matches: true,
@@ -81,7 +81,6 @@ describe('the single-column activity tab', () => {
           tabs: [{ label: 'Overview', content: 'overview' }],
           sidebar: 'sidebar',
           activity: 'activity',
-          ...(activityLabel ? { activityLabel } : {}),
         }),
       )
     })
@@ -95,15 +94,24 @@ describe('the single-column activity tab', () => {
     return { label, hash: win.nativePushState.mock.lastCall?.[2] }
   }
 
-  it('opens on Overview, and Activity keeps #activity', async () => {
-    expect(await clickActivityTab()).toEqual({
-      label: ['Activity'],
-      hash: '#activity',
+  it('opens Latest from an older #activity link', async () => {
+    const win = fakeProjectWindow('/base:7')
+    win.location.hash = '#activity'
+    win.matchMedia = () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal('window', win)
+    let renderer!: TestRenderer.ReactTestRenderer
+    await act(async () => {
+      renderer = TestRenderer.create(
+        createElement(ProjectTabs, { tabs: [{ label: 'Overview', content: 'overview' }], sidebar: 'sidebar', activity: 'activity' }),
+      )
     })
+    const latest = renderer.root.find(node => node.type === 'button' && node.props.role === 'tab' && node.children.includes('Latest'))
+    expect(latest.props['aria-selected']).toBe(true)
+    await act(async () => renderer.unmount())
   })
 
-  it('takes its label, and the hash it keeps, from activityLabel', async () => {
-    expect(await clickActivityTab('Latest')).toEqual({
+  it('opens on Overview, and Latest is #latest', async () => {
+    expect(await clickActivityTab()).toEqual({
       label: ['Latest'],
       hash: '#latest',
     })

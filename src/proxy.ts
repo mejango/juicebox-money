@@ -26,7 +26,7 @@ const APP_ROUTES = new Set([
 
 /** Project tabs a slash path can name, the form revnet.money links use. */
 const PROJECT_TABS = new Set([
-  'activity', 'extras', 'funds', 'operator', 'overview', 'owner', 'owners', 'rulesets', 'shop', 'terms', 'tokens',
+  'activity', 'extras', 'funds', 'latest', 'operator', 'overview', 'owner', 'owners', 'rulesets', 'shop', 'terms', 'tokens',
 ])
 
 /** A tab's subtabs, as tabSlug writes their labels into the hash. */
