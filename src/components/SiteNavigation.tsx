@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -19,6 +20,7 @@ function GuideLinks({ className = '' }: { className?: string }) {
       <Link
         href="/learn"
         aria-current={pathname === '/learn' ? 'page' : undefined}
+        onClick={() => track('Nav Clicked', { link: 'learn', from: pathname })}
         className="inline-flex min-h-11 min-w-11 items-center justify-center underline-offset-4 hover:text-bluebs-700 hover:underline aria-[current=page]:text-bluebs-700 aria-[current=page]:underline"
       >
         Learn
@@ -27,6 +29,7 @@ function GuideLinks({ className = '' }: { className?: string }) {
       <Link
         href="/build"
         aria-current={pathname === '/build' ? 'page' : undefined}
+        onClick={() => track('Nav Clicked', { link: 'build', from: pathname })}
         className="inline-flex min-h-11 min-w-11 items-center justify-center underline-offset-4 hover:text-bluebs-700 hover:underline aria-[current=page]:text-bluebs-700 aria-[current=page]:underline"
       >
         Build
@@ -35,6 +38,7 @@ function GuideLinks({ className = '' }: { className?: string }) {
       <Link
         href="/audit"
         aria-current={pathname === '/audit' ? 'page' : undefined}
+        onClick={() => track('Nav Clicked', { link: 'audit', from: pathname })}
         className="inline-flex min-h-11 min-w-11 items-center justify-center underline-offset-4 hover:text-bluebs-700 hover:underline aria-[current=page]:text-bluebs-700 aria-[current=page]:underline"
       >
         Audit
