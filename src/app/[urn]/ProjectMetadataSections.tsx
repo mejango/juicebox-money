@@ -13,7 +13,7 @@ import { ProjectBalance, ProjectBalanceLoading, ProjectStats } from '@/component
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
 import { raisedByChainRows, type BsProject } from '@/lib/bendystraw'
 import type { TreasurySnapshot } from '@/lib/project-treasury'
-import type { ProjectMetadata } from '@/lib/project-server-data'
+import { getPaySeeds, type ProjectMetadata } from '@/lib/project-server-data'
 import type { ResolvedProjectRoute } from '@/lib/project-route.server'
 import { formatDate, ipfsUrl, projectLogoUrl } from '@/lib/format'
 import { toUrn } from '@/lib/urn'
@@ -330,7 +330,9 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
   </>
 }
 
-export async function ProjectTreasury({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof TreasuryCard>, "projectName" | "payDisclosure">) {
+export async function ProjectTreasury({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof TreasuryCard>, "projectName" | "payDisclosure" | "seeds">) {
+  // Started before the metadata wait, so the chain reads run alongside it.
+  const seeds = getPaySeeds(props.chainId, props.projectId, props.isRevnet)
   const metadata = await pending
   const { name } = projectMetadataView(project, metadata)
   return (
@@ -338,6 +340,7 @@ export async function ProjectTreasury({ project, metadata: pending, ...props }: 
       {...props}
       projectName={name}
       payDisclosure={metadata?.payDisclosure}
+      seeds={seeds}
     />
   )
 }

@@ -1,5 +1,5 @@
 import { JB_CHAINS, type JBChainId } from '@bananapus/nana-sdk-core'
-import { getAccountingContexts } from '@bananapus/nana-sdk-core/v6'
+import { getAccountingContexts, getProjectNftInventory } from '@bananapus/nana-sdk-core/v6'
 import { createPublicClient } from 'viem'
 import { jbCenterRpcTransport } from './jbcenter-rpc'
 import { combineTreasuries, readChainTreasury, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from './project-treasury'
@@ -7,6 +7,8 @@ import { QueryClient, type QueryKey } from '@tanstack/query-core'
 import { cache } from 'react'
 import { createGate, OG_MAX_IN_FLIGHT } from './request-limits'
 import { ipfsUrl } from '@/lib/format'
+import { paySurfaceQuery } from '@/lib/pay-surface'
+import type { QuerySeed } from '@/hooks/useQuerySeeds'
 import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { readProjectMetadataJson } from '@/lib/metadata-json.server'
 import {
@@ -61,6 +63,26 @@ async function displayRead<T>(
     if (error instanceof IncompleteDisplayRead) return error.result
     throw error
   }
+}
+
+/**
+ * The pay card's first reads (accepted tokens and ruleset, NFT setup) for the home chain, made while
+ * the page renders and shared across visitors for the display TTL. The browser seeds them as is.
+ */
+export async function getPaySeeds(chainId: number, projectId: number, isRevnet: boolean): Promise<QuerySeed[]> {
+  const chain = JB_CHAINS[chainId as JBChainId]?.chain
+  if (!chain) return []
+  const client = createPublicClient({ chain, transport: jbCenterRpcTransport(chainId, 4_000) })
+  const surface = paySurfaceQuery(new QueryClient(), client, chainId as JBChainId, projectId)
+  const nftKey = ['payNftProtocol', chainId, projectId, isRevnet] as const
+  const seeds = await Promise.all([
+    displayRead(['project-display', 'paySurface', chainId, projectId], () => surface.queryFn(), () => true)
+      .then(({ value, updatedAt }) => ({ queryKey: surface.queryKey, data: value, updatedAt })),
+    displayRead(['project-display', ...nftKey], () => getProjectNftInventory(client, {
+      chainId: chainId as JBChainId, projectId: BigInt(projectId), isRevnet, tierLimit: 1,
+    }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, updatedAt })),
+  ].map(read => read.catch(() => null)))
+  return seeds.filter(seed => seed !== null)
 }
 
 /** One terminal read per deployment per TTL, shared across concurrent visitors and project URLs. */

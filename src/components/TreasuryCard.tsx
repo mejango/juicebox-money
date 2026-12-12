@@ -3,6 +3,7 @@
 import { type JBChainId } from '@bananapus/nana-sdk-core'
 import { PayPanel } from '@/components/project/PayPanel'
 import { RulesChangeNotice } from '@/components/project/RulesChangeNotice'
+import type { QuerySeed } from '@/hooks/useQuerySeeds'
 
 /**
  * The project page's pay card — put funds in. Cashing out lives in the
@@ -16,6 +17,7 @@ export function TreasuryCard({
   isRevnet,
   chains,
   payDisclosure,
+  seeds,
 }: {
   chainId: JBChainId
   projectId: number
@@ -25,6 +27,8 @@ export function TreasuryCard({
   chains: [number, number][]
   /** The project's payment notice, shown before paying. */
   payDisclosure?: string
+  /** The server's first pay card reads, seeded into the browser cache. */
+  seeds?: Promise<QuerySeed[]>
 }) {
   return (
     <div
@@ -39,6 +43,7 @@ export function TreasuryCard({
         isRevnet={isRevnet}
         chains={chains}
         payDisclosure={payDisclosure}
+        seeds={seeds}
       />
     </div>
   )

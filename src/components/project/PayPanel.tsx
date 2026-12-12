@@ -34,6 +34,7 @@ import {
   type PreparedUserPay,
 } from "@bananapus/nana-sdk-core/v6";
 import { useProjectNftProtocol } from "@/hooks/useProjectNftProtocol";
+import { useQuerySeeds, type QuerySeed } from "@/hooks/useQuerySeeds";
 import { useActiveNftHook } from "@/hooks/useActiveNftHook";
 import {
   assertActiveNftCollection,
@@ -336,6 +337,7 @@ export function PayPanel({
   isRevnet,
   chains,
   payDisclosure,
+  seeds,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -344,8 +346,11 @@ export function PayPanel({
   /** [chainId, projectId] pairs across the sucker group (chain selector). */
   chains: [number, number][];
   payDisclosure?: string;
+  /** The server's first reads for the home chain; the browser's own wait for them. */
+  seeds?: Promise<QuerySeed[]>;
 }) {
   const queryClient = useQueryClient();
+  const seeded = useQuerySeeds(seeds);
   const { isConnected, address, openSignIn } = useWallet();
 
   // The chain being paid — a project lives on every linked chain, and the
@@ -395,7 +400,7 @@ export function PayPanel({
   const pairCheck = useLinkedPair([initialChainId, initialProjectId], [chainId, projectId], chains.length > 1);
   const publicClient = usePayPublicClient(chainId);
   const inventory = useShop721(chainId, projectId, isRevnet);
-  const identity = useProjectNftProtocol(chainId, projectId, isRevnet);
+  const identity = useProjectNftProtocol(chainId, projectId, isRevnet, seeded);
   const nativeMarket = identity.data?.protocol === 'defifa';
   const tx = useReviewedAction(chainId);
   // Once an approval is confirmed, every dependent allowance read and final
@@ -484,7 +489,7 @@ export function PayPanel({
   // never a partial/desynced snapshot.
   const { data: surface, isError: surfaceError, isFetching: surfaceFetching, refetch: refetchSurface } = useQuery({
     ...paySurfaceQuery(queryClient, publicClient!, chainId, projectId),
-    enabled: !!publicClient,
+    enabled: !!publicClient && seeded,
   });
 
   // The project's OWN token symbol ("You get X MARKEE") — resolved on-chain,
