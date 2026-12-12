@@ -75,7 +75,7 @@ import {
   pickedTokenIndex,
   type PickedPayToken,
 } from "@/lib/pay-choices";
-import { OverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
+import { OverviewShopPreview, useSettleOverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
 import { shopPriceReader } from "@/lib/shop-pricing";
 import { exactUnits, excessDecimals, formatTokenAmount, formatTokenMinimum, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
@@ -584,6 +584,7 @@ export function PayPanel({
   const { data: shopMedia } = useShop721Media(chainId, inventoryShop);
   const shop = useMemo(() => inventoryShop ? payShopInfo(inventoryShop, shopMedia ?? {}) : null, [inventoryShop, shopMedia]);
   const shopPending = identity.isPending || (!nativeMarket && inventory.isPending && !inventory.isError);
+  useSettleOverviewShopPreview(!shopPending);
   const shopFailed = !shop && !nativeMarket && !!inventory.isError;
 
   // The inventory shows a collection whether or not payments reach it. Items are added and bought

@@ -13,7 +13,7 @@ import { ProjectBalance, ProjectBalanceLoading, ProjectStats } from '@/component
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
 import { raisedByChainRows, type BsProject } from '@/lib/bendystraw'
 import type { TreasurySnapshot } from '@/lib/project-treasury'
-import { getPaySeeds, getPriceHistorySeeds, type ProjectMetadata } from '@/lib/project-server-data'
+import { getPaySeeds, getPriceHistorySeeds, getShopHasItems, type ProjectMetadata } from '@/lib/project-server-data'
 import type { ResolvedProjectRoute } from '@/lib/project-route.server'
 import { formatDate, ipfsUrl, projectLogoUrl } from '@/lib/format'
 import { toUrn } from '@/lib/urn'
@@ -345,13 +345,14 @@ export async function ProjectTreasury({ project, metadata: pending, ...props }: 
   )
 }
 
-export async function ProjectOverview({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof OverviewTab>, "description" | "descriptionFallback" | "socialLinks" | "seeds">) {
+export async function ProjectOverview({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof OverviewTab>, "description" | "descriptionFallback" | "socialLinks" | "seeds" | "shopHasItems">) {
   // Started before the metadata wait, so the indexer read runs alongside it.
   const seeds = props.isRevnet ? getPriceHistorySeeds(props.suckerGroupId, props.chainId) : undefined
+  const shopHasItems = getShopHasItems(props.chainId, props.projectId, props.isRevnet).catch(() => false)
   const metadata = await pending
   const { description, descriptionFallback, socialLinks } = projectMetadataView(project, metadata)
   return (
-    <OverviewTab {...props} description={description} descriptionFallback={descriptionFallback} socialLinks={socialLinks} seeds={seeds} />
+    <OverviewTab {...props} description={description} descriptionFallback={descriptionFallback} socialLinks={socialLinks} seeds={seeds} shopHasItems={shopHasItems} />
   )
 }
 

@@ -10,7 +10,7 @@ vi.mock('@/lib/project-server-data', () => ({
   getShopItemPreview: reads.item, getIndexedProjectDisplay: reads.indexed, getProjectPageData: reads.project,
   getProjectTreasuryDisplay: reads.treasury,
   getProjectActivityDisplay: reads.activity, getProjectMetadata: reads.metadata,
-  getProjectSiblings: reads.siblings, getPaySeeds: async () => [],
+  getProjectSiblings: reads.siblings, getPaySeeds: async () => [], getPriceHistorySeeds: async () => [], getShopHasItems: async () => false,
 }))
 vi.mock('@/lib/project-route.server', () => ({
   resolveProjectRouteCached: async () => ({ chainId: 1, projectId: 7, handle: null, verifiedAuthority: null, verifiedIsRevnet: null }),

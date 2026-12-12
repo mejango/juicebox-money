@@ -1,5 +1,5 @@
 import { JB_CHAINS, type JBChainId } from '@bananapus/nana-sdk-core'
-import { getAccountingContexts, getProjectNftInventory } from '@bananapus/nana-sdk-core/v6'
+import { getAccountingContexts, getProjectNftInventory, type ProjectNftInventory } from '@bananapus/nana-sdk-core/v6'
 import { createPublicClient } from 'viem'
 import { jbCenterRpcTransport } from './jbcenter-rpc'
 import { combineTreasuries, readChainTreasury, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from './project-treasury'
@@ -70,7 +70,7 @@ async function displayRead<T>(
  * The pay card's first reads (accepted tokens and ruleset, NFT setup) for the home chain, made while
  * the page renders and shared across visitors for the display TTL. The browser seeds them as is.
  */
-export async function getPaySeeds(chainId: number, projectId: number, isRevnet: boolean): Promise<QuerySeed[]> {
+export const getPaySeeds = cache(async (chainId: number, projectId: number, isRevnet: boolean): Promise<QuerySeed[]> => {
   const chain = JB_CHAINS[chainId as JBChainId]?.chain
   if (!chain) return []
   const client = createPublicClient({ chain, transport: jbCenterRpcTransport(chainId, 4_000) })
@@ -84,6 +84,13 @@ export async function getPaySeeds(chainId: number, projectId: number, isRevnet: 
     }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, updatedAt })),
   ].map(read => read.catch(() => null)))
   return seeds.filter(seed => seed !== null)
+})
+
+/** The pay card's NFT read says whether the shop preview will show items: a JB721 shop with tiers. */
+export async function getShopHasItems(chainId: number, projectId: number, isRevnet: boolean): Promise<boolean> {
+  const seeds = await getPaySeeds(chainId, projectId, isRevnet)
+  const nft = seeds.find(seed => seed.queryKey[0] === 'payNftProtocol')?.data as ProjectNftInventory | null | undefined
+  return nft?.protocol === 'jb721' && nft.tiers.length > 0
 }
 
 /** A revnet's indexed price history, for its Overview price card, shared across visitors for the display TTL. */
