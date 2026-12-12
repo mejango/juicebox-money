@@ -119,7 +119,7 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     // Mobile opens on Overview; the pending panel lives in Activity.
     if (viewport.name === 'mobile') {
       // A tap before hydration is lost; retry until the tab reports itself selected.
-      const activityTab = page.getByRole('tab', { name: 'Activity', exact: true })
+      const activityTab = page.getByRole('tab', { name: 'Latest', exact: true })
       await expect(async () => {
         await activityTab.click()
         await expect(activityTab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
@@ -153,7 +153,7 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     expect(verifiedCalls.filter(name => name === 'pendingCallCommitmentOf')).toHaveLength(3)
     expect(verifiedCalls.filter(name => name === 'pendingCallFailureOf')).toHaveLength(3)
 
-    if (viewport.name === 'mobile') await expect(page.getByRole('tab', { name: 'Activity', exact: true })).toHaveAttribute('aria-selected', 'true')
+    if (viewport.name === 'mobile') await expect(page.getByRole('tab', { name: 'Latest', exact: true })).toHaveAttribute('aria-selected', 'true')
     const latest = page.getByRole('heading', { name: 'Latest', exact: true })
     await expect(latest).toBeVisible()
     expect(await panel.evaluate(element => {

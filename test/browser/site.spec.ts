@@ -280,7 +280,7 @@ async function exerciseProjectSurfaces(
 ) {
   const projectTabs = page.getByRole('tablist', { name: 'Project sections' })
   await expect(projectTabs).toBeVisible()
-  // Every width opens on Overview; phones reach Activity as a tab beside it.
+  // Every width opens on Overview; phones reach Latest as a tab beside it.
   await expect(
     projectTabs.getByRole('tab', { name: 'Overview', exact: true }),
   ).toHaveAttribute('aria-selected', 'true')
@@ -471,7 +471,7 @@ async function exerciseProjectSurfaces(
 
   if (viewport.width <= 800) {
     const activity = projectTabs.getByRole('tab', {
-      name: 'Activity',
+      name: 'Latest',
       exact: true,
     })
     await expect(

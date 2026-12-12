@@ -209,16 +209,14 @@ export function ProjectTabs({
   tabs,
   sidebar,
   activity,
-  activityLabel = 'Activity',
 }: {
   tabs: TabDef[]
   sidebar: ReactNode
   activity: ReactNode
-  /** The label of the single-column tab that shows `activity`, which also names its hash. */
-  activityLabel?: string
 }) {
   const firstSlug = tabSlug(tabs[0]?.label ?? '')
-  const activitySlug = tabSlug(activityLabel)
+  // Phones show the feed as its own Latest tab, at #latest. Older #activity links still open it.
+  const activitySlug = 'latest'
   const [activeSlug, setActiveSlug] = useState(firstSlug)
   const [isSingleColumn, setIsSingleColumn] = useState(false)
   const [overflowExpanded, setOverflowExpanded] = useState(false)
@@ -263,7 +261,7 @@ export function ProjectTabs({
         if (child) subtabByParent.current[normalized] = tabSlug(child)
         else delete subtabByParent.current[normalized]
 
-        if (singleColumn && normalized === activitySlug) {
+        if (singleColumn && (normalized === activitySlug || normalized === 'activity')) {
           setActiveSlug(activitySlug)
           return
         }
@@ -354,7 +352,7 @@ export function ProjectTabs({
                 className={`${buttonClasses(activityActive)} min-[801px]:hidden`}
               >
                 <ProjectTabIcon label="Activity" />
-                {activityLabel}
+                Latest
               </button>
               {[...visibleTabs, ...(overflowExpanded ? overflowTabs : [])].map(tab => {
                 const slug = tabSlug(tab.label)

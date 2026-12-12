@@ -29,7 +29,7 @@ for (const width of [390, 1280]) {
     await page.goto('/eth:1')
     if (width < 800) {
       // A tap before hydration is lost; retry until the tab reports itself selected.
-      const activityTab = page.getByRole('tab', { name: 'Activity', exact: true })
+      const activityTab = page.getByRole('tab', { name: 'Latest', exact: true })
       await expect(async () => {
         await activityTab.click()
         await expect(activityTab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
