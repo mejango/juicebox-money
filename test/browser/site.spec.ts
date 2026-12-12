@@ -338,7 +338,25 @@ async function exerciseProjectSurfaces(
   const copyAudit = header.getByRole('button', { name: 'Copy audit prompt', exact: true })
   await expect(copyAudit).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy audit prompt', exact: true, includeHidden: true })).toHaveCount(1)
-  const placement = await copyAudit.evaluate(button => {
+  // Share sits at the header's top right, with the audit prompt right below it.
+  const share = header.getByRole('button', { name: 'Share', exact: true })
+  await expect(share).toBeVisible()
+  const stacked = await copyAudit.evaluate((audit, shareBottom) => {
+    const action = audit.getBoundingClientRect()
+    const header = audit.closest('header')!.getBoundingClientRect()
+    const title = document.createRange()
+    title.selectNodeContents(audit.closest('header')!.querySelector('h1')!)
+    return {
+      rightInset: header.right - action.right,
+      gapBelowShare: action.top - shareBottom,
+      overlapsTitle: [...title.getClientRects()].some(rect =>
+        rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
+    }
+  }, await share.evaluate(button => button.getBoundingClientRect().bottom))
+  expect(Math.abs(stacked.rightInset)).toBeLessThanOrEqual(1)
+  expect(Math.abs(stacked.gapBelowShare)).toBeLessThanOrEqual(1)
+  expect(stacked.overlapsTitle).toBe(false)
+  const placement = await share.evaluate(button => {
     const action = button.getBoundingClientRect()
     const header = button.closest('header')!
     const logo = header.querySelector(':scope > span[aria-hidden]')!.getBoundingClientRect()
