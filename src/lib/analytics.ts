@@ -21,6 +21,7 @@ export type AnalyticsEvent =
   | 'Launch Started'
   | 'Launch Failed'
   | 'Project Launched'
+  | 'Nav Clicked'
   | 'Onchain Action'
 
 type Props = Record<string, string | number | boolean>
