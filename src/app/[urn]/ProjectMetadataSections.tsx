@@ -13,7 +13,7 @@ import { ProjectBalance, ProjectBalanceLoading, ProjectStats } from '@/component
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
 import { raisedByChainRows, type BsProject } from '@/lib/bendystraw'
 import type { TreasurySnapshot } from '@/lib/project-treasury'
-import type { ProjectMetadata } from '@/lib/project-server-data'
+import { getPaySeeds, getPriceHistorySeeds, getShopHasItems, type ProjectMetadata } from '@/lib/project-server-data'
 import type { ResolvedProjectRoute } from '@/lib/project-route.server'
 import { formatDate, ipfsUrl, projectLogoUrl } from '@/lib/format'
 import { toUrn } from '@/lib/urn'
@@ -155,6 +155,8 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
 }) {
   const metadata = await pending
   const { name, tagline, logoUri, coverImage } = projectMetadataView(project, metadata)
+  // The share card's read (request-cached, also made for the page metadata) carries the holder count.
+  const preview = getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null)
   return <>
       <ProjectJsonLd
         name={name}
@@ -185,7 +187,7 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
             urn={toUrn(urn.chainId, urn.projectId)}
             share={{
               path: urn.handle ? `/@${encodeURIComponent(urn.handle)}` : `/${toUrn(urn.chainId, urn.projectId)}`,
-              version: getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null).then(previewVersion),
+              version: preview.then(previewVersion),
             }}
           />
           <ProjectLogoWithFallback
@@ -215,6 +217,7 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
               suckerGroupId={project.suckerGroupId}
               chains={chainPairs}
               isRevnet={isRevnet}
+              serverHolders={preview.then(card => card?.holders ?? null)}
             />
             <div className="mt-2 text-sm text-smoke-700">
               <div className="space-y-1 md:hidden">
@@ -327,7 +330,9 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
   </>
 }
 
-export async function ProjectTreasury({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof TreasuryCard>, "projectName" | "payDisclosure">) {
+export async function ProjectTreasury({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof TreasuryCard>, "projectName" | "payDisclosure" | "seeds">) {
+  // Started before the metadata wait, so the chain reads run alongside it.
+  const seeds = getPaySeeds(props.chainId, props.projectId, props.isRevnet)
   const metadata = await pending
   const { name } = projectMetadataView(project, metadata)
   return (
@@ -335,15 +340,19 @@ export async function ProjectTreasury({ project, metadata: pending, ...props }: 
       {...props}
       projectName={name}
       payDisclosure={metadata?.payDisclosure}
+      seeds={seeds}
     />
   )
 }
 
-export async function ProjectOverview({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof OverviewTab>, "description" | "descriptionFallback" | "socialLinks">) {
+export async function ProjectOverview({ project, metadata: pending, ...props }: MetadataSectionProps & Omit<ComponentProps<typeof OverviewTab>, "description" | "descriptionFallback" | "socialLinks" | "seeds" | "shopHasItems">) {
+  // Started before the metadata wait, so the indexer read runs alongside it.
+  const seeds = props.isRevnet ? getPriceHistorySeeds(props.suckerGroupId, props.chainId) : undefined
+  const shopHasItems = getShopHasItems(props.chainId, props.projectId, props.isRevnet).catch(() => false)
   const metadata = await pending
   const { description, descriptionFallback, socialLinks } = projectMetadataView(project, metadata)
   return (
-    <OverviewTab {...props} description={description} descriptionFallback={descriptionFallback} socialLinks={socialLinks} />
+    <OverviewTab {...props} description={description} descriptionFallback={descriptionFallback} socialLinks={socialLinks} seeds={seeds} shopHasItems={shopHasItems} />
   )
 }
 

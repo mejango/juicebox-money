@@ -37,6 +37,22 @@ describe('holder availability', () => {
   })
 })
 
+describe('server holder count', () => {
+  const streamed = async (serverHolders: Promise<{ count: number; exact: boolean } | null>) => {
+    const { prerender } = await import('react-dom/static')
+    const { prelude } = await prerender(<ProjectStats balance={null} totalRaisedUsd="0" raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[[1, 4]]} isRevnet={false} serverHolders={serverHolders} />)
+    return await new Response(prelude).text()
+  }
+
+  it('shows the server count while the live read loads, then the live count wins', async () => {
+    mocks.participants = { data: undefined, isLoading: true, isError: false, isFetching: true }
+    expect(await streamed(Promise.resolve({ count: 1, exact: true }))).toMatch(/>1<\/span>[\s\S]*holder</)
+    expect(await streamed(Promise.resolve(null))).toContain("h-7 w-20")
+    mocks.participants = { data: { items: [{ address: '0x1111111111111111111111111111111111111111', balance: '1' }, { address: '0x2222222222222222222222222222222222222222', balance: '1' }], totalCount: 2 }, isLoading: false, isError: false, isFetching: false }
+    expect(await streamed(Promise.resolve({ count: 1, exact: true }))).toMatch(/>2<\/span>[\s\S]*holders/)
+  })
+})
+
 describe('total by chain', () => {
   it('keeps a missing deployment total unknown in the header and its breakdown', () => {
     const html = renderToStaticMarkup(<ProjectStats balance={null} totalRaisedUsd={null} raisedByChain={[]} paymentsCount={0} suckerGroupId={null} chains={[]} isRevnet={false} />)

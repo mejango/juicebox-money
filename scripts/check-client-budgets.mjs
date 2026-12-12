@@ -81,7 +81,8 @@ const routes = [
   // 550 -> 551: moving Shop into Overview and suggesting a cart for a typed payment measures 550.3 KiB.
   // Confirmed payment receipt entry and saved-call recovery measured 551.2 KiB.
   // 552 -> 552.5: the Share button and its streamed link version measure 552.1 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 552.5, text: 'Browser Fixture Project' },
+  // 552.5 -> 553: seeding the server's pay card and price reads, plus the shop preview's ghost cards, measure 552.9 KiB.
+  { route: '/[urn]', path: '/eth:1', kib: 553, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.

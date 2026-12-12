@@ -1,20 +1,13 @@
 "use client";
 
-import { projectDisplayKey } from '@/lib/project-display-cache'
+import { paySurfaceQuery, type PayContext } from '@/lib/pay-surface'
 
-import {
-  accountingContextsQuery,
-  currentRulesetQuery,
-  projectDisplayQuery,
-} from '@/lib/project-display-queries'
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import {
   JBCoreContracts,
   NATIVE_TOKEN,
-  USDC_ADDRESSES,
   jbV6ContractAddress,
   jb721TiersHookAbi,
-  jbDirectoryAbi,
   jbPricesAbi,
   type JBChainId,
 } from "@bananapus/nana-sdk-core";
@@ -36,12 +29,12 @@ import {
   planErc20PayAuthorization,
   prepareBestUserPay,
   prepareUserPay,
-  tokenCurrencyId,
   type Erc20PayAuthorizationPlan,
   type PayRouteCandidate,
   type PreparedUserPay,
 } from "@bananapus/nana-sdk-core/v6";
 import { useProjectNftProtocol } from "@/hooks/useProjectNftProtocol";
+import { useQuerySeeds, type QuerySeed } from "@/hooks/useQuerySeeds";
 import { useActiveNftHook } from "@/hooks/useActiveNftHook";
 import {
   assertActiveNftCollection,
@@ -51,7 +44,6 @@ import {
   savedCheckoutCollection,
   type NftPurchaseStatus,
 } from "@/lib/nft-checkout-authority";
-import { recoveringRead } from "@/lib/read-recovery";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ProjectPayPanelSkeleton } from "@/components/LoadingSkeletons";
@@ -83,11 +75,11 @@ import {
   pickedTokenIndex,
   type PickedPayToken,
 } from "@/lib/pay-choices";
-import { OverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
+import { OverviewShopPreview, useSettleOverviewShopPreview, useShopCart } from "@/components/project/ShopCartProvider";
 import { shopPriceReader } from "@/lib/shop-pricing";
 import { exactUnits, excessDecimals, formatTokenAmount, formatTokenMinimum, formatUsd18 } from "@/lib/format";
 import { TIER_UNLIMITED_SUPPLY } from "@/lib/tier-metadata";
-import { isCanonicalUsdc, tokenSymbol } from "@/lib/token-symbol";
+import { isCanonicalUsdc } from "@/lib/token-symbol";
 import {
   buildAddToBalanceRequest,
   buildErc20ApproveRequest,
@@ -118,7 +110,7 @@ import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
 import { AllowedDecreaseField } from "@/components/project/AllowedDecreaseField";
 import dynamic from 'next/dynamic'
 import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
-import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, knownPaymentRouterEntries, readPaymentRouterEntry, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
+import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
@@ -146,17 +138,6 @@ function payChainName(chainId: JBChainId): string {
   return compactNames[chainId] ?? chainName(chainId);
 }
 
-type PayContext = {
-  token: Address;
-  decimals: number;
-  currency: number;
-  symbol: string;
-  /** The attached terminal used consistently for preview, authorization, and payment. */
-  terminal: Address;
-  /** True for a registry, gateway, or direct router entry that converts the
-   * token into the project's accounting token. */
-  viaRouter: boolean;
-};
 
 type PaymentSequenceAction =
   /** A free signature: the payer's exact, expiring Permit2 allowance for this payment. */
@@ -279,16 +260,6 @@ function paySequence(state: PaySequence, event: PaySequenceEvent): PaySequence {
 
 const PAYMENT_CHANGED = "This payment changed during review. Close it and pay again to review the new one.";
 
-type PaySurface = {
-  contexts: PayContext[];
-  rulesetStart: number;
-  pausePay: boolean;
-  /** The project's payment terminals (JBDirectory.terminalsOf) — the surface a
-   *  pay is fail-closed against: the target terminal MUST appear here. */
-  terminals: Address[];
-  /** Listed terminals this form doesn't recognize — a non-blocking note. */
-  unknown: Address[];
-};
 
 /** Sentinel for the token menu's buy entry; never a token index. */
 
@@ -366,6 +337,7 @@ export function PayPanel({
   isRevnet,
   chains,
   payDisclosure,
+  seeds,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -374,8 +346,11 @@ export function PayPanel({
   /** [chainId, projectId] pairs across the sucker group (chain selector). */
   chains: [number, number][];
   payDisclosure?: string;
+  /** The server's first reads for the home chain; the browser's own wait for them. */
+  seeds?: Promise<QuerySeed[]>;
 }) {
   const queryClient = useQueryClient();
+  const seeded = useQuerySeeds(seeds);
   const { isConnected, address, openSignIn } = useWallet();
 
   // The chain being paid — a project lives on every linked chain, and the
@@ -425,7 +400,7 @@ export function PayPanel({
   const pairCheck = useLinkedPair([initialChainId, initialProjectId], [chainId, projectId], chains.length > 1);
   const publicClient = usePayPublicClient(chainId);
   const inventory = useShop721(chainId, projectId, isRevnet);
-  const identity = useProjectNftProtocol(chainId, projectId, isRevnet);
+  const identity = useProjectNftProtocol(chainId, projectId, isRevnet, seeded);
   const nativeMarket = identity.data?.protocol === 'defifa';
   const tx = useReviewedAction(chainId);
   // Once an approval is confirmed, every dependent allowance read and final
@@ -512,99 +487,10 @@ export function PayPanel({
   // ONLY when a preview through the attached entry confirms it can route them (else a
   // dead route reverts at pay time). Built atomically so the token list is
   // never a partial/desynced snapshot.
-  const { data: surface, isError: surfaceError, isFetching: surfaceFetching, refetch: refetchSurface } = useQuery(projectDisplayQuery(queryClient, {
-    queryKey: projectDisplayKey({ chainId, projectId: BigInt(projectId) }, "paySurface"),
-    enabled: !!publicClient,
-    ...recoveringRead,
-    queryFn: async (reader): Promise<PaySurface> => {
-      const client = publicClient!;
-      const pid = BigInt(projectId);
-      const args = { chainId, projectId: pid };
-      const directory =
-        jbV6ContractAddress[JBCoreContracts.JBDirectory][chainId];
-      const multiTerminal =
-        jbV6ContractAddress[JBCoreContracts.JBMultiTerminal][chainId];
-      const [contexts, ruleset, terminalsRaw] = await Promise.all([
-        reader.fetchQuery(accountingContextsQuery(client, args)),
-        reader.fetchQuery(currentRulesetQuery(client, args)),
-        client
-          .readContract({
-            address: directory,
-            abi: jbDirectoryAbi,
-            functionName: "terminalsOf",
-            args: [pid],
-          }),
-      ]);
-
-      const direct: PayContext[] = await Promise.all(
-        contexts.map(async (ctx) => ({
-          token: ctx.token,
-          decimals: ctx.decimals,
-          currency: ctx.currency,
-          terminal: multiTerminal,
-          viaRouter: false,
-          symbol: await tokenSymbol(client, ctx.token, { nativeSymbol }),
-        })),
-      );
-
-      const terminals = (terminalsRaw ?? []).filter(Boolean) as Address[];
-      const known = new Set(
-        [multiTerminal, ...knownPaymentRouterEntries(chainId)]
-          .filter(Boolean)
-          .map((a) => (a as Address).toLowerCase()),
-      );
-      const unknown = terminals.filter((t) => !known.has(t.toLowerCase()));
-
-      // Router candidates: ETH/USDC that aren't already accepted directly,
-      // each gated by an actual previewPayFor route probe.
-      const has = (a: Address) =>
-        direct.some((t) => t.token.toLowerCase() === a.toLowerCase());
-      let routable: PayContext[] = [];
-      if (terminals.length) {
-        const candidates: Omit<PayContext, "terminal">[] = [];
-        if (!has(NATIVE_TOKEN)) {
-          candidates.push({
-            token: NATIVE_TOKEN,
-            decimals: 18,
-            currency: tokenCurrencyId(NATIVE_TOKEN),
-            symbol: nativeSymbol,
-            viaRouter: true,
-          });
-        }
-        const usdc = USDC_ADDRESSES[chainId as JBChainId];
-        if (usdc && !has(usdc)) {
-          candidates.push({
-            token: usdc,
-            decimals: 6,
-            currency: tokenCurrencyId(usdc),
-            symbol: "USDC",
-            viaRouter: true,
-          });
-        }
-        const gated = await Promise.all(
-          candidates.map(async (c): Promise<PayContext | null> => {
-            const terminal = await readPaymentRouterEntry(client, {
-              chainId,
-              projectId: pid,
-              terminals,
-              token: c.token,
-              decimals: c.decimals,
-            });
-            return terminal ? { ...c, terminal } : null;
-          }),
-        );
-        routable = gated.filter((c): c is PayContext => c !== null);
-      }
-
-      return {
-        contexts: [...direct, ...routable],
-        rulesetStart: ruleset ? ruleset.ruleset.start : 0,
-        pausePay: ruleset ? ruleset.metadata.pausePay : false,
-        terminals,
-        unknown,
-      };
-    },
-  }));
+  const { data: surface, isError: surfaceError, isFetching: surfaceFetching, refetch: refetchSurface } = useQuery({
+    ...paySurfaceQuery(queryClient, publicClient!, chainId, projectId),
+    enabled: !!publicClient && seeded,
+  });
 
   // The project's OWN token symbol ("You get X MARKEE") — resolved on-chain,
   // NOT bendystraw's accounting symbol.
@@ -698,6 +584,7 @@ export function PayPanel({
   const { data: shopMedia } = useShop721Media(chainId, inventoryShop);
   const shop = useMemo(() => inventoryShop ? payShopInfo(inventoryShop, shopMedia ?? {}) : null, [inventoryShop, shopMedia]);
   const shopPending = identity.isPending || (!nativeMarket && inventory.isPending && !inventory.isError);
+  useSettleOverviewShopPreview(!shopPending);
   const shopFailed = !shop && !nativeMarket && !!inventory.isError;
 
   // The inventory shows a collection whether or not payments reach it. Items are added and bought

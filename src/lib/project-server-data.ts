@@ -1,5 +1,5 @@
 import { JB_CHAINS, type JBChainId } from '@bananapus/nana-sdk-core'
-import { getAccountingContexts } from '@bananapus/nana-sdk-core/v6'
+import { getAccountingContexts, getProjectNftInventory, type ProjectNftInventory } from '@bananapus/nana-sdk-core/v6'
 import { createPublicClient } from 'viem'
 import { jbCenterRpcTransport } from './jbcenter-rpc'
 import { combineTreasuries, readChainTreasury, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from './project-treasury'
@@ -7,12 +7,16 @@ import { QueryClient, type QueryKey } from '@tanstack/query-core'
 import { cache } from 'react'
 import { createGate, OG_MAX_IN_FLIGHT } from './request-limits'
 import { ipfsUrl } from '@/lib/format'
+import { paySurfaceQuery } from '@/lib/pay-surface'
+import { PROJECT_RULESET_STALE_MS } from '@/lib/project-display-queries'
+import type { QuerySeed } from '@/hooks/useQuerySeeds'
 import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { readProjectMetadataJson } from '@/lib/metadata-json.server'
 import {
   getProject,
   getProjectActivity,
   getProjectActivityByProject,
+  getRevnetPriceHistory,
   getSuckerGroupProjects,
   projectGroupIsIncomplete,
   type BsProject,
@@ -61,6 +65,42 @@ async function displayRead<T>(
     if (error instanceof IncompleteDisplayRead) return error.result
     throw error
   }
+}
+
+/**
+ * The pay card's first reads (accepted tokens and ruleset, NFT setup) for the home chain, made while
+ * the page renders and shared across visitors for the display TTL. The browser seeds them as is.
+ */
+export const getPaySeeds = cache(async (chainId: number, projectId: number, isRevnet: boolean): Promise<QuerySeed[]> => {
+  const chain = JB_CHAINS[chainId as JBChainId]?.chain
+  if (!chain) return []
+  const client = createPublicClient({ chain, transport: jbCenterRpcTransport(chainId, 4_000) })
+  const surface = paySurfaceQuery(new QueryClient(), client, chainId as JBChainId, projectId)
+  const nftKey = ['payNftProtocol', chainId, projectId, isRevnet] as const
+  const seeds = await Promise.all([
+    // Kept no longer than the ruleset evidence inside it stays fresh.
+    displayRead(['project-display', 'paySurface', chainId, projectId], () => surface.queryFn(), () => true, PROJECT_RULESET_STALE_MS)
+      .then(({ value, updatedAt }) => ({ queryKey: surface.queryKey, data: value, ageMs: Date.now() - updatedAt })),
+    displayRead(['project-display', ...nftKey], () => getProjectNftInventory(client, {
+      chainId: chainId as JBChainId, projectId: BigInt(projectId), isRevnet, tierLimit: 1,
+    }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, ageMs: Date.now() - updatedAt })),
+  ].map(read => read.catch(() => null)))
+  return seeds.filter(seed => seed !== null)
+})
+
+/** The pay card's NFT read says whether the shop preview will show items: a JB721 shop with tiers. */
+export async function getShopHasItems(chainId: number, projectId: number, isRevnet: boolean): Promise<boolean> {
+  const seeds = await getPaySeeds(chainId, projectId, isRevnet)
+  const nft = seeds.find(seed => seed.queryKey[0] === 'payNftProtocol')?.data as ProjectNftInventory | null | undefined
+  return nft?.protocol === 'jb721' && nft.tiers.length > 0
+}
+
+/** A revnet's indexed price history, for its Overview price card, shared across visitors for the display TTL. */
+export async function getPriceHistorySeeds(suckerGroupId: string | null, chainId: number): Promise<QuerySeed[]> {
+  if (!suckerGroupId) return []
+  return displayRead(['project-display', 'revnetPriceHistory', suckerGroupId], () => getRevnetPriceHistory(suckerGroupId, { chainId }), () => true)
+    .then(({ value, updatedAt }) => [{ queryKey: ['revnetPriceHistory', suckerGroupId], data: value, ageMs: Date.now() - updatedAt }])
+    .catch(() => [])
 }
 
 /** One terminal read per deployment per TTL, shared across concurrent visitors and project URLs. */

@@ -7,6 +7,8 @@ import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useQueryClient } from '@tanstack/react-query'
 import { combineTreasuries, readChainTreasury, treasuryTotal, TREASURY_FRESHNESS_MS, type TreasurySnapshot } from '@/lib/project-treasury'
 import {
+  Suspense,
+  use,
   useEffect,
   useId,
   useMemo,
@@ -257,6 +259,7 @@ export function ProjectStats({
   chains,
   isRevnet,
   balance,
+  serverHolders,
 }: {
   /** Bendystraw's indexed, 18-decimal fixed-point USD volume. */
   totalRaisedUsd: string | null
@@ -276,6 +279,8 @@ export function ProjectStats({
   chains: [number, number][]
   isRevnet: boolean
   balance: ReactNode
+  /** The server's holder count, shown until the live read lands. */
+  serverHolders?: Promise<HolderCount | null>
 }) {
   const raisedTooltipId = useId()
   const {
@@ -290,8 +295,6 @@ export function ProjectStats({
     () => participantData ? distinctTokenHolders(participantData, chains.length === 1) : null,
     [participantData, chains.length],
   )
-  const holderCountIsExact = holders?.exact ?? false
-  const holderCount = holders?.count
   const holderValue = holdersLoading
     ? <Skeleton as="span" className="inline-block h-7 w-20 rounded align-middle" />
     : holdersError || !holders
@@ -352,21 +355,44 @@ export function ProjectStats({
           value={paymentsCount.toLocaleString('en-US')}
           className="md:border-l md:border-smoke-200 md:pl-4"
         />
-        <Stat
-          label={
-            isRevnet
-              ? holderCountIsExact && holderCount === 1
-                ? "owner"
-                : "owners"
-              : holderCountIsExact && holderCount === 1
-                ? "holder"
-                : "holders"
-          }
-          value={holderValue}
-          className="border-l border-smoke-200 pl-4"
-          pending={holdersFetching && !!participantData}
-        />
+        {holdersLoading && serverHolders ? (
+          <Suspense fallback={<HolderStat isRevnet={isRevnet} holders={null} value={holderValue} />}>
+            <ServerHolderStat isRevnet={isRevnet} holders={serverHolders} fallback={holderValue} />
+          </Suspense>
+        ) : (
+          <HolderStat
+            isRevnet={isRevnet}
+            holders={holders}
+            value={holderValue}
+            pending={holdersFetching && !!participantData}
+          />
+        )}
       </div>
     </div>
+  )
+}
+
+type HolderCount = { count: number; exact: boolean }
+
+function HolderStat({ isRevnet, holders, value, pending }: { isRevnet: boolean; holders: HolderCount | null; value: ReactNode; pending?: boolean }) {
+  const one = holders?.exact && holders.count === 1
+  return (
+    <Stat
+      label={isRevnet ? (one ? 'owner' : 'owners') : one ? 'holder' : 'holders'}
+      value={value}
+      className="border-l border-smoke-200 pl-4"
+      pending={pending}
+    />
+  )
+}
+
+function ServerHolderStat({ isRevnet, holders: pending, fallback }: { isRevnet: boolean; holders: Promise<HolderCount | null>; fallback: ReactNode }) {
+  const holders = use(pending)
+  return (
+    <HolderStat
+      isRevnet={isRevnet}
+      holders={holders}
+      value={holders ? `${holders.count.toLocaleString('en-US')}${holders.exact ? '' : '+'}` : fallback}
+    />
   )
 }

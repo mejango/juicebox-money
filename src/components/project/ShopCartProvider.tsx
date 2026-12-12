@@ -2,8 +2,11 @@
 
 import {
   createContext,
+  Suspense,
+  use,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type Dispatch,
@@ -11,6 +14,7 @@ import {
   type SetStateAction,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Skeleton } from '@/components/ui/Skeleton'
 import type { Address } from 'viem'
 
 type ShopCartItem = {
@@ -54,6 +58,9 @@ const ShopCartContext = createContext<{
   setCarts: Dispatch<SetStateAction<Record<number, ChainCart>>>
   previewHost: HTMLDivElement | null
   setPreviewHost: (node: HTMLDivElement | null) => void
+  /** The pay card has resolved the shop, with or without items. */
+  previewSettled: boolean
+  setPreviewSettled: (settled: boolean) => void
 } | null>(null)
 
 const itemCount = (cart: ChainCart) =>
@@ -78,7 +85,11 @@ function cartFor(cart: ChainCart, collection: string): ChainCart | null {
 export function ShopCartProvider({ chainId, children }: { chainId: number; children: ReactNode }) {
   const [carts, setCarts] = useState<Record<number, ChainCart>>({})
   const [previewHost, setPreviewHost] = useState<HTMLDivElement | null>(null)
-  const value = useMemo(() => ({ chainId, carts, setCarts, previewHost, setPreviewHost }), [chainId, carts, previewHost])
+  const [previewSettled, setPreviewSettled] = useState(false)
+  const value = useMemo(
+    () => ({ chainId, carts, setCarts, previewHost, setPreviewHost, previewSettled, setPreviewSettled }),
+    [chainId, carts, previewHost, previewSettled],
+  )
 
   return (
     <ShopCartContext.Provider value={value}>
@@ -187,9 +198,49 @@ export function useShopCart(chainId?: number): ShopCartContextValue {
 }
 
 /** The checkout supplies the preview for the deployment and cart currently selected. */
-export function OverviewShopPreviewHost() {
+/**
+ * Where the pay card portals the Overview shop preview. With the server's hint that the shop has
+ * items, ghost cards hold the place from the first paint until the pay card resolves the shop.
+ */
+export function OverviewShopPreviewHost({ hasItems }: { hasItems?: Promise<boolean> }) {
   const cart = useContext(ShopCartContext)
-  return <div ref={cart?.setPreviewHost} className="empty:hidden" />
+  return (
+    <div>
+      <div ref={cart?.setPreviewHost} className="peer empty:hidden" />
+      {hasItems && !cart?.previewSettled ? (
+        <div className="hidden peer-empty:block">
+          <Suspense fallback={null}>
+            <ShopPreviewGhost hasItems={hasItems} />
+          </Suspense>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function ShopPreviewGhost({ hasItems }: { hasItems: Promise<boolean> }) {
+  if (!use(hasItems)) return null
+  return (
+    <section role="status" aria-label="Loading shop">
+      <h2 className="font-agrandir text-xl font-medium">Shop</h2>
+      <div className="mt-2 flex gap-2 overflow-hidden pb-3" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="w-32 shrink-0 sm:w-36">
+            <Skeleton className="aspect-square w-full rounded-lg" />
+            <Skeleton className="mx-auto mt-2 h-3 w-3/4 rounded" />
+            <Skeleton className="mx-auto mt-1.5 h-3 w-1/2 rounded" />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** The pay card reports the shop resolved, so the Overview's ghost cards go. */
+export function useSettleOverviewShopPreview(settled: boolean) {
+  const setSettled = useContext(ShopCartContext)?.setPreviewSettled
+  // Once only: the hint is about the home chain, so switching chains later never brings the ghosts back.
+  useEffect(() => { if (settled) setSettled?.(true) }, [setSettled, settled])
 }
 
 export function OverviewShopPreview({ children }: { children: ReactNode }) {

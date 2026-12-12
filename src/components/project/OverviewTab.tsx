@@ -1,4 +1,5 @@
 import type { JBChainId } from "@bananapus/nana-sdk-core";
+import type { QuerySeed } from "@/hooks/useQuerySeeds";
 import { ChainIcon } from "@/components/ChainIcon";
 import { Expandable } from "@/components/Expandable";
 import { ProjectLink } from "@/components/ProjectLink";
@@ -120,6 +121,8 @@ export function OverviewTab({
   chains,
   suckerGroupId,
   severalTokens,
+  seeds,
+  shopHasItems,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -137,11 +140,15 @@ export function OverviewTab({
   suckerGroupId: string | null;
   /** The group accepts more than one token kind, so its raw balance adds unlike units. */
   severalTokens: boolean;
+  /** The server's price history read for a revnet, seeded into the browser cache. */
+  seeds?: Promise<QuerySeed[]>;
+  /** The server's hint that the shop has items, so its preview holds its place. */
+  shopHasItems?: Promise<boolean>;
 }) {
   const links = socialLinks.filter(([, href]) => href);
   return (
     <div className="space-y-5">
-      <OverviewShopPreviewHost />
+      <OverviewShopPreviewHost hasItems={shopHasItems} />
       {description || links.length > 0 ? (
         <section>
           <h2 className="mb-3 font-agrandir text-xl font-medium">About</h2>
@@ -180,6 +187,7 @@ export function OverviewTab({
           chains={chains}
           suckerGroupId={suckerGroupId}
           severalTokens={severalTokens}
+          seeds={seeds}
         />
       ) : (
         <FundingChart suckerGroupId={suckerGroupId} chains={chains} />

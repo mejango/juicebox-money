@@ -185,13 +185,15 @@ export function HolderDistributionCard({
   chains: [number, number][]
   isRevnet: boolean
 }) {
-  // Same per-deployment read as the Tokens tab, so the two always agree.
+  // Same per-deployment read as the Tokens tab, so the two always agree. Until the registry check
+  // lands it reads the listed chains, the header's own read, so the two share one request.
   const { deployments: chains, pending } = useLinkedDeployments([chainId, projectId], listed)
-  const refs = chains.length ? chains : [[chainId, projectId] as [number, number]]
-  const { data, isLoading, isError } = useProjectParticipants(refs, suckerGroupId, !pending)
+  const linked = pending ? listed : chains
+  const refs = linked.length ? linked : [[chainId, projectId] as [number, number]]
+  const { data, isLoading, isError } = useProjectParticipants(refs, suckerGroupId, true)
   const holders = useAggregatedHolders(data)
   const { data: projectToken } = useProjectTokenSymbol(chainId, projectId)
-  if (isError || (!pending && !isLoading && !holders.length)) return null
+  if (isError || (!isLoading && !holders.length)) return null
   const total = holders.reduce((sum, holder) => sum + holder.balance, 0n)
   const exact = !!data && data.totalCount <= data.items.length
   return (
@@ -206,7 +208,7 @@ export function HolderDistributionCard({
           View token info
         </button>
       </div>
-      {pending || isLoading ? (
+      {isLoading ? (
         <Skeleton className="mx-auto mt-4 aspect-square w-full max-w-[220px] rounded-full" />
       ) : (
         <div className="mt-4">
