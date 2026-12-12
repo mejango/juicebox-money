@@ -8,8 +8,10 @@ import {
   jbPermissionsAbi,
   type JBChainId,
 } from "@bananapus/nana-sdk-core";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ModalShell } from "@/components/ui/ModalShell";
+import { useLinkedDeployments } from "@/lib/sucker-group";
+import { useMemo, useState } from "react";
 import { zeroAddress, type Address } from "viem";
 import { AddressField } from "@/components/create/AddressField";
 import { CheckRow } from "@/components/create/ui";
@@ -27,7 +29,6 @@ import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessing
 import { ErrorNote } from "@/components/ui/TxError";
 import { useAuthorityRun } from "@/hooks/useAuthorityRun";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
-import { replaceTabHash } from "@/components/project/Tabs";
 import { invalidateProjectRoute } from "@/providers/ProjectRouteContext";
 import {
   clientFor,
@@ -804,8 +805,6 @@ export function TransferAuthorityFlow({
   );
 }
 
-/** The Shop tab links here to open the Permissions editor with the shop powers checked. */
-export const ADD_SHOP_MANAGER_HASH = "#owner/add-manager";
 // Adjust, set metadata for, mint, and discount shop items.
 export const SHOP_MANAGER_PERMISSION_IDS = [24, 25, 26, 27];
 
@@ -850,23 +849,6 @@ function PermissionsAcrossChains({
   );
   const [editing, setEditing] = useState<OperatorGrant | "new" | null>(null);
   const [presetIds, setPresetIds] = useState<number[] | undefined>();
-  const sectionRef = useRef<HTMLElement>(null);
-  // A revnet operator can't delegate: shop checks read grants from REVOwner, which only the revnet sets.
-  useEffect(() => {
-    if (isRevnet) return;
-    const apply = () => {
-      if (window.location.hash !== ADD_SHOP_MANAGER_HASH) return;
-      replaceTabHash("#owner");
-      setPresetIds(SHOP_MANAGER_PERMISSION_IDS);
-      setEditing("new");
-      requestAnimationFrame(() =>
-        sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      );
-    };
-    apply();
-    window.addEventListener("hashchange", apply);
-    return () => window.removeEventListener("hashchange", apply);
-  }, [isRevnet]);
   const closeEditor = () => {
     setEditing(null);
     setPresetIds(undefined);
@@ -888,7 +870,7 @@ function PermissionsAcrossChains({
   }, [ownerRows]);
 
   return (
-    <section ref={sectionRef} className="card scroll-mt-28 p-5">
+    <section className="card scroll-mt-28 p-5">
       <span className="field-label">Permissions</span>
       <p className="mt-2 text-sm leading-relaxed text-smoke-700">
         {isRevnet
@@ -1061,6 +1043,7 @@ export function PermissionEditor({
   authorityRows,
   onCancel,
   onDone,
+  inModal = false,
 }: {
   grant: OperatorGrant | null;
   presetIds?: number[];
@@ -1068,6 +1051,8 @@ export function PermissionEditor({
   authorityRows: AuthorityRow[];
   onCancel: () => void;
   onDone: () => void;
+  /** Inside a ModalShell, which already carries the title and close button. */
+  inModal?: boolean;
 }) {
   const [operatorInput, setOperatorInput] = useState(grant?.operator ?? "");
   // The granted set is PER CHAIN. Seeding from the cross-chain union and writing it back to every chain
@@ -1236,8 +1221,8 @@ export function PermissionEditor({
   ) : null;
 
   return (
-    <div className="mt-5 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
-      <div className="flex items-center justify-between gap-3">
+    <div className={inModal ? undefined : "mt-5 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0"}>
+      <div className={inModal ? "hidden" : "flex items-center justify-between gap-3"}>
         <p className="text-sm font-medium text-ink">
           {grant ? "Edit permissions" : presetIds ? "Add shop operator" : "Add operator"}
         </p>
@@ -1359,5 +1344,38 @@ export function PermissionEditor({
       {error && !plan ? <ErrorNote message={error} /> : null}
       {dialog}
     </div>
+  );
+}
+
+/** The Shop tab's Add manager pop-over: the Permissions editor with the shop powers checked. */
+export function AddShopManagerModal({
+  home,
+  deployments,
+  onClose,
+}: {
+  home: [number, number];
+  deployments: AuthorityDeployment[];
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  // Same scope as the Owner tab: only the deployments the onchain registry links.
+  const { deployments: linked } = useLinkedDeployments(home, deployments);
+  const { rows } = useAuthorityRows(linked, false);
+  return (
+    <ModalShell title="Add shop manager" subtitle="Let another account add, mint, or reprice items." onClose={onClose}>
+      <PermissionEditor
+        inModal
+        grant={null}
+        presetIds={SHOP_MANAGER_PERMISSION_IDS}
+        deployments={linked}
+        authorityRows={rows}
+        onCancel={onClose}
+        onDone={() => {
+          void queryClient.invalidateQueries({ queryKey: ["permissionHoldersAcrossDeployments"] });
+          void queryClient.invalidateQueries({ queryKey: ["shop721ItemModes"] });
+          onClose();
+        }}
+      />
+    </ModalShell>
   );
 }

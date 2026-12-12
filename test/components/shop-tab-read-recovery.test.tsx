@@ -39,7 +39,7 @@ async function mount() {
     root = createRoot(host)
     root.render(
       <QueryClientProvider client={queries}>
-        <ShopCartProvider chainId={1}><ShopTab chainId={1} projectId={4} isRevnet={false} chains={[[1, 4]]} /></ShopCartProvider>
+        <ShopCartProvider chainId={1}><ShopTab chainId={1} projectId={4} isRevnet={false} chains={[[1, 4]]} deployments={[]} /></ShopCartProvider>
       </QueryClientProvider>,
     )
   })

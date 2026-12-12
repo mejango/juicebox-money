@@ -596,6 +596,7 @@ async function ProjectPageContents({ urn, result: pending }: {
                   projectId={project.projectId}
                   isRevnet={isRevnet}
                   chains={chainPairs}
+                  deployments={authorityDeployments}
                 />
               ),
             },

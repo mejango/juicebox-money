@@ -63,7 +63,7 @@ async function mount(isRevnet = false) {
       <QueryClientProvider client={queries}>
         <ShopCartProvider chainId={1}>
           <Probe />
-          <ShopTab chainId={1} projectId={4} isRevnet={isRevnet} chains={[[1, 4]]} />
+          <ShopTab chainId={1} projectId={4} isRevnet={isRevnet} chains={[[1, 4]]} deployments={[]} />
         </ShopCartProvider>
       </QueryClientProvider>,
     )

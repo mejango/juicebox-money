@@ -26,7 +26,7 @@ import { usePublicClient, useReadContract, useReadContracts } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { ChainIcon } from '@/components/ChainIcon'
 import { AddressLink } from '@/components/ui/AddressLink'
-import { ADD_SHOP_MANAGER_HASH } from '@/components/project/AuthorityOverview'
+import { AddShopManagerModal, type AuthorityDeployment } from '@/components/project/AuthorityOverview'
 import {
   CustomerCardSkeleton,
   FormFieldsSkeleton,
@@ -196,10 +196,13 @@ export function ShopTab({
   projectId,
   isRevnet,
   chains: listed,
+  deployments,
 }: {
   chainId: JBChainId
   projectId: number
   isRevnet: boolean
+  /** Every deployment and its indexed owner, for the Add manager pop-over. */
+  deployments: AuthorityDeployment[]
   /** [chain id, project id] for every linked deployment. Required: the old
    *  single-deployment default silently degraded every cross-chain view to one chain, with
    *  nothing to distinguish that from a genuinely single-chain project. */
@@ -212,6 +215,7 @@ export function ShopTab({
   const { count: cartCount, collection: cartCollection } = useShopCart()
   const [category, setCategory] = useState<number | null>(null)
   const [addItemsOpen, setAddItemsOpen] = useState(false)
+  const [addManagerOpen, setAddManagerOpen] = useState(false)
   const itemSearch = useSyncExternalStore(subscribeItemUrl, currentItemSearch, () => '')
   const linked = parseShopItem(new URLSearchParams(itemSearch))
   const [mintTierId, setMintTierId] = useState<number | null>(null)
@@ -400,13 +404,14 @@ export function ShopTab({
 
   // A revnet operator can't grant shop powers, so managers exist only on owner-run projects.
   const addManagerLink = isRevnet || !access.owner ? null : (
-    <a
-      href={ADD_SHOP_MANAGER_HASH}
+    <button
+      type="button"
+      onClick={() => setAddManagerOpen(true)}
       title="Let another account add, mint, or reprice items"
       className="text-sm font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700"
     >
       + Add manager
-    </a>
+    </button>
   )
 
   const inventory = (
@@ -432,14 +437,14 @@ export function ShopTab({
         {shop.tiers.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
+      {addManagerOpen ? (
+        <AddShopManagerModal home={[chainId, projectId]} deployments={deployments} onClose={() => setAddManagerOpen(false)} />
+      ) : null}
 
       {!!address && shop.tiers.length > 0 && (credits ?? 0n) > 0n ? (
-        <p className="callout callout-info text-sm">
-          Your shop credit:{' '}
-          <span className="font-medium">
-            {formatShopAmount(credits!, shop.pricing)}
-          </span>{' '}
-          — it&apos;s applied automatically when you buy.
+        <p className="rounded-lg bg-bluebs-25 px-3.5 py-2.5 text-sm text-bluebs-700">
+          You have <span className="font-medium">{formatShopAmount(credits!, shop.pricing)}</span> of shop
+          credits, applied automatically to the next item you buy.
         </p>
       ) : null}
 
