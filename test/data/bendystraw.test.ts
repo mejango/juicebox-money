@@ -419,7 +419,7 @@ describe('Bendystraw pagination and trust boundaries', () => {
     const { getShareCardParticipants } = await import('@/lib/bendystraw')
     await getShareCardParticipants([{ chainId: 1, projectId: 5, version: 6 }, { chainId: 8453, projectId: 9, version: 6 }])
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(fetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 60 } })
+    expect(fetch.mock.calls[0][1]).toMatchObject({ cache: 'no-store' })
     const variables = JSON.parse(String(fetch.mock.calls[0][1]?.body)).variables
     expect(variables).toEqual({
       where: { AND: [{ OR: [
