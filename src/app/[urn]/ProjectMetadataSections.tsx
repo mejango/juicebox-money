@@ -155,6 +155,8 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
 }) {
   const metadata = await pending
   const { name, tagline, logoUri, coverImage } = projectMetadataView(project, metadata)
+  // The share card's read (request-cached, also made for the page metadata) carries the holder count.
+  const preview = getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null)
   return <>
       <ProjectJsonLd
         name={name}
@@ -185,7 +187,7 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
             urn={toUrn(urn.chainId, urn.projectId)}
             share={{
               path: urn.handle ? `/@${encodeURIComponent(urn.handle)}` : `/${toUrn(urn.chainId, urn.projectId)}`,
-              version: getProjectLinkPreview(urn.chainId, urn.projectId).catch(() => null).then(previewVersion),
+              version: preview.then(previewVersion),
             }}
           />
           <ProjectLogoWithFallback
@@ -215,6 +217,7 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
               suckerGroupId={project.suckerGroupId}
               chains={chainPairs}
               isRevnet={isRevnet}
+              serverHolders={preview.then(card => card?.holders ?? null)}
             />
             <div className="mt-2 text-sm text-smoke-700">
               <div className="space-y-1 md:hidden">
