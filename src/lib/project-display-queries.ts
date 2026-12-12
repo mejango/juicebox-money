@@ -20,7 +20,7 @@ import { projectDisplayKey, type DisplayProject } from '@/lib/project-display-ca
 // Display/preparation evidence only. Final transaction simulation and send
 // guards continue to read their own live evidence. Keys include the protocol,
 // chain, project and every SDK argument; failed reads stay failed/retryable.
-const PROJECT_RULESET_STALE_MS = 15_000
+export const PROJECT_RULESET_STALE_MS = 15_000
 const PROJECT_CONFIGURATION_STALE_MS = 60_000
 
 export function currentRulesetQuery(client: PublicClient, project: DisplayProject) {

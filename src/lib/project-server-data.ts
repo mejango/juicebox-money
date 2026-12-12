@@ -8,6 +8,7 @@ import { cache } from 'react'
 import { createGate, OG_MAX_IN_FLIGHT } from './request-limits'
 import { ipfsUrl } from '@/lib/format'
 import { paySurfaceQuery } from '@/lib/pay-surface'
+import { PROJECT_RULESET_STALE_MS } from '@/lib/project-display-queries'
 import type { QuerySeed } from '@/hooks/useQuerySeeds'
 import { trimServerQueryCache } from '@/lib/server-query-cache'
 import { readProjectMetadataJson } from '@/lib/metadata-json.server'
@@ -77,11 +78,12 @@ export const getPaySeeds = cache(async (chainId: number, projectId: number, isRe
   const surface = paySurfaceQuery(new QueryClient(), client, chainId as JBChainId, projectId)
   const nftKey = ['payNftProtocol', chainId, projectId, isRevnet] as const
   const seeds = await Promise.all([
-    displayRead(['project-display', 'paySurface', chainId, projectId], () => surface.queryFn(), () => true)
-      .then(({ value, updatedAt }) => ({ queryKey: surface.queryKey, data: value, updatedAt })),
+    // Kept no longer than the ruleset evidence inside it stays fresh.
+    displayRead(['project-display', 'paySurface', chainId, projectId], () => surface.queryFn(), () => true, PROJECT_RULESET_STALE_MS)
+      .then(({ value, updatedAt }) => ({ queryKey: surface.queryKey, data: value, ageMs: Date.now() - updatedAt })),
     displayRead(['project-display', ...nftKey], () => getProjectNftInventory(client, {
       chainId: chainId as JBChainId, projectId: BigInt(projectId), isRevnet, tierLimit: 1,
-    }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, updatedAt })),
+    }), () => true).then(({ value, updatedAt }) => ({ queryKey: nftKey, data: value, ageMs: Date.now() - updatedAt })),
   ].map(read => read.catch(() => null)))
   return seeds.filter(seed => seed !== null)
 })
@@ -97,7 +99,7 @@ export async function getShopHasItems(chainId: number, projectId: number, isRevn
 export async function getPriceHistorySeeds(suckerGroupId: string | null, chainId: number): Promise<QuerySeed[]> {
   if (!suckerGroupId) return []
   return displayRead(['project-display', 'revnetPriceHistory', suckerGroupId], () => getRevnetPriceHistory(suckerGroupId, { chainId }), () => true)
-    .then(({ value, updatedAt }) => [{ queryKey: ['revnetPriceHistory', suckerGroupId], data: value, updatedAt }])
+    .then(({ value, updatedAt }) => [{ queryKey: ['revnetPriceHistory', suckerGroupId], data: value, ageMs: Date.now() - updatedAt }])
     .catch(() => [])
 }
 
