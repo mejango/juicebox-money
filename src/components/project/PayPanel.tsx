@@ -113,6 +113,7 @@ import dynamic from 'next/dynamic'
 import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
+import { memoWithMedia } from '@/lib/memo-media'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
@@ -129,6 +130,9 @@ const NO_NFT_ROUTES: number[] = []
 const DefifaCheckout = dynamic(() => import('./DefifaCheckout').then(module => module.DefifaCheckout), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Loading checkout…</p>,
 })
+
+// Arbitrum first, then the other L2s; testnets mirror the order.
+const SIGNAL_CHAIN_ORDER: number[] = [42161, 8453, 10, 421614, 84532, 11155420];
 
 function payChainName(chainId: JBChainId): string {
   const compactNames: Partial<Record<JBChainId, string>> = {
@@ -172,7 +176,7 @@ function receiptContextOf(call: PaymentCall | undefined, snapshot: ReceiptReview
   const pay = call.functionName === "pay";
   if (pay && (typeof beneficiary !== "string" || !isAddress(beneficiary))) return null;
   return {
-    ...reviewed, amountRaw: amount, mode: pay ? "pay" : "addbalance", beneficiary: pay ? beneficiary as Address : reviewed.payer,
+    ...reviewed, amountRaw: amount, mode: pay ? (amount === 0n ? "signal" : "pay") : "addbalance", beneficiary: pay ? beneficiary as Address : reviewed.payer,
     memo: String(call.args?.[pay ? 5 : 4] ?? ""), collection: call.nftCollection ?? null, hook: call.nftCollection,
     items: [], pricing: sameCollection(call.nftCollection, reviewed.hook) ? reviewed.pricing : undefined,
   };
@@ -190,7 +194,7 @@ type ReviewedPayment = {
   minReturned: bigint;
   minimumBasis?: MinimumBasis;
   account: Address;
-  mode: "pay" | "addbalance";
+  mode: "pay" | "addbalance" | "signal";
   terminal: Address;
   token: Address;
   cartKey: string;
@@ -458,7 +462,9 @@ export function PayPanel({
   }, [finalHash, paymentContext, tx.phase, tx.hash, tx.error]);
   const paid = !!finalHash && receipt?.transactionHash === finalHash && receipt.status === "success";
 
-  const [mode, setMode] = useState<"pay" | "addbalance">("pay");
+  const [mode, setMode] = useState<"pay" | "addbalance" | "signal">("pay");
+  // Signal: a payment of nothing with the note, so supporters can show up without paying.
+  const signal = mode === "signal";
   const [amount, setAmount] = useState("");
   const [typedBudgetScope, setTypedBudgetScope] = useState<string | null>(null);
   const [debouncedAmount, setDebouncedAmount] = useState("");
@@ -474,6 +480,30 @@ export function PayPanel({
   /** A picked token the current chain does not accept, until the payer moves on. */
   const [droppedToken, setDroppedToken] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
+  // One picture per note, pinned when picked: its link rides at the end of the memo.
+  const [media, setMedia] = useState<{ preview: string; uri: string | null; error?: string } | null>(null);
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const sentMemo = memoWithMedia(memo, media?.uri ?? null);
+  const pickMedia = async (file: File | undefined) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    const preview = URL.createObjectURL(file);
+    setMedia({ preview, uri: null });
+    try {
+      const { jbCenterIpfs, JBCENTER_MAX_IMAGE_BYTES } = await import("@/lib/jbcenter-ipfs");
+      if (file.size > JBCENTER_MAX_IMAGE_BYTES) throw new Error("Pictures must be under 25 MB.");
+      const { uri } = await jbCenterIpfs.pinImage(file);
+      setMedia(current => current?.preview === preview ? { preview, uri } : current);
+    } catch (reason) {
+      const error = reason instanceof Error && reason.message.startsWith("Pictures") ? reason.message : "The picture could not be uploaded. Try again.";
+      setMedia(current => current?.preview === preview ? { preview, uri: null, error } : current);
+    }
+  };
+  const removeMedia = () => {
+    if (media) URL.revokeObjectURL(media.preview);
+    setMedia(null);
+    if (mediaInput.current) mediaInput.current.value = "";
+  };
+  const mediaPending = !!media && !media.uri;
   const noteInput = useRef<HTMLInputElement>(null);
   const [sequence, dispatchSequence] = useReducer(paySequence, PAY_SEQUENCE_IDLE);
   const patchSequence = (patch: Partial<PaySequence>) => dispatchSequence({ type: "set", patch });
@@ -562,7 +592,7 @@ export function PayPanel({
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   }, [startsAt, now]);
-  const notStarted = mode === "pay" && startsAt > now;
+  const notStarted = (mode === "pay" || signal) && startsAt > now;
 
   const parsedAmount = useMemo(() => {
     try {
@@ -571,7 +601,7 @@ export function PayPanel({
       return null;
     }
   }, [debouncedAmount, decimals]);
-  const amountRaw = parsedAmount !== null && parsedAmount > 0n ? parsedAmount : 0n;
+  const amountRaw = !signal && parsedAmount !== null && parsedAmount > 0n ? parsedAmount : 0n;
   const amountTooFine = excessDecimals(debouncedAmount, decimals);
 
   const payActionLabel = notStarted
@@ -582,7 +612,14 @@ export function PayPanel({
       ? "Sign in"
       : mode === "pay"
         ? "Pay"
-        : "Add";
+        : signal
+          ? "Signal"
+          : "Add";
+
+  // Under 0.1 of the payment token: offer the free way to show support.
+  const lowBalance =
+    mode === "pay" && isConnected && walletBalance !== undefined &&
+    walletBalance < 10n ** BigInt(decimals) / 10n;
 
   const insufficientBalance =
     isConnected &&
@@ -1008,7 +1045,7 @@ export function PayPanel({
   // A VERIFIED zero preview may submit (min 0 — zero-issuance pay is
   // legitimate); an unavailable preview blocks (never send blind).
   const previewReady =
-    mode === "addbalance" ||
+    mode !== "pay" ||
     (!!preview && !previewError && !previewLoading && !previewIsPrevious);
   const minReturned = prepared?.minReturnedTokens ?? 0n;
 
@@ -1121,7 +1158,7 @@ export function PayPanel({
     // The payment is the last step: once it ran, so did an approval batched with it.
     dispatchSequence({ type: "completed", kinds: sequenceSafeStage === "payment" ? sequenceActions.map(action => action.kind) : [sequenceSafeStage] });
     if (sequenceSafeStage === "payment") {
-      patchSequence({ safeStage: null, complete: true, status: mode === "pay" ? "Payment confirmed." : "Added to the balance." });
+      patchSequence({ safeStage: null, complete: true, status: mode === "pay" ? "Payment confirmed." : signal ? "Signal sent." : "Added to the balance." });
     } else {
       patchSequence({ status: "Safe action confirmed. Refreshing approvals…" });
       void refetchAuthorization()
@@ -1134,6 +1171,7 @@ export function PayPanel({
     }
   }, [
     mode,
+    signal,
     refetchAuthorization,
     sequenceActions,
     sequenceSafeError,
@@ -1167,7 +1205,8 @@ export function PayPanel({
     // whatever token, amount, route or cart.
     const paymentKey = payIntent({ chainId, project: projectId, beneficiary: address });
     // The keys the last release built for this payment: an attempt it left unresolved still holds it.
-    const paymentLegacy = legacyPayKeys({
+    // A signal has no older release to recover from.
+    const paymentLegacy = mode === "signal" ? [] : legacyPayKeys({
       mode, chainId, projectId, hook: shop?.hook, amount: debouncedAmount, token: context.token,
       cart, checkoutReady: !!tiers, beneficiary: address, memo: memo.trim(),
     });
@@ -1178,7 +1217,7 @@ export function PayPanel({
       intent: approvalIntent(paymentKey, { step: "token-approval", token: context.token, spender }),
     });
     // An unread plan is not assumed away: the exact approval works for every wallet.
-    const plan: Erc20PayAuthorizationPlan | null = isNative
+    const plan: Erc20PayAuthorizationPlan | null = isNative || signal
       ? null
       : authorizationPlan ?? { kind: "approve", spender: approvalSpender!, amount: amountRaw };
     if (plan?.kind === "permit2") {
@@ -1191,7 +1230,28 @@ export function PayPanel({
       actions.push(approval(plan.spender, plan.amount, `Approve ${symbol} access`));
     }
     let paymentRequest: TxRequest;
-    if (mode === "pay") {
+    if (signal) {
+      // Nothing moves: the terminal records a payment of 0 with the note, which mints nothing.
+      const request = buildPayTx({
+        chainId,
+        terminal: terminalAddress,
+        projectId: BigInt(projectId),
+        token: context.token,
+        amount: 0n,
+        beneficiary: address,
+        minReturnedTokens: 0n,
+        memo: sentMemo || undefined,
+      });
+      paymentRequest = {
+        chainId,
+        address: request.address,
+        abi: request.abi,
+        functionName: request.functionName,
+        args: request.args as unknown as readonly unknown[],
+        value: request.value,
+        label: "Signal support",
+      };
+    } else if (mode === "pay") {
       const request = buildPayTx({
         chainId,
         terminal: terminalAddress,
@@ -1200,7 +1260,7 @@ export function PayPanel({
         amount: amountRaw,
         beneficiary: address,
         minReturnedTokens: minReturned,
-        memo: memo.trim() || undefined,
+        memo: sentMemo || undefined,
         metadata: prepared?.metadata,
       });
       paymentRequest = {
@@ -1219,13 +1279,13 @@ export function PayPanel({
         projectId: BigInt(projectId),
         token: context.token,
         amount: amountRaw,
-        memo: memo.trim(),
+        memo: sentMemo,
       });
     }
     actions.push({
       kind: "payment",
       label:
-        mode === "pay" ? "Execute the payment" : "Add to the project balance",
+        mode === "pay" ? "Execute the payment" : signal ? "Send the signal" : "Add to the project balance",
       request: paymentRequest,
       // Its minimum re-quotes and its route may change on retry: held by what the user chose.
       intent: paymentKey,
@@ -1243,10 +1303,10 @@ export function PayPanel({
     notStarted ||
     surfaceError ||
     // An unverified project is never paid: its protocol decides what a payment must carry.
-    (mode === "pay" && !identity.isSuccess) ||
+    ((mode === "pay" || signal) && !identity.isSuccess) ||
     terminalBlocked ||
     addBalanceViaRouter ||
-    (surface?.pausePay && mode === "pay");
+    (surface?.pausePay && (mode === "pay" || signal));
   const formBlocked = busy || formClosed;
   const canQuoteShopPayment = mode === "pay" && !formClosed && !insufficientBalance &&
     amount === debouncedAmount && (amountRaw > 0n || cartCount > 0) && canAddNft && !inventory.isError &&
@@ -1342,7 +1402,7 @@ export function PayPanel({
       openSignIn();
       return;
     }
-    if (!address || formBlocked || cartBlocked) return;
+    if (!address || formBlocked || cartBlocked || mediaPending) return;
     // The amount sent is the one prepared, which trails the input by its
     // debounce. Prepare what is typed now, then continue once that is ready.
     if (amount !== debouncedAmount) {
@@ -1353,7 +1413,7 @@ export function PayPanel({
     if (
       !context ||
       !terminalAddress ||
-      (amountRaw <= 0n && !creditOnlyCheckout)
+      (amountRaw <= 0n && !creditOnlyCheckout && !signal)
     ) {
       return;
     }
@@ -1387,7 +1447,7 @@ export function PayPanel({
           viaRouter: mode === "pay" && (prepared?.type === "router" || context.viaRouter),
           mode, amountRaw, decimals, symbol, token: context.token, projectToken: projectToken?.address, projectTokenLabel,
           hook: mode === "pay" && nftStatus === "active" ? shop?.hook : undefined,
-          pricing: shop?.pricing, memo: memo.trim(), collection: mode === "pay" ? checkoutCollection : null,
+          pricing: shop?.pricing, memo: sentMemo, collection: mode === "pay" ? checkoutCollection : null,
           items: checkoutCollection ? selectedCartRows.map(({ tierId, name, image, quantity }) => ({ tierId, name, image, quantity })) : [],
         },
         amountRaw, minReturned, minimumBasis: mode === "pay" ? prepared?.minimumBasis : undefined,
@@ -1429,7 +1489,7 @@ export function PayPanel({
       ? [{ label: reviewedReturnLabel, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
-    ...(memo.trim() ? [{ label: "Note", value: memo.trim() }] : []),
+    ...(sentMemo ? [{ label: "Note", value: sentMemo }] : []),
   ];
   // Bought items come with the tokens: they sit under what the payer gets, on the progress and in the review.
   const withItems = (label: string) => itemLines.length > 0 && label === reviewedReturnLabel;
@@ -1535,7 +1595,7 @@ export function PayPanel({
       const steps = [...(tokenApproval ? [tokenApproval] : []), payment];
       const batchedBySafe = steps.length > 1 && isSafeConnection(wagmiConfig);
       await nextUiPaint();
-      patchSequence({ status: mode === "pay" ? "Review the payment." : "Review adding to the balance." });
+      patchSequence({ status: mode === "pay" ? "Review the payment." : signal ? "Review the signal." : "Review adding to the balance." });
       runCalls.current = {
         account,
         // The approval and the payment are one review: the payment simulates on the approval's receipt block.
@@ -1583,7 +1643,7 @@ export function PayPanel({
       }
       if (kinds.length > 1 && paid.receipts.length > 1) setApprovalBlock(paid.receipts[0]?.blockNumber);
       dispatchSequence({ type: "completed", kinds });
-      patchSequence({ complete: true, status: mode === "pay" ? "Payment confirmed." : "Added to the balance." });
+      patchSequence({ complete: true, status: mode === "pay" ? "Payment confirmed." : signal ? "Signal sent." : "Added to the balance." });
     } catch (reason) {
       patchSequence({ status: null });
       // A payment that changed during review, or whose account did, says so; otherwise the revert's own reason, when known.
@@ -1644,6 +1704,7 @@ export function PayPanel({
     setAmount("");
     setDebouncedAmount("");
     setMemo("");
+    removeMedia();
   };
 
   const handledCheckouts = useRef(new Set<string>());
@@ -1696,10 +1757,12 @@ export function PayPanel({
           </svg>
         </span>
         <p className="mt-3 font-agrandir text-lg font-medium">
-          Added to the balance
+          {paymentContext?.mode === "signal" ? "Signal sent" : "Added to the balance"}
         </p>
         <p className="mt-1 text-sm text-smoke-700">
-          {paymentContext?.projectName ?? projectName}&apos;s balance grew. You got no tokens.
+          {paymentContext?.mode === "signal"
+            ? "Your support shows in Latest."
+            : <>{paymentContext?.projectName ?? projectName}&apos;s balance grew. You got no tokens.</>}
         </p>
         {tx.hash && explorerTxUrl(paymentContext?.chainId ?? chainId, tx.hash) ? (
           <a
@@ -1728,6 +1791,12 @@ export function PayPanel({
       chainId: next[0] as JBChainId,
       projectId: next[1],
     });
+  };
+  // A signal costs only gas, so it goes where gas is cheapest: Arbitrum, else another L2 the project is on.
+  const supportWithoutPaying = () => {
+    setMode("signal");
+    const l2 = SIGNAL_CHAIN_ORDER.find(cid => chains.some(([linked]) => linked === cid));
+    if (l2 && l2 !== chainId && (l2 === 42161 || l2 === 421614 || !SIGNAL_CHAIN_ORDER.includes(chainId))) switchChain(String(l2));
   };
   // Items waiting on another of this project's chains, until the payer goes back or empties them.
   const otherChainCart = chains
@@ -1911,7 +1980,7 @@ export function PayPanel({
               setAmount("");
               setDebouncedAmount("");
             }
-            setMode(v as "pay" | "addbalance");
+            setMode(v as "pay" | "addbalance" | "signal");
           }}
           disabled={busy}
           ariaLabel="Payment mode"
@@ -1922,6 +1991,7 @@ export function PayPanel({
               label: "Add to balance",
               selectedLabel: "Add",
             },
+            { value: "signal", label: "Signal" },
           ]}
         />
         <span>on</span>
@@ -1944,10 +2014,14 @@ export function PayPanel({
         <p className="mt-1.5 text-xs leading-relaxed text-smoke-700">
           Adds to the project balance. You get no {projectTokenLabel}.
         </p>
+      ) : signal ? (
+        <p className="mt-1.5 text-xs leading-relaxed text-smoke-700">
+          Shows your support in Latest without paying. You pay only the network fee.
+        </p>
       ) : null}
 
       {/* Amount + token + pay, inline (website/ parity) */}
-      <div className="mt-3">
+      <div className={signal ? "hidden" : "mt-3"}>
         <CheckoutAmountRow amount={
           <input
             type="text"
@@ -2018,6 +2092,19 @@ export function PayPanel({
             {insufficientBalance ? (
               <p className="text-xs text-error-500">
                 You don&apos;t have enough {symbol} on {payChainName(chainId)}.
+              </p>
+            ) : null}
+            {lowBalance ? (
+              <p className="mt-0.5 text-xs text-smoke-500">
+                or,{" "}
+                <button
+                  type="button"
+                  onClick={supportWithoutPaying}
+                  className="underline decoration-smoke-300 underline-offset-2 hover:text-ink"
+                >
+                  support
+                </button>{" "}
+                without paying
               </p>
             ) : null}
           </div>
@@ -2191,16 +2278,39 @@ export function PayPanel({
 
       {/* The note and the action follow the full receipt: tokens, shop items, and splits. */}
       <div className="mt-3 flex items-stretch gap-2">
-        <input
-          type="text"
-          ref={noteInput}
-          value={memo}
-          onChange={(e) => setMemo(e.target.value.slice(0, 256))}
-          disabled={busy}
-          placeholder="Add a public note"
-          aria-label="Note"
-          className="input-well min-h-[44px] min-w-0 flex-1 px-3.5 text-sm disabled:opacity-60"
-        />
+        <div className="relative flex min-w-0 flex-1">
+          <input
+            type="text"
+            ref={noteInput}
+            value={memo}
+            onChange={(e) => setMemo(e.target.value.slice(0, 256))}
+            disabled={busy}
+            placeholder={signal ? "Say why you support this (optional)" : "Add a public note"}
+            aria-label="Note"
+            className="input-well min-h-[44px] min-w-0 flex-1 pl-3.5 pr-10 text-sm disabled:opacity-60"
+          />
+          <input
+            ref={mediaInput}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => void pickMedia(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            onClick={() => mediaInput.current?.click()}
+            disabled={busy || !!media}
+            aria-label="Add a picture"
+            title="Add a picture"
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-smoke-400 hover:text-ink disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="9" cy="10" r="1.6" />
+              <path d="m21 16-5-5-8 9" />
+            </svg>
+          </button>
+        </div>
         <button
             onClick={submit}
             // Warm what the click opens on approach, so it never waits for a download:
@@ -2211,9 +2321,10 @@ export function PayPanel({
             onTouchStart={isConnected ? undefined : preloadSignIn}
             disabled={
               formBlocked ||
+              mediaPending ||
               (isConnected && cartBlocked) ||
               (isConnected &&
-                ((amountRaw <= 0n && !creditOnlyCheckout) ||
+                ((amountRaw <= 0n && !creditOnlyCheckout && !signal) ||
                   (mode === "pay" && !previewReady)))
             }
             className="btn-primary min-h-[44px] shrink-0 px-5 text-sm disabled:opacity-60"
@@ -2222,6 +2333,26 @@ export function PayPanel({
           </button>
       </div>
 
+      {media ? (
+        <div className="relative mt-2 w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the picked file */}
+          <img src={media.preview} alt="Picture for your note" className={`max-h-40 rounded-lg ${media.uri ? "" : "opacity-60"}`} />
+          <button
+            type="button"
+            onClick={removeMedia}
+            disabled={busy}
+            aria-label="Remove the picture"
+            className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink/70 text-sm leading-none text-white hover:bg-ink"
+          >
+            ×
+          </button>
+          {media.error ? (
+            <p role="alert" className="mt-1 text-xs text-error-500">{media.error}</p>
+          ) : !media.uri ? (
+            <p role="status" className="mt-1 text-xs text-smoke-500">Uploading…</p>
+          ) : null}
+        </div>
+      ) : null}
       {amountTooFine ? (
         <p className="mt-3 text-sm text-error-500" role="alert">
           {symbol} amounts go to {decimals} decimal place{decimals === 1 ? "" : "s"}. Shorten the amount to continue.

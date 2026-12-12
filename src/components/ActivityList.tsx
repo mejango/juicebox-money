@@ -23,7 +23,8 @@ import { getProjectActivity, getProjectActivityByProject, type BsActivityEvent }
 import { activityChains, activityOnChain, withoutPartialOldest } from '@/lib/activity-rows'
 import { payPayer } from '@/lib/pay-attribution'
 import { displayChainName, explorerHostname } from '@/lib/chainDisplay'
-import { formatCompactAmount, formatDate, timeAgo } from '@/lib/format'
+import { formatCompactAmount, formatDate, ipfsUrl, timeAgo } from '@/lib/format'
+import { memoMedia } from '@/lib/memo-media'
 import { ACTIVITY_PAGE_SIZE, ACTIVITY_POLL_MS } from '@/lib/project-activity'
 import { useOutsideClose } from '@/hooks/useOutsideClose'
 import { ChainIcon } from './ChainIcon'
@@ -397,6 +398,9 @@ function Row({
     attribution,
   } = combinedActivityParts(group, tokenUnit)
   const link = txUrl(event.chainId, event.txHash)
+  // A note may end in a pinned picture's link: the feed shows the picture, not the link.
+  const note = memoMedia(memo ?? '')
+  const noteMedia = ipfsUrl(note.mediaUri)
   const relativeTime = timeAgo(event.timestamp)
   const actorNode = <ActorLink actor={actor} />
   const amountToken = activityAmountToken(amountRaw, amountAsset, accountingToken, event.chainId)
@@ -460,12 +464,16 @@ function Row({
             {actorPrefix(direction)} <span className="min-w-0 truncate">{actorNode}</span>
           </p>
         )}
-        {memo ? (
+        {note.text ? (
           <p className="mt-3 break-words text-sm leading-relaxed text-ink">
-            “{memo}”
+            “{note.text}”
           </p>
         ) : null}
-        <ul className={`${memo ? 'mt-1' : 'mt-3'} space-y-0.5 text-xs text-smoke-500`}>
+        {noteMedia ? (
+          // eslint-disable-next-line @next/next/no-img-element -- pinned by the payer, any size
+          <img src={noteMedia} alt="" loading="lazy" className={`${note.text ? 'mt-2' : 'mt-3'} max-h-80 max-w-full rounded-lg`} />
+        ) : null}
+        <ul className={`${memo ? 'mt-2' : 'mt-3'} space-y-0.5 text-xs text-smoke-500`}>
           {/* Hand-rolled markers: the dot sits flush left while wrapped
               lines keep hanging-indent alignment with the first line's text. */}
           {actions.map((action, index) =>
