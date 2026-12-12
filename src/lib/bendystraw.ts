@@ -1024,7 +1024,10 @@ function participantPage(
   return bendystraw<{ participants: { items: BsParticipant[]; totalCount: number } }>(
     PARTICIPANTS_BY_FILTER_QUERY,
     { where, limit, offset },
-    { network: bendystrawNetworkHint(chainId), policy: 'stable', ...options },
+    // Holders change with every payment. Next's data cache serves a stored copy of any age before
+    // refreshing it, so a quiet project's next visit showed holders from before its latest payment.
+    // The participants route's CDN policy (15 s) is the shared cache.
+    { network: bendystrawNetworkHint(chainId), policy: 'no-store', ...options },
   )
 }
 
