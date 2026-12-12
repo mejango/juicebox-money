@@ -2074,7 +2074,8 @@ export function PayPanel({
             </span>
           )}
         </>} />
-        <div className="mt-1.5 flex items-start">
+        {/* Holds the balance line's height before the wallet reads, so the form never jumps. */}
+        <div className="mt-1.5 flex min-h-4 items-start">
           <div className="min-w-0 flex-1 pr-3">
             {pairCheck.line ? (
               <p role="alert" className="text-xs text-error-500">{pairCheck.line}</p>
