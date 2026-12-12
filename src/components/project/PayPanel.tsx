@@ -114,6 +114,7 @@ import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 import { memoWithMedia } from '@/lib/memo-media'
+import { splitCommunityTiers } from '@/lib/community-items'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
@@ -290,6 +291,7 @@ type ShopInfo = {
   idTarget: Address;
   pricing: Shop["pricing"];
   tiers: {
+    category: number;
     id: number;
     price: bigint;
     discountPercent: number;
@@ -312,6 +314,7 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
     tiers: shop.tiers.filter(tier => tier.initial > 0).map(tier => ({
       id: tier.id,
       price: tier.price,
+      category: tier.category,
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
@@ -1890,6 +1893,35 @@ export function PayPanel({
     </p>
   ) : null;
 
+  // The owner's items lead; items the community added follow in a row of their own.
+  const shopRows = splitCommunityTiers(shop?.tiers ?? []);
+  const shopCard = (tier: (typeof shopRows.own)[number]) => {
+                // Items chosen in another collection are not these, whatever IDs they share.
+                const qty = cartHere ? cart[tier.id] ?? 0 : 0;
+                const soldOut = !tier.unlimited && tier.remaining === 0;
+                const cap = tier.unlimited ? 99 : tier.remaining;
+                const item = {
+                  tierId: tier.id,
+                  name: tier.name ?? undefined,
+                  image: tier.image ?? undefined,
+                };
+                return (
+                  <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
+                    priceLabel={shopPriceLabel(tier, shop!.pricing)}
+                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
+                    onSelect={() => {
+                      if (!canAddNft) return;
+                      if (mode !== "pay") {
+                        // A balance deposit's digits do not belong to the item purchase.
+                        setAmount("");
+                        setDebouncedAmount("");
+                        setMode("pay");
+                      }
+                      setQuantity(tier.id, 1, item, shop!.hook);
+                    }} />
+                );
+  };
+
   return (
     <div className="-mt-3">
       {hasShopItems ? (
@@ -1907,34 +1939,19 @@ export function PayPanel({
                 See all
               </button>
             </div>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
-              {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
-                // Items chosen in another collection are not these, whatever IDs they share.
-                const qty = cartHere ? cart[tier.id] ?? 0 : 0;
-                const soldOut = !tier.unlimited && tier.remaining === 0;
-                const cap = tier.unlimited ? 99 : tier.remaining;
-                const item = {
-                  tierId: tier.id,
-                  name: tier.name ?? undefined,
-                  image: tier.image ?? undefined,
-                };
-                return (
-                  <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
-                    priceLabel={shopPriceLabel(tier, shop.pricing)}
-                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
-                    onSelect={() => {
-                      if (!canAddNft) return;
-                      if (mode !== "pay") {
-                        // A balance deposit's digits do not belong to the item purchase.
-                        setAmount("");
-                        setDebouncedAmount("");
-                        setMode("pay");
-                      }
-                      setQuantity(tier.id, 1, item, shop.hook);
-                    }} />
-                );
-              })}
-            </div>
+            {shopRows.own.length > 0 ? (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
+                {shopRows.own.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+              </div>
+            ) : null}
+            {shopRows.community.length > 0 ? (
+              <>
+                <h3 className="mt-1 text-sm font-medium text-smoke-700">Community</h3>
+                <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
+                  {shopRows.community.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+                </div>
+              </>
+            ) : null}
           </section>
         </OverviewShopPreview>
       ) : null}

@@ -248,6 +248,25 @@
           ]
         }
       ]
+    },
+    "src/components/project/CommunityItemModals.tsx": {
+      "hooks": 2,
+      "sends": 2,
+      "sendSites": [
+        {
+          "id": "post-community-item",
+          "actions": [
+            "Post a community item"
+          ]
+        },
+        {
+          "id": "open-or-close-community-items",
+          "actions": [
+            "Add or revoke permissions",
+            "Open or close community items"
+          ]
+        }
+      ]
     }
   },
   "authorityCalls": {
