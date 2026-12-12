@@ -607,7 +607,7 @@ const ACTIVITY_KINDS: [string, string][] = [
 ]
 
 /** A payment of nothing: someone showing support with a note, never money in. */
-export function isSignal(event: BsActivityEvent): boolean {
+function isSignal(event: BsActivityEvent): boolean {
   return event.payEvent?.amount === '0'
 }
 
