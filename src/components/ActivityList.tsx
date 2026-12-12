@@ -473,6 +473,8 @@ function Row({
           // eslint-disable-next-line @next/next/no-img-element -- pinned by the payer, any size
           <img src={noteMedia} alt="" loading="lazy" className={`${note.text ? 'mt-2' : 'mt-3'} max-h-40 max-w-full rounded-lg`} />
         ) : null}
+{/* A signal's chip and line already say what happened: no bullet repeats it. */}
+        {kind === 'Signal' && actions.length === 1 ? null : (
         <ul className={`${memo ? 'mt-2' : 'mt-3'} space-y-0.5 text-xs text-smoke-500`}>
           {/* Hand-rolled markers: the dot sits flush left while wrapped
               lines keep hanging-indent alignment with the first line's text. */}
@@ -486,6 +488,7 @@ function Row({
             ),
           )}
         </ul>
+        )}
       </div>
     </li>
   )
