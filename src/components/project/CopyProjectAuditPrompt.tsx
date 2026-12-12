@@ -3,13 +3,13 @@
 import { Suspense, use, useRef, useState } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
 
-function CopyButton({ label, text }: { label: string; text: () => string }) {
+function CopyButton({ label, text, accent = false }: { label: string; text: () => string; accent?: boolean }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   return (
     <button
       type="button"
-      className="inline-flex min-h-11 min-w-11 items-start justify-end rounded text-xs font-normal text-smoke-500 transition-colors hover:text-ink hover:underline sm:items-center"
+      className={`inline-flex min-h-7 items-center justify-end rounded text-xs font-normal transition-colors hover:underline ${accent ? 'text-bluebs-600 hover:text-bluebs-700' : 'text-smoke-500 hover:text-ink'}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text())
@@ -21,7 +21,7 @@ function CopyButton({ label, text }: { label: string; text: () => string }) {
         }
       }}
     >
-      <span className="rounded-md border border-smoke-300 px-1.5 py-0.5">{copied ? 'Copied' : label}</span>
+      <span className={`rounded-md border px-1.5 py-0.5 ${accent ? 'border-bluebs-200' : 'border-smoke-300'}`}>{copied ? 'Copied' : label}</span>
     </button>
   )
 }
@@ -30,15 +30,15 @@ function CopyButton({ label, text }: { label: string; text: () => string }) {
 // a post after the numbers change gets a fresh card, and unchanged numbers reuse the cached one.
 function ShareLink({ path, version }: { path: string; version: Promise<string> }) {
   const v = use(version)
-  return <CopyButton label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
+  return <CopyButton accent label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
 }
 
 /** The project header's copy actions: the share link (when given) above the audit prompt. */
 export function CopyProjectAuditPrompt({ urn, share }: { urn: string; share?: { path: string; version: Promise<string> } }) {
   return (
-    <div className="absolute right-0 top-0 flex flex-col items-end">
+    <div className="absolute right-0 top-0 flex flex-col items-end gap-1">
       {share ? (
-        <Suspense fallback={<CopyButton label="Share" text={() => `${window.location.origin}${share.path}`} />}>
+        <Suspense fallback={<CopyButton accent label="Share" text={() => `${window.location.origin}${share.path}`} />}>
           <ShareLink path={share.path} version={share.version} />
         </Suspense>
       ) : null}
