@@ -35,8 +35,8 @@ describe('walletConnectLinks', () => {
     const links = walletConnectLinks(pairing)
     const encoded = encodeURIComponent(pairing)
     expect(links.map(link => link.name)).toEqual(['Rainbow', 'MetaMask', 'Trust Wallet', 'Zerion', 'Uniswap', 'Rabby', 'Other wallet'])
-    expect(links[0].url).toBe(`https://rnbwapp.com/wc?uri=${encoded}`)
-    expect(links[3].url).toBe(`https://wallet.zerion.io/wc/wc?uri=${encoded}`)
+    expect(links[0].url).toBe(`rainbow://wc?uri=${encoded}`)
+    expect(links[2].url).toBe(`trust://wc?uri=${encoded}`)
     expect(links[5].url).toBe(`rabby://wc?uri=${encoded}`)
     expect(links[6].url).toBe(pairing)
   })
@@ -70,5 +70,16 @@ describe('signInFailureReason', () => {
     expect(signInFailureReason(new Error('Provider not found.'))).toBe('no wallet')
     expect(signInFailureReason(new Error('Request expired. Please try again.'))).toBe('timed out')
     expect(signInFailureReason(new Error('boom'))).toBe('other')
+  })
+})
+
+describe('mobileWalletLinks', () => {
+  it('opens each wallet app by its own scheme, not a web link that can land on the wallet site', () => {
+    const encoded = encodeURIComponent('https://juicebox.money/eth:13')
+    expect(mobileWalletLinks('https://juicebox.money/eth:13').map(link => link.url)).toEqual([
+      `metamask://dapp/${encodeURIComponent('juicebox.money/eth:13')}`,
+      `cbwallet://dapp?url=${encoded}`,
+      `trust://open_url?coin_id=60&url=${encoded}`,
+    ])
   })
 })

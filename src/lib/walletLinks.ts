@@ -53,45 +53,40 @@ export function walletDappUrl(href: string) {
   return href
 }
 
+// Each wallet's own app scheme, not its web link: iOS sent the web links to the wallet's website
+// instead of the app (seen with link.trustwallet.com). A scheme opens the installed app directly.
 export function mobileWalletLinks(href: string) {
   const full = walletDappUrl(href)
   const schemeless = encodeURIComponent(full.replace(/^https?:\/\//i, ''))
   const encoded = encodeURIComponent(full)
   return [
-    { name: 'MetaMask', url: `https://metamask.app.link/dapp/${schemeless}` },
-    { name: 'Coinbase Wallet', url: `https://go.cb-w.com/dapp?cb_url=${encoded}` },
-    {
-      name: 'Trust Wallet',
-      url: `https://link.trustwallet.com/open_url?coin_id=60&url=${encoded}`,
-    },
+    { name: 'MetaMask', url: `metamask://dapp/${schemeless}` },
+    { name: 'Coinbase Wallet', url: `cbwallet://dapp?url=${encoded}` },
+    { name: 'Trust Wallet', url: `trust://open_url?coin_id=60&url=${encoded}` },
   ]
 }
 
 /**
  * A WalletConnect pairing, opened in a chosen phone wallet. A bare `wc:` link
  * goes to whichever single app claimed the scheme (or none on iOS), so each
- * wallet gets its own link carrying the same pairing. Links are the wallets'
- * entries in the WalletConnect registry, built the way AppKit builds them:
- * the universal link opens the app, or its store page when it isn't installed.
+ * wallet gets its own link carrying the same pairing. The schemes are the
+ * wallets' native links in the WalletConnect registry, used the way AppKit
+ * uses them on a phone: they open the installed app directly, where the web
+ * (universal) links can land on the wallet's website instead.
  */
 const WALLETCONNECT_WALLETS = [
-  { name: 'Rainbow', universal: 'https://rnbwapp.com' },
-  { name: 'MetaMask', universal: 'https://metamask.app.link' },
-  { name: 'Trust Wallet', universal: 'https://link.trustwallet.com' },
-  { name: 'Zerion', universal: 'https://wallet.zerion.io/wc' },
-  { name: 'Uniswap', universal: 'https://uniswap.org/app' },
-  // Rabby has no universal link: this opens the app when installed, nothing otherwise.
-  { name: 'Rabby', native: 'rabby://' },
+  { name: 'Rainbow', scheme: 'rainbow://' },
+  { name: 'MetaMask', scheme: 'metamask://' },
+  { name: 'Trust Wallet', scheme: 'trust://' },
+  { name: 'Zerion', scheme: 'zerion://' },
+  { name: 'Uniswap', scheme: 'uniswap://' },
+  { name: 'Rabby', scheme: 'rabby://' },
 ] as const
 
 export function walletConnectLinks(pairingUri: string): { name: string; url: string }[] {
   const uri = encodeURIComponent(pairingUri)
   return [
-    ...WALLETCONNECT_WALLETS.map(wallet =>
-      'universal' in wallet
-        ? { name: wallet.name, url: `${wallet.universal.replace(/\/?$/, '/')}wc?uri=${uri}` }
-        : { name: wallet.name, url: `${wallet.native}wc?uri=${uri}` },
-    ),
+    ...WALLETCONNECT_WALLETS.map(wallet => ({ name: wallet.name, url: `${wallet.scheme}wc?uri=${uri}` })),
     { name: 'Other wallet', url: pairingUri },
   ]
 }
