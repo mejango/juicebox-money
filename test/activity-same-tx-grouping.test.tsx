@@ -552,6 +552,6 @@ describe('signals', () => {
     expect(parts.memo).toBe('I believe in uncensorable contracts')
     const markup = renderToStaticMarkup(<>{parts.actions}{parts.attribution}</>)
     expect(markup).not.toMatch(/\b0 (ETH|SOS)\b/)
-    expect(renderToStaticMarkup(<>{parts.attribution}</>)).toContain('Support signaled by')
+    expect(renderToStaticMarkup(<>{parts.attribution}</>)).toContain('By <')
   })
 })

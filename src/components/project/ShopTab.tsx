@@ -68,6 +68,7 @@ import { ShopMediaStatus, ShopReadFailed } from '@/components/project/ShopMediaS
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
 import { Stat } from '@/components/project/ProjectStats'
 import { ShopItemShare } from './ShopItemShare'
+import { LinkIcon } from '@/components/LinkIcon'
 import { parseShopItem, shopItemHref } from '@/lib/shop-item-link'
 import { chainName } from '@/lib/urn'
 import { useLinkedDeployments } from '@/lib/sucker-group'
@@ -1798,7 +1799,7 @@ function TierDetailModal({
                 +
               </button>
               {soldOut ? <span className="ml-1 text-xs text-smoke-500">Sold out</span> : null}
-              <button type="button" onClick={() => setSharing(true)} className="ml-auto min-h-11 px-2 text-sm font-medium text-bluebs-700 hover:underline">Share</button>
+              <button type="button" onClick={() => setSharing(true)} aria-label="Share" title="Share" className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center text-bluebs-600 hover:text-bluebs-700"><LinkIcon size={20} /></button>
             </div>
 
             <div className="mt-6 border-t border-smoke-200 pt-4">

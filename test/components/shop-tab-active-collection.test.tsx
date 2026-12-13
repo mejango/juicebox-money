@@ -170,7 +170,7 @@ describe('item details', () => {
     expect(link.pathname + link.search + link.hash).toBe(`/eth:4?item=5&collection=${COLLECTION}#shop`)
     expect(host.querySelector('dialog h2')?.textContent).toBe('Work Station')
     await act(async () => {
-      const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Share')!
+      const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.getAttribute('aria-label') === 'Share')!
       button.click()
     })
     expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}&v=${CARD_DESIGN_VERSION}`)

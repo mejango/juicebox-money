@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import dynamic from 'next/dynamic'
 import { formatUnits } from 'viem'
 import { mergeCrossChainActivityGroups, SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
 import { useShop721, useShop721Media } from '@/hooks/useShop721'
@@ -20,6 +21,8 @@ import { useLoadOnReach } from '@/hooks/useLoadOnReach'
 import { useNarrowScreen } from '@/hooks/useNarrowScreen'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
 import { getProjectActivity, getProjectActivityByProject, type BsActivityEvent } from '@/lib/bendystraw'
+import { parseActivityLink } from '@/lib/activity-link'
+import { LinkIcon } from './LinkIcon'
 import { activityChains, activityOnChain, withoutPartialOldest } from '@/lib/activity-rows'
 import { payPayer } from '@/lib/pay-attribution'
 import { displayChainName, explorerHostname } from '@/lib/chainDisplay'
@@ -33,6 +36,7 @@ import {
   ActivityAmountLine,
   activityAmountLabel,
   ActivityOnChain,
+  activityTitleText,
   actorPrefix,
   type ActivityAmountToken,
 } from './ActivityMeta'
@@ -362,6 +366,9 @@ function ProjectItemMints({ group, isRevnet }: { group: BsActivityEvent[]; isRev
   </>
 }
 
+const ActivityShare = dynamic(() => import('./ActivityShare').then(module => module.ActivityShare), { ssr: false })
+const SharedActivity = dynamic(() => import('./SharedActivity').then(module => module.SharedActivity), { ssr: false })
+
 const ACTION_BULLET_CLASS =
   "relative break-words pl-3.5 before:absolute before:left-0 before:top-[5px] before:h-1.5 before:w-1.5 before:rounded-full before:bg-smoke-300 before:content-['']"
 
@@ -376,8 +383,11 @@ function Row({
   tokenUnit,
   accountingToken,
   isRevnet,
+  project,
 }: {
   group: BsActivityEvent[]
+  /** The project page this row belongs to: set, the row offers its own share link. */
+  project?: { chainId: number; projectId: number }
   /** Every chain this action ran on; defaults to the group's own chain. */
   chains?: { chainId: number; txHash: string }[]
   isRevnet?: boolean
@@ -410,6 +420,8 @@ function Row({
     activityAmountLabel(amountUsd, amountToken) !== null || kind !== null
   const firstMint = actions.findIndex(action => isValidElement(action) && action.type === ItemMintAction)
   const alsoOn = (chains ?? []).filter(chain => chain.chainId !== event.chainId)
+  const [sharing, setSharing] = useState(false)
+  const shareTitle = activityTitleText({ amountUsd, amountToken, direction, kind, headline }) ?? 'Activity'
 
   return (
     <li className="flex gap-3 py-3.5">
@@ -418,17 +430,25 @@ function Row({
           {/* One shape for every row: the flow cluster left with "time on
               <chain>" right, the prefixed actor below, then the memo headline
               and the actions as fine-print bullets. */}
-          {hasTitle ? (
-            <ActivityAmountLine
-              amountUsd={amountUsd}
-              amountToken={amountToken}
-              direction={direction}
-              kind={kind}
-              headline={headline}
-            />
-          ) : (
-            <span className="min-w-0 truncate">{actorNode}</span>
-          )}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {hasTitle ? (
+              <ActivityAmountLine
+                amountUsd={amountUsd}
+                amountToken={amountToken}
+                direction={direction}
+                kind={kind}
+                headline={headline}
+              />
+            ) : (
+              <span className="min-w-0 truncate">{actorNode}</span>
+            )}
+            {project ? (
+              <button type="button" onClick={() => setSharing(true)} aria-label={`Share ${shareTitle}`} title="Share"
+                className="-m-1.5 inline-flex shrink-0 p-1.5 text-smoke-400 hover:text-bluebs-600 focus-visible:text-bluebs-600">
+                <LinkIcon size={14} />
+              </button>
+            ) : null}
+          </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {link ? (
               <a
@@ -490,9 +510,14 @@ function Row({
         </ul>
         )}
       </div>
+      {sharing && project ? (
+        <ActivityShare projectChainId={project.chainId} projectId={project.projectId} chainId={event.chainId}
+          txHash={event.txHash} title={shareTitle} onClose={() => setSharing(false)} />
+      ) : null}
     </li>
   )
 }
+
 
 export function ActivityList({
   events,
@@ -580,8 +605,14 @@ export function ActivityList({
     return matching.length ? [matching] : []
   })
   const tokenUnit = useProjectTokenUnit(chainId, projectId)
+  // A shared row's link (`?activity=`) opens that row over the page; its dialog loads only then.
+  const [sharedLink, setSharedLink] = useState<ReturnType<typeof parseActivityLink>>(null)
+  useEffect(() => { setSharedLink(parseActivityLink(new URLSearchParams(globalThis.location?.search ?? ''))) }, [])
   const header = (
     <div className="mb-3 flex items-center justify-between gap-3">
+      {sharedLink ? <SharedActivity link={sharedLink} projectId={projectId} suckerGroupId={suckerGroupId} onClose={() => setSharedLink(null)} render={group => (
+        <Row group={group} project={{ chainId, projectId }} tokenUnit={tokenUnit} accountingToken={accountingToken} isRevnet={isRevnet} />
+      )} /> : null}
       {/* Same voice as the project tabs — the icon and type the Activity tab
           uses when the feed collapses into the tab bar. */}
       <h2 className="flex items-center gap-2 font-agrandir text-sm font-medium text-ink">
@@ -641,6 +672,7 @@ export function ActivityList({
             <Row
               key={group[0].id}
               group={group}
+              project={{ chainId, projectId }}
               chains={chains}
               tokenUnit={tokenUnit}
               accountingToken={accountingToken}

@@ -252,7 +252,7 @@ function PayAttributionLine({
   signal?: boolean
 }) {
   const recipient = tokensTo ?? beneficiary
-  const paidBy = signal ? 'Support signaled by' : 'Paid by'
+  const paidBy = signal ? 'By' : 'Paid by'
   if (!payer && !recipient) return null
   return (
     <>

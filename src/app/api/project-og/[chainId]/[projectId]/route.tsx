@@ -10,6 +10,8 @@ import { formatUsd18, isSafeInlineSvgMarkup, projectLogoUrl } from '@/lib/format
 import { cachedOgCard, ogCardCacheKey } from '@/lib/og-card-cache'
 import { PROJECT_TOTAL_LABEL } from '@/lib/project-stats'
 import { parseShopItem } from '@/lib/shop-item-link'
+import { parseActivityLink } from '@/lib/activity-link'
+import { getActivityPreview } from '@/lib/activity-preview.server'
 import { getShopItemPreview } from '@/lib/project-server-data'
 import { getCardLinkPreview } from '@/lib/project-link-preview'
 import {
@@ -179,7 +181,9 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   const explorer = request.nextUrl.searchParams.get('site') === 'juicescan'
   const item = parseShopItem(request.nextUrl.searchParams)
   if (!item && (request.nextUrl.searchParams.has('item') || request.nextUrl.searchParams.has('collection'))) return new Response(null, { status: 400 })
-  const preview = await getCardLinkPreview(chainId, projectId, !explorer && !item)
+  const activity = item ? null : parseActivityLink(request.nextUrl.searchParams)
+  if (!activity && request.nextUrl.searchParams.has('activity')) return new Response(null, { status: 400 })
+  const preview = await getCardLinkPreview(chainId, projectId, !explorer && !item && !activity)
     .then(project => ({ project, unavailable: false }))
     .catch(() => ({ project: null, unavailable: true }))
   if (preview.unavailable) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
@@ -189,20 +193,25 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   const tier = item ? await getShopItemPreview(chainId, projectId, project.isRevnet, item).catch(() => undefined) : null
   if (tier === undefined) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (item && !tier) return new Response(null, { status: 404 })
-  const name = tier?.name ?? project.name
-  const tagline = tier ? project.name : project.tagline
+  const shared = activity ? await getActivityPreview(chainId, projectId, activity, { card: true }).catch(() => undefined) : null
+  if (shared === undefined) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  if (activity && !shared) return new Response(null, { status: 404 })
+  // A shared row: its title slot, then who acted and their note; its picture, else the project's logo.
+  const name = shared?.title ?? tier?.name ?? project.name
+  const tagline = shared ? [shared.by, shared.note ? `“${shared.note}”` : null].filter(Boolean).join(' ') || project.name
+    : tier ? project.name : project.tagline
   const explorerTagline = tier ? `${project.name} — ${tier.price}` : tagline
   if (explorer && request.nextUrl.searchParams.get('format') === 'json') {
     return Response.json({ name, tagline: explorerTagline }, { headers: CARD_CACHE_HEADERS })
   }
 
-  const resolvedLogo = projectLogoUrl(tier ? tier.logoUri : project.logoUri)
+  const resolvedLogo = projectLogoUrl(shared?.pictureUri ?? (tier ? tier.logoUri : project.logoUri))
   // Not `request.nextUrl.origin`: behind the platform proxy that is the container's bind
   // address (https://0.0.0.0:8080/...), which this renderer cannot fetch, and the card
   // silently loses its logo.
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin
   const logoUrl = await logoDataUri(
-    resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo, !!tier,
+    resolvedLogo?.startsWith('/') ? new URL(resolvedLogo, origin).href : resolvedLogo, !!tier || !!shared?.pictureUri,
   )
   const imageOptions = { width: 1200, height: 630, fonts, headers: CARD_CACHE_HEADERS }
   if (explorer) {
