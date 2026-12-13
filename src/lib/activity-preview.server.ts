@@ -38,6 +38,9 @@ export async function getActivityPreview(
     : null
   const amount = activityTitleParts({ ...parts, amountToken }).amount
   return {
+    /** Set for a purchase: the card draws it as its own line above the item's name. */
+    label: item ? 'Bought' : null,
+    name: item ? `${item.name}${mints.length > 1 ? ` and ${mints.length - 1} more` : ''}` : title,
     title: item ? `Bought ${item.name}${mints.length > 1 ? ` and ${mints.length - 1} more` : ''}` : title,
     by: actor ? `By ${actor}${item && amount ? ` for ${amount}` : ''}` : null,
     note: note.text || null,

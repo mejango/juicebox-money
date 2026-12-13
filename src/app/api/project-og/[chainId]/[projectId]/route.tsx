@@ -199,6 +199,8 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   // A shared row: its title, then who acted where and their note; its own picture or none,
   // since the project's logo would read as an item nobody bought.
   const name = shared?.title ?? tier?.name ?? project.name
+  // A purchase's "Bought" sits on its own line above the item's name.
+  const cardName = shared?.label ? shared.name : name
   const tagline = shared ? [shared.by ? `${shared.by} on ${project.name}` : project.name, shared.note ? `“${shared.note}”` : null].filter(Boolean).join(' ')
     : tier ? project.name : project.tagline
   const explorerTagline = tier ? `${project.name} — ${tier.price}` : tagline
@@ -229,7 +231,7 @@ async function render(request: NextRequest, chainId: number, projectId: number):
     )
   }
   // Whole code point, not charAt: half a surrogate pair draws as a broken glyph.
-  const initial = name.match(/^./su)?.[0].toUpperCase() || 'J'
+  const initial = cardName.match(/^./su)?.[0].toUpperCase() || 'J'
   // Each metric stands or falls on its own: a failed volume read never hides a
   // verified holder count, and the other way around.
   const volume = volumeFigure(project.volumeUsd)
@@ -239,17 +241,17 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   const figureSize = figures.reduce((length, figure) => length + figure.value.length, 0) > 12 ? 47 : 64
   // The typography column is 600px wide: 1200 minus the two 64px page
   // gutters, the 408px art column and the column's own 64px right padding.
-  const headline = fitShareTitle(name, {
+  const headline = fitShareTitle(cardName, {
     width: 600,
     tracking: 0,
-    startSize: nameFontSize(name),
+    startSize: nameFontSize(cardName),
     minSize: 44,
   })
 
   const renderKey = ogCardCacheKey(
     chainId,
     projectId,
-    JSON.stringify(['juicebox', name, tagline ?? '', logoUrl ?? '', volume ?? '', holders ?? '', tier?.price]),
+    JSON.stringify(['juicebox', shared?.label ?? '', cardName, tagline ?? '', logoUrl ?? '', volume ?? '', holders ?? '', tier?.price]),
   )
   return cachedOgCard(renderKey, async () =>
     new ImageResponse(
@@ -277,6 +279,11 @@ async function render(request: NextRequest, chainId: number, projectId: number):
               straight through the footer below, so both are clamped and the
               footer refuses to shrink. The fitted name holds two measured lines;
               the clamp is the backstop. */}
+          {shared?.label ? (
+            <div style={{ color: SMOKE, display: 'flex', fontSize: 34, lineHeight: 1.2, marginBottom: 12 }}>
+              {shared.label}
+            </div>
+          ) : null}
           <div
             style={{
               display: 'block',
