@@ -338,7 +338,8 @@ async function exerciseProjectSurfaces(
   // Share is the header's only action, at its top right; the audit prompt sits at the About heading's right,
   // styled like a section's "See all".
   await expect(header.getByRole('button', { name: 'Copy audit prompt', exact: true })).toHaveCount(0)
-  // Without About text it keeps a right-aligned row of its own.
+  // A project without About text still shows the section, with a placeholder.
+  await expect(page.getByText('Nothing written yet', { exact: true })).toBeVisible()
   const copyAudit = page.getByRole('button', { name: 'Copy audit prompt', exact: true })
   await copyAudit.scrollIntoViewIfNeeded()
   await expect(copyAudit).toBeVisible()
@@ -347,7 +348,7 @@ async function exerciseProjectSurfaces(
     const action = button.getBoundingClientRect()
     const row = button.parentElement!.getBoundingClientRect()
     const heading = button.parentElement!.querySelector('h2')?.getBoundingClientRect()
-    return { rightInset: row.right - action.right, centerOffset: heading ? (action.top + action.bottom - heading.top - heading.bottom) / 2 : 0 }
+    return { rightInset: row.right - action.right, centerOffset: heading ? (action.top + action.bottom - heading.top - heading.bottom) / 2 : Infinity }
   })
   expect(Math.abs(auditPlacement.rightInset)).toBeLessThanOrEqual(1)
   expect(Math.abs(auditPlacement.centerOffset)).toBeLessThanOrEqual(2)

@@ -150,43 +150,39 @@ export function OverviewTab({
   return (
     <div className="space-y-5">
       <OverviewShopPreviewHost hasItems={shopHasItems} />
-      {description || links.length > 0 ? (
-        <section>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="font-agrandir text-xl font-medium">About</h2>
-            <CopyProjectAuditPrompt urn={toUrn(chainId, projectId)} />
-          </div>
-          {description ? (
-            <Expandable className="card p-5">
-              <RichContent
-                html={description}
-                fallback={descriptionFallback}
-                className={RICH_CONTENT_CLASS}
-              />
-            </Expandable>
-          ) : null}
-          {links.length > 0 ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {links.map(([label, href]) => (
-                <a
-                  key={label}
-                  href={href!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-tertiary min-h-10 gap-2 px-3.5 text-sm transition-colors hover:bg-bluebs-50 hover:text-bluebs-700"
-                >
-                  <span>{label}</span>
-                  <ExternalLinkIcon />
-                </a>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ) : (
-        <div className="flex justify-end">
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="font-agrandir text-xl font-medium">About</h2>
           <CopyProjectAuditPrompt urn={toUrn(chainId, projectId)} />
         </div>
-      )}
+        {description ? (
+          <Expandable className="card p-5">
+            <RichContent
+              html={description}
+              fallback={descriptionFallback}
+              className={RICH_CONTENT_CLASS}
+            />
+          </Expandable>
+        ) : (
+          <p className="card p-5 text-smoke-500">Nothing written yet</p>
+        )}
+        {links.length > 0 ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {links.map(([label, href]) => (
+              <a
+                key={label}
+                href={href!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-tertiary min-h-10 gap-2 px-3.5 text-sm transition-colors hover:bg-bluebs-50 hover:text-bluebs-700"
+              >
+                <span>{label}</span>
+                <ExternalLinkIcon />
+              </a>
+            ))}
+          </div>
+        ) : null}
+      </section>
 
       {isRevnet ? (
         <RevnetPriceCard
