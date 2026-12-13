@@ -196,16 +196,17 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   const shared = activity ? await getActivityPreview(chainId, projectId, activity, { card: true }).catch(() => undefined) : null
   if (shared === undefined) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (activity && !shared) return new Response(null, { status: 404 })
-  // A shared row: its title slot, then who acted and their note; its picture, else the project's logo.
+  // A shared row: its title, then who acted where and their note; its own picture or none,
+  // since the project's logo would read as an item nobody bought.
   const name = shared?.title ?? tier?.name ?? project.name
-  const tagline = shared ? [shared.by, shared.note ? `“${shared.note}”` : null].filter(Boolean).join(' ') || project.name
+  const tagline = shared ? [shared.by ? `${shared.by} on ${project.name}` : project.name, shared.note ? `“${shared.note}”` : null].filter(Boolean).join(' ')
     : tier ? project.name : project.tagline
   const explorerTagline = tier ? `${project.name} — ${tier.price}` : tagline
   if (explorer && request.nextUrl.searchParams.get('format') === 'json') {
     return Response.json({ name, tagline: explorerTagline }, { headers: CARD_CACHE_HEADERS })
   }
 
-  const resolvedLogo = projectLogoUrl(shared?.pictureUri ?? (tier ? tier.logoUri : project.logoUri))
+  const resolvedLogo = projectLogoUrl(shared ? shared.pictureUri : tier ? tier.logoUri : project.logoUri)
   // Not `request.nextUrl.origin`: behind the platform proxy that is the container's bind
   // address (https://0.0.0.0:8080/...), which this renderer cannot fetch, and the card
   // silently loses its logo.
@@ -329,7 +330,9 @@ async function render(request: NextRequest, chainId: number, projectId: number):
             width: 408,
           }}
         >
-          {logoUrl ? (
+          {shared && !logoUrl ? (
+            <div style={{ display: 'flex', height: 408 }} />
+          ) : logoUrl ? (
             // Satori rejects string width/height ("Invalid value 360…") and then
             // renders nothing, which left a hole where every project logo belongs.
             // eslint-disable-next-line @next/next/no-img-element

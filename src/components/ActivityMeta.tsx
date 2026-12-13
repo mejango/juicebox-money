@@ -127,7 +127,7 @@ type ActivityTitleInput = {
 }
 
 /** The title slot's amount and tag, shared by the row and its share card. */
-function activityTitleParts({ amountUsd, amountToken, direction, kind, headline }: ActivityTitleInput) {
+export function activityTitleParts({ amountUsd, amountToken, direction, kind, headline }: ActivityTitleInput) {
   const amount = headline?.amount ?? activityAmountLabel(amountUsd, amountToken)
   // A signal moves no money but is still support coming in: it wears a blue tag of its own.
   const signal = !amount && kind === 'Signal'

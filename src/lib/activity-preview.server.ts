@@ -1,4 +1,4 @@
-import { activityTitleText } from '@/components/ActivityMeta'
+import { activityTitleParts, activityTitleText } from '@/components/ActivityMeta'
 import { activityAmountToken, combinedActivityParts, groupSameTxEvents, projectFeedEvents } from '@/components/activity-summary'
 import { getActivityByTx } from '@/lib/bendystraw'
 import { lookupEnsName } from '@/lib/ens'
@@ -7,8 +7,10 @@ import { memoMedia } from '@/lib/memo-media'
 import { getPreviewPageData, getProjectPageData, getShopItemPreview } from '@/lib/project-server-data'
 
 /**
- * A shared feed row as text for crawlers and its card: the title slot ("0.01 ETH in"),
- * who acted, the note, and the picture (the note's, else the first bought item's).
+ * A shared feed row as text for crawlers and its card. A purchase leads with what was
+ * bought ("Bought Hat", "By x for 0.01 ETH"); anything else with the title slot
+ * ("0.01 ETH in", "By x"). The picture is the note's, else the bought item's, else none:
+ * the project's logo would read as an item nobody bought.
  * Null when the project has no feed row in that transaction.
  */
 export async function getActivityPreview(
@@ -29,14 +31,15 @@ export async function getActivityPreview(
   const title = activityTitleText({ ...parts, amountToken }) ?? 'Activity'
   const actor = parts.actor ? (await lookupEnsName(parts.actor).catch(() => null)) ?? truncateAddress(parts.actor) : null
   const note = memoMedia(parts.memo ?? '')
-  const mint = group.find(event => event.mintNftEvent)?.mintNftEvent
-  const item = !note.mediaUri && mint
+  const mints = group.flatMap(event => event.mintNftEvent ? [event.mintNftEvent] : [])
+  const item = mints[0]
     ? await getShopItemPreview(link.chainId, group[0].projectId, project.isRevnet === true,
-      { collection: mint.hook.toLowerCase(), tierId: Number(mint.tierId) }).catch(() => null)
+      { collection: mints[0].hook.toLowerCase(), tierId: Number(mints[0].tierId) }).catch(() => null)
     : null
+  const amount = activityTitleParts({ ...parts, amountToken }).amount
   return {
-    title,
-    by: actor ? `By ${actor}` : null,
+    title: item ? `Bought ${item.name}${mints.length > 1 ? ` and ${mints.length - 1} more` : ''}` : title,
+    by: actor ? `By ${actor}${item && amount ? ` for ${amount}` : ''}` : null,
     note: note.text || null,
     pictureUri: note.mediaUri ?? item?.logoUri ?? null,
   }
