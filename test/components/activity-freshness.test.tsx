@@ -185,7 +185,8 @@ describe('activity freshness', () => {
       'https://etherscan.io/tx/0xfirst',
       'https://etherscan.io/tx/0xolder',
     ])
-    expect(view.root.findAllByType('button')).toHaveLength(0)
+    // Every row offers its share link; no "more" button remains.
+    expect(view.root.findAllByType('button').filter(button => !String(button.props['aria-label']).startsWith('Share '))).toHaveLength(0)
     expect(mocks.projectActivity).not.toHaveBeenCalled()
   })
 

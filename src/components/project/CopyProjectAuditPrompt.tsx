@@ -3,13 +3,17 @@
 import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
 import { track, type AnalyticsEvent } from '@/lib/analytics'
+import { LinkIcon } from '@/components/LinkIcon'
 
-function CopyButton({ label, text, accent = false, event }: { label: string; text: () => string; accent?: boolean; event: AnalyticsEvent }) {
+/** A text label, or (Share) the link icon named by `label`; either reads "Copied" for two seconds after a copy. */
+function CopyButton({ label, text, accent = false, icon = false, event }: { label: string; text: () => string; accent?: boolean; icon?: boolean; event: AnalyticsEvent }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   return (
     <button
       type="button"
+      aria-label={icon && !copied ? label : undefined}
+      title={icon ? label : undefined}
       className={`inline-flex min-h-7 items-center justify-end rounded text-xs font-normal transition-colors hover:underline ${accent ? 'text-bluebs-600 hover:text-bluebs-700' : 'text-smoke-500 hover:text-ink'}`}
       onClick={async () => {
         try {
@@ -23,7 +27,11 @@ function CopyButton({ label, text, accent = false, event }: { label: string; tex
         }
       }}
     >
-      <span className={`rounded-md border px-1.5 py-0.5 ${accent ? 'border-bluebs-200' : 'border-smoke-300'}`}>{copied ? 'Copied' : label}</span>
+      {icon ? (
+        <span className="inline-flex min-w-6 items-center justify-center px-1 py-0.5">{copied ? 'Copied' : <LinkIcon />}</span>
+      ) : (
+        <span className={`rounded-md border px-1.5 py-0.5 ${accent ? 'border-bluebs-200' : 'border-smoke-300'}`}>{copied ? 'Copied' : label}</span>
+      )}
     </button>
   )
 }
@@ -32,7 +40,7 @@ function CopyButton({ label, text, accent = false, event }: { label: string; tex
 // a post after the numbers change gets a fresh card, and unchanged numbers reuse the cached one.
 function ShareLink({ path, version }: { path: string; version: Promise<string> }) {
   const v = use(version)
-  return <CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
+  return <CopyButton accent icon event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
 }
 
 /**
@@ -78,7 +86,7 @@ export function CopyProjectAuditPrompt({ urn, share }: { urn: string; share?: { 
   return (
     <div ref={ref} className={`absolute right-0 top-0 flex gap-1 ${row ? 'flex-row-reverse items-center' : 'flex-col items-end'}`}>
       {share ? (
-        <Suspense fallback={<CopyButton accent event="Share Link Copied" label="Share" text={() => `${window.location.origin}${share.path}`} />}>
+        <Suspense fallback={<CopyButton accent icon event="Share Link Copied" label="Share" text={() => `${window.location.origin}${share.path}`} />}>
           <ShareLink path={share.path} version={share.version} />
         </Suspense>
       ) : null}

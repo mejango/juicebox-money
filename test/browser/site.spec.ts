@@ -365,11 +365,9 @@ async function exerciseProjectSurfaces(
     expect(actions.gapBelowShare).toBeGreaterThanOrEqual(0)
     expect(actions.gapBelowShare).toBeLessThanOrEqual(8)
   }
-  // The fixture's short title leaves room on wide screens and beside the logo on a 390px phone;
-  // a 320px phone stacks.
+  // The fixture's short title leaves room on wide screens, and Share's icon leaves room beside the logo on phones.
   const viewportWidth = page.viewportSize()?.width ?? 0
-  if (viewportWidth >= 1100 || viewportWidth === 390) expect(actions.row).toBe(true)
-  if (viewportWidth === 320) expect(actions.row).toBe(false)
+  if (viewportWidth >= 1100 || viewportWidth < 640) expect(actions.row).toBe(true)
   expect(actions.overlapsTitle).toBe(false)
   expect(actions.clearsLogo).toBe(true)
   const placement = await share.evaluate(button => {

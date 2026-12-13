@@ -740,6 +740,29 @@ export async function getProjectActivityByProject(
   return page
 }
 
+/** One shared feed row's events: the project's events in one transaction on one chain. */
+export async function getActivityByTx(
+  chainId: number,
+  txHash: string,
+  project: { projectId: number; suckerGroupId: string | null },
+  { signal, policy = 'live' }: { signal?: AbortSignal; policy?: 'live' | 'no-store' } = {},
+): Promise<BsActivityEvent[]> {
+  const data = await bendystraw<{ activityEvents: { items: BsActivityEvent[] } }>(
+    `query($chainId: Int!, $txHash: String!, $projectId: Int, $suckerGroupId: String) {
+      activityEvents(
+        where: { chainId: $chainId, txHash: $txHash, version: 6, projectId: $projectId, suckerGroupId: $suckerGroupId }
+        orderBy: "timestamp"
+        orderDirection: "desc"
+        limit: 50
+      ) { items { ${ACTIVITY_EVENT_FIELDS} } }
+    }`,
+    // A group's peers have their own project ids on other chains, so the group names them.
+    { chainId, txHash, ...(project.suckerGroupId ? { suckerGroupId: project.suckerGroupId } : { projectId: project.projectId }) },
+    { network: bendystrawNetworkHint(chainId), policy, signal },
+  )
+  return data.activityEvents.items
+}
+
 export type BsFreshActivityEvent = BsActivityEvent & {
   project: {
     name: string | null

@@ -12,9 +12,9 @@ export function PurchasedItemArtwork({ items, compact = false }: { items: readon
         const figure = (
           <figure className="flex flex-col items-center text-center">
             <NftCheckoutImage image={item.image} name={item.name} imageAlt="" loading={compact ? 'lazy' : undefined}
-              className={compact ? 'mb-1 block h-40 w-auto max-w-full border border-smoke-400 object-contain'
+              className={compact ? 'mb-1 block h-40 w-auto max-w-full rounded-lg border border-smoke-400 object-contain'
                 : 'mb-2 block h-auto max-h-44 w-auto max-w-full border border-smoke-400 object-contain'}
-              fallback={compact ? <span aria-hidden="true" className="mb-1 flex h-40 w-40 items-center justify-center border border-smoke-300 text-sm text-smoke-500">#{item.tierId}</span> : null} />
+              fallback={compact ? <span aria-hidden="true" className="mb-1 flex h-40 w-40 items-center justify-center rounded-lg border border-smoke-300 text-sm text-smoke-500">#{item.tierId}</span> : null} />
             <figcaption className={compact ? 'wrap-anywhere text-xs font-medium leading-snug text-ink' : 'wrap-anywhere text-sm font-medium leading-snug text-ink'}>
               {caption}
             </figcaption>

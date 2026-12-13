@@ -111,11 +111,41 @@ export type ActivityHeadline = {
   tag: 'reserved distro'
 }
 
-const FLOW_TAG_CLASS: Record<'in' | 'out' | 'signal in' | ActivityHeadline['tag'], string> = {
+const FLOW_TAG_CLASS: Record<'in' | 'out' | 'signaled support' | ActivityHeadline['tag'], string> = {
   in: 'border-bluebs-500 text-bluebs-600',
-  'signal in': 'border-bluebs-500 text-bluebs-600',
+  'signaled support': 'border-bluebs-500 text-bluebs-600',
   out: 'border-peel-500 text-peel-600',
   'reserved distro': 'border-melon-500 text-melon-700',
+}
+
+type ActivityTitleInput = {
+  amountUsd: string | null | undefined
+  amountToken?: ActivityAmountToken | null
+  direction?: 'in' | 'out' | null
+  kind?: string | null
+  headline?: ActivityHeadline | null
+}
+
+/** The title slot's amount and tag, shared by the row and its share card. */
+function activityTitleParts({ amountUsd, amountToken, direction, kind, headline }: ActivityTitleInput) {
+  const amount = headline?.amount ?? activityAmountLabel(amountUsd, amountToken)
+  // A signal moves no money but is still support coming in: it wears a blue tag of its own.
+  const signal = !amount && kind === 'Signal'
+  const tag: keyof typeof FLOW_TAG_CLASS | null = headline
+    ? headline.tag
+    : signal
+      ? 'signaled support'
+      : amount && (direction === 'in' || direction === 'out')
+        ? direction
+        : null
+  return { amount, signal, tag }
+}
+
+/** The title slot as plain text ("0.01 ETH in", "Signaled support"), for share sheets and cards. */
+export function activityTitleText(input: ActivityTitleInput): string | null {
+  const { amount, signal, tag } = activityTitleParts(input)
+  const text = [amount ?? (signal ? null : input.kind), tag].filter(Boolean).join(' ')
+  return text ? text[0].toUpperCase() + text.slice(1) : null
 }
 
 /**
@@ -137,16 +167,7 @@ export function ActivityAmountLine({
   /** A token-count headline with its own tag; takes the amount's place. */
   headline?: ActivityHeadline | null
 }) {
-  const amount = headline?.amount ?? activityAmountLabel(amountUsd, amountToken)
-  // A signal moves no money but is still support coming in: it wears the inflow tag.
-  const signal = !amount && kind === 'Signal'
-  const tag = headline
-    ? headline.tag
-    : signal
-      ? 'signal in'
-      : amount && (direction === 'in' || direction === 'out')
-        ? direction
-        : null
+  const { amount, signal, tag } = activityTitleParts({ amountUsd, amountToken, direction, kind, headline })
 
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-sm text-smoke-500">

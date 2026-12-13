@@ -55,6 +55,8 @@ import {
   canonicalHandleOf,
 } from "@/lib/project-handles";
 import { parseShopItem, shopItemHref } from "@/lib/shop-item-link";
+import { activityHref, parseActivityLink } from "@/lib/activity-link";
+import { getActivityPreview } from "@/lib/activity-preview.server";
 import { chainName, legacyHref, legacyPageExists, toUrn } from "@/lib/urn";
 import { resolveProjectRouteCached, projectRouteSnapshot, type ResolvedProjectRoute } from "@/lib/project-route.server";
 
@@ -155,7 +157,9 @@ export async function generateMetadata({
   const search = await searchParams;
   const item = parseShopItem({ get: key => typeof search?.[key] === "string" ? search[key] : null });
   const tier = item ? await getShopItemPreview(urn.chainId, urn.projectId, project.isRevnet === true, item).catch(() => null) : null;
-  const name = tier?.name ?? projectName;
+  const activity = item ? null : parseActivityLink({ get: key => typeof search?.[key] === "string" ? search[key] : null });
+  const shared = activity ? await getActivityPreview(urn.chainId, urn.projectId, activity).catch(() => null) : null;
+  const name = shared ? `${shared.title}, ${projectName}` : tier?.name ?? projectName;
   const tagline = projectPreviewSlogan(
     projectMetadata?.projectTagline,
     projectMetadata?.description,
@@ -174,18 +178,22 @@ export async function generateMetadata({
   // A shop item belongs to one chain's collection. Project pages use the verified handle.
   const canonicalHandle =
     urn.handle ??
-    (IS_DETERMINISTIC_BROWSER || item
+    (IS_DETERMINISTIC_BROWSER || item || activity
       ? null
       : await lookupCanonicalHandleCached(urn.chainId, urn.projectId).catch(
           () => null,
         ));
-  const pagePath = item ? shopItemHref(urn.chainId, urn.projectId, item.collection, item.tierId) : canonicalHandle
+  const pagePath = item ? shopItemHref(urn.chainId, urn.projectId, item.collection, item.tierId)
+    : activity ? activityHref(urn.chainId, urn.projectId, activity.chainId, activity.txHash) : canonicalHandle
     ? `/@${encodeURIComponent(canonicalHandle)}`
     : `/${toUrn(urn.chainId, urn.projectId)}`;
   const pageUrl = new URL(pagePath, siteOrigin).href;
   // Scrapers cache og:image by URL, so bake the rendered inputs into it: the card
   // refreshes whenever its design, name, tagline, logo or payment count changes.
-  const preview = tier ? {
+  const preview = shared ? {
+    name, tagline: [shared.by, shared.note].join(" "), logoUri: shared.pictureUri,
+    volumeUsd: null, holders: null, isRevnet: project.isRevnet === true,
+  } : tier ? {
     name, tagline: projectName + " " + tier.price, logoUri: tier.logoUri,
     volumeUsd: null, holders: null, isRevnet: project.isRevnet === true,
   } : await getProjectLinkPreview(urn.chainId, urn.projectId, !item).catch(() => null);
@@ -197,8 +205,9 @@ export async function generateMetadata({
     image.searchParams.set("item", String(item.tierId));
     image.searchParams.set("collection", item.collection);
   }
+  if (activity) image.searchParams.set("activity", `${activity.chainId}:${activity.txHash}`);
   const imageUrl = image.href;
-  const description = tier ? (projectPreviewSlogan(tier.description) ?? `${name} from ${projectName}, ${tier.price}.`) :
+  const description = shared ? [shared.by, shared.note ? `“${shared.note}”` : null].filter(Boolean).join(" ") || `${shared.title} on Juicebox.` : tier ? (projectPreviewSlogan(tier.description) ?? `${name} from ${projectName}, ${tier.price}.`) :
     tagline ?? `Support ${name} on Juicebox — transparent, onchain funding.`;
   const imageAlt = `${name} on Juicebox`;
   return {
