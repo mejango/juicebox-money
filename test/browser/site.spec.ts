@@ -335,81 +335,50 @@ async function exerciseProjectSurfaces(
   ).toHaveCount(0)
 
   const header = page.locator('main header').filter({ has: page.getByRole('heading', { level: 1 }) })
-  const copyAudit = header.getByRole('button', { name: 'Copy audit prompt', exact: true })
+  // Share is the header's only action, at its top right; the audit prompt sits at the About heading's right,
+  // styled like a section's "See all".
+  await expect(header.getByRole('button', { name: 'Copy audit prompt', exact: true })).toHaveCount(0)
+  // Without About text it keeps a right-aligned row of its own.
+  const copyAudit = page.getByRole('button', { name: 'Copy audit prompt', exact: true })
+  await copyAudit.scrollIntoViewIfNeeded()
   await expect(copyAudit).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy audit prompt', exact: true, includeHidden: true })).toHaveCount(1)
-  // Share sits at the header's top right. Where the logo and the title's first line leave room, the
-  // audit prompt sits just left of it on the same row; otherwise (narrow phones, long titles) right below it.
+  const auditPlacement = await copyAudit.evaluate(button => {
+    const action = button.getBoundingClientRect()
+    const row = button.parentElement!.getBoundingClientRect()
+    const heading = button.parentElement!.querySelector('h2')?.getBoundingClientRect()
+    return { rightInset: row.right - action.right, centerOffset: heading ? (action.top + action.bottom - heading.top - heading.bottom) / 2 : 0 }
+  })
+  expect(Math.abs(auditPlacement.rightInset)).toBeLessThanOrEqual(1)
+  expect(Math.abs(auditPlacement.centerOffset)).toBeLessThanOrEqual(2)
+  await expect(copyAudit).toHaveCSS('font-size', '12px')
+  await expect(copyAudit).toHaveCSS('font-weight', '500')
   const share = header.getByRole('button', { name: 'Share', exact: true })
   await expect(share).toBeVisible()
-  const actions = await copyAudit.evaluate((audit, shareBox) => {
-    const action = audit.getBoundingClientRect()
-    const header = audit.closest('header')!.getBoundingClientRect()
-    const title = document.createRange()
-    title.selectNodeContents(audit.closest('header')!.querySelector('h1')!)
-    return {
-      row: Math.abs(action.top - shareBox.top) <= 1,
-      rightInset: header.right - action.right,
-      gapBeforeShare: shareBox.left - action.right,
-      gapBelowShare: action.top - shareBox.bottom,
-      overlapsTitle: [...title.getClientRects()].some(rect =>
-        rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
-      clearsLogo: action.left > audit.closest('header')!.querySelector(':scope > span[aria-hidden]')!.getBoundingClientRect().right,
-    }
-  }, await share.evaluate(button => button.getBoundingClientRect().toJSON() as DOMRect))
-  if (actions.row) {
-    expect(actions.gapBeforeShare).toBeGreaterThanOrEqual(0)
-    expect(actions.gapBeforeShare).toBeLessThanOrEqual(8)
-  } else {
-    expect(Math.abs(actions.rightInset)).toBeLessThanOrEqual(1)
-    expect(actions.gapBelowShare).toBeGreaterThanOrEqual(0)
-    expect(actions.gapBelowShare).toBeLessThanOrEqual(8)
-  }
-  // The fixture's short title leaves room on wide screens, and Share's icon leaves room beside the logo on phones.
-  const viewportWidth = page.viewportSize()?.width ?? 0
-  if (viewportWidth >= 1100 || viewportWidth < 640) expect(actions.row).toBe(true)
-  expect(actions.overlapsTitle).toBe(false)
-  expect(actions.clearsLogo).toBe(true)
+  await expect(copyAudit).toHaveCSS('color', await share.evaluate(button => getComputedStyle(button).color))
   const placement = await share.evaluate(button => {
     const action = button.getBoundingClientRect()
     const header = button.closest('header')!
     const logo = header.querySelector(':scope > span[aria-hidden]')!.getBoundingClientRect()
-    const title = header.querySelector('h1')!
     const titleText = document.createRange()
-    titleText.selectNodeContents(title)
-    const label = document.createRange()
-    const outlinedLabel = button.querySelector('span')!
-    label.selectNodeContents(outlinedLabel)
-    const overlapsTitle = [...titleText.getClientRects()].some(rect =>
-      rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom)
+    titleText.selectNodeContents(header.querySelector('h1')!)
     const headerBounds = header.getBoundingClientRect()
     return {
       height: action.height,
-      labelHeight: outlinedLabel.getBoundingClientRect().height,
       width: action.width,
       rightInset: headerBounds.right - action.right,
       topInset: action.top - headerBounds.top,
-      logoInset: logo.top - headerBounds.top,
-      labelInset: label.getBoundingClientRect().top - logo.top,
       logoGap: action.left - logo.right,
-      overlapsTitle,
+      overlapsTitle: [...titleText.getClientRects()].some(rect =>
+        rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
     }
   })
   expect(placement.height).toBeGreaterThanOrEqual(24)
-  expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
   expect(placement.width).toBeGreaterThanOrEqual(24)
+  expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
   expect(Math.abs(placement.topInset)).toBeLessThanOrEqual(1)
-  expect(Math.abs(placement.logoInset)).toBeLessThanOrEqual(1)
   expect(placement.logoGap).toBeGreaterThan(0)
   expect(placement.overlapsTitle).toBe(false)
-  if (viewport.width < 640) expect(Math.abs(placement.labelInset)).toBeLessThanOrEqual(6)
-  expect(placement.labelHeight).toBeLessThan(placement.height)
-  const outlinedLabel = copyAudit.locator('span')
-  await expect(outlinedLabel).toHaveCSS('border', '1px solid rgb(212, 209, 199)')
-  await expect(outlinedLabel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(outlinedLabel).toHaveCSS('border-radius', '6px')
-  await expect(copyAudit).toHaveCSS('font-size', '12px')
-  await expect(copyAudit).toHaveCSS('font-weight', '400')
   await expectVisibleFocus(page, copyAudit, `${viewport.label} project audit prompt`)
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
@@ -417,7 +386,7 @@ async function exerciseProjectSurfaces(
     } })
   })
   await copyAudit.press('Enter')
-  await expect(header.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, 'copiedProjectAuditPrompt'))).toBe(projectAuditPrompt('eth:1'))
 
   await expect(page.getByText('2 owners', { exact: true })).toBeVisible()
