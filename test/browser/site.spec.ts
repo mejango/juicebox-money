@@ -338,8 +338,8 @@ async function exerciseProjectSurfaces(
   const copyAudit = header.getByRole('button', { name: 'Copy audit prompt', exact: true })
   await expect(copyAudit).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy audit prompt', exact: true, includeHidden: true })).toHaveCount(1)
-  // Share sits at the header's top right. Where the title's first line leaves room, the audit prompt
-  // sits just left of it on the same row; otherwise (phones, long titles) right below it.
+  // Share sits at the header's top right. Where the logo and the title's first line leave room, the
+  // audit prompt sits just left of it on the same row; otherwise (narrow phones, long titles) right below it.
   const share = header.getByRole('button', { name: 'Share', exact: true })
   await expect(share).toBeVisible()
   const actions = await copyAudit.evaluate((audit, shareBox) => {
@@ -354,6 +354,7 @@ async function exerciseProjectSurfaces(
       gapBelowShare: action.top - shareBox.bottom,
       overlapsTitle: [...title.getClientRects()].some(rect =>
         rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
+      clearsLogo: action.left > audit.closest('header')!.querySelector(':scope > span[aria-hidden]')!.getBoundingClientRect().right,
     }
   }, await share.evaluate(button => button.getBoundingClientRect().toJSON() as DOMRect))
   if (actions.row) {
@@ -364,11 +365,13 @@ async function exerciseProjectSurfaces(
     expect(actions.gapBelowShare).toBeGreaterThanOrEqual(0)
     expect(actions.gapBelowShare).toBeLessThanOrEqual(8)
   }
-  // The fixture's short title leaves room on wide screens; phones always stack.
+  // The fixture's short title leaves room on wide screens and beside the logo on a 390px phone;
+  // a 320px phone stacks.
   const viewportWidth = page.viewportSize()?.width ?? 0
-  if (viewportWidth >= 1100) expect(actions.row).toBe(true)
-  if (viewportWidth < 640) expect(actions.row).toBe(false)
+  if (viewportWidth >= 1100 || viewportWidth === 390) expect(actions.row).toBe(true)
+  if (viewportWidth === 320) expect(actions.row).toBe(false)
   expect(actions.overlapsTitle).toBe(false)
+  expect(actions.clearsLogo).toBe(true)
   const placement = await share.evaluate(button => {
     const action = button.getBoundingClientRect()
     const header = button.closest('header')!
