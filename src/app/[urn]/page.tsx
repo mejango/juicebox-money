@@ -275,7 +275,9 @@ async function DegradedProjectShell({
   return (
     <div className="mx-auto max-w-6xl px-4 pb-8 pt-6 sm:px-6 sm:pb-12">
       <header className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
-        <CopyProjectAuditPrompt urn={toUrn(route.chainId, route.projectId)} />
+        <div className="absolute right-0 top-0">
+          <CopyProjectAuditPrompt urn={toUrn(route.chainId, route.projectId)} />
+        </div>
         <ProjectLogoWithFallback
           name={name}
           logoUri={metadata?.logoUri ?? null}

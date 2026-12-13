@@ -7,7 +7,7 @@ import { TreasuryCard } from '@/components/TreasuryCard'
 import { ProjectLogoWithFallback } from '@/components/ProjectLogoWithFallback'
 import { ProjectLink } from '@/components/ProjectLink'
 import { AddressLink } from '@/components/ui/AddressLink'
-import { CopyProjectAuditPrompt } from '@/components/project/CopyProjectAuditPrompt'
+import { ProjectShareLink } from '@/components/project/CopyProjectAuditPrompt'
 import { OverviewTab } from '@/components/project/OverviewTab'
 import { ProjectBalance, ProjectBalanceLoading, ProjectStats } from '@/components/project/ProjectStats'
 import { BackOfficeTab, ExtrasTab } from '@/components/project/LazyProjectTabs'
@@ -183,12 +183,9 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
         ) : null}
         {/* Header */}
         <header className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
-          <CopyProjectAuditPrompt
-            urn={toUrn(urn.chainId, urn.projectId)}
-            share={{
-              path: urn.handle ? `/@${encodeURIComponent(urn.handle)}` : `/${toUrn(urn.chainId, urn.projectId)}`,
-              version: preview.then(previewVersion),
-            }}
+          <ProjectShareLink
+            path={urn.handle ? `/@${encodeURIComponent(urn.handle)}` : `/${toUrn(urn.chainId, urn.projectId)}`}
+            version={preview.then(previewVersion)}
           />
           <ProjectLogoWithFallback
             name={name}
@@ -197,7 +194,7 @@ export async function ProjectHeader({ project, metadata: pending, urn, chains, c
             className="rounded-xl"
           />
           <div className="min-w-0 sm:flex-1">
-            <h1 className="break-words font-agrandir text-3xl font-medium sm:pr-36 sm:text-4xl">
+            <h1 className="break-words font-agrandir text-3xl font-medium sm:pr-10 sm:text-4xl">
               {name}
             </h1>
             {tagline ? (
