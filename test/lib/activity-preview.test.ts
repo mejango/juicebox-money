@@ -27,6 +27,7 @@ describe('getActivityPreview', () => {
     events.list = [pay, mint]
     const shared = await getActivityPreview(1, 13, link)
     expect(shared?.title).toBe('Bought Believe')
+    expect([shared?.label, shared?.name]).toEqual(['Bought', 'Believe'])
     expect(shared?.by).toMatch(/^By payer\.eth for /)
     expect(shared?.pictureUri).toBe('ipfs://item')
   })
@@ -35,6 +36,7 @@ describe('getActivityPreview', () => {
     events.list = [pay]
     const shared = await getActivityPreview(1, 13, link)
     expect(shared?.title).not.toMatch(/Bought/)
+    expect(shared?.label).toBeNull()
     expect(shared?.by).toBe('By payer.eth')
     expect(shared?.pictureUri).toBeNull()
   })
