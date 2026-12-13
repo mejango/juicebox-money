@@ -36,8 +36,8 @@ function ShareLink({ path, version }: { path: string; version: Promise<string> }
 }
 
 /**
- * Side by side (audit prompt, then share) when the title's first line leaves room beside them;
- * stacked (share above) on phones and when a long title reaches into that space.
+ * Side by side (audit prompt, then share) when the logo and the title's first line leave room beside them;
+ * stacked (share above) when a narrow phone or a long title reaches into that space.
  */
 function useFitsInRow() {
   const ref = useRef<HTMLDivElement>(null)
@@ -46,23 +46,26 @@ function useFitsInRow() {
     const actions = ref.current
     const header = actions?.parentElement
     const title = header?.querySelector('h1')
-    if (!actions || !header || !title || typeof ResizeObserver === 'undefined') return
+    const logo = actions?.nextElementSibling
+    if (!actions || !header || !title || !logo || typeof ResizeObserver === 'undefined') return
     const measure = () => {
       const buttons = [...actions.children] as HTMLElement[]
       const width = buttons.reduce((sum, button) => sum + button.offsetWidth, 0) + 4 * (buttons.length - 1)
       const box = actions.getBoundingClientRect()
       const range = document.createRange()
       range.selectNodeContents(title)
-      // The title's text beside the row: its lines that start within the row's height.
-      const titleRight = Math.max(title.getBoundingClientRect().left, ...[...range.getClientRects()]
+      // What sits beside the row: the logo, and the title's lines that start within the row's height
+      // (on phones the title sits below the logo, so only the logo counts).
+      const besideRight = Math.max(logo.getBoundingClientRect().right, ...[...range.getClientRects()]
         .filter(line => line.top < box.top + 32)
         .map(line => line.right))
-      setRow(window.matchMedia('(min-width: 640px)').matches && box.right - titleRight >= width + 16)
+      setRow(box.right - besideRight >= width + 16)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(header)
     observer.observe(title)
+    observer.observe(logo)
     observer.observe(actions)
     return () => observer.disconnect()
   }, [])
