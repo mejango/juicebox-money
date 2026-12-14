@@ -241,4 +241,51 @@ describe('activity freshness', () => {
     await act(async () => resolve({ items: [event('stale', 5)], totalCount: 1 }))
     expect(JSON.stringify(view.toJSON())).not.toContain('/tx/0xstale')
   })
+
+  it('names a community item added through Croptop and omits the hardcoded Minted from Croptop memo', async () => {
+    const hook = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const poster = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    const croptop = '0xCBc84cf9b0293EfE3Ac7Dd1beA128a404f2E6a1c'
+    const txHash = `0x${'2'.repeat(64)}`
+    const base = { chainId: 1, projectId: 13, timestamp: 100, from: poster, txHash }
+    const events = [
+      {
+        ...base,
+        id: 'pay:1',
+        payEvent: {
+          amount: '5000000000000000',
+          amountUsd: '15',
+          beneficiary: poster,
+          memo: 'Minted from Croptop',
+          newlyIssuedTokenCount: '1000000000000000000',
+          caller: croptop,
+          feeFromProject: 0,
+          distributionFromProjectId: 0,
+          token: '0x000000000000000000000000000000000000eeee',
+          decimals: 18,
+          tokenSymbol: 'ETH',
+        },
+      },
+      {
+        ...base,
+        id: 'add:9',
+        addNftTierEvent: { tierId: '9', price: '5000000000000000', category: '100', caller: croptop, from: poster },
+      },
+      {
+        ...base,
+        id: 'mint:9',
+        mintNftEvent: { hook, tierId: '9', tokenId: '1', beneficiary: poster, totalAmountPaid: '5000000000000000', from: poster },
+      },
+    ] as unknown as BsActivityEvent[]
+    mocks.shop.mockReturnValue({ data: { hook, tiers: [{ id: 9, splitPercent: 0 }] } })
+    mocks.media.mockReturnValue({ data: { 9: { name: 'Sunset Poster', image: '/sunset.png' } } })
+    const view = await render({ projectId: 13, isRevnet: false, events, initialEventsUpdatedAt: NOW })
+    const rendered = JSON.stringify(view.toJSON())
+    expect(rendered).toContain('Added via')
+    expect(rendered).toContain('Croptop')
+    expect(rendered).toContain('Sunset Poster')
+    expect(rendered).toContain(' to Community')
+    expect(rendered).not.toContain('Minted from Croptop')
+    expect(rendered).not.toContain('added shop item #9')
+  })
 })

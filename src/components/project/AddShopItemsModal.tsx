@@ -16,6 +16,7 @@ import { useWallet } from '@/hooks/useWallet'
 import { shortError } from '@/lib/errors'
 import { pinStoreItemDrafts, type PinnedStoreItemDraft } from '@/lib/store-items'
 import { byChainOrder } from '@/lib/chainDisplay'
+import { COMMUNITY_CATEGORY } from '@/lib/community-items'
 import { chainName } from '@/lib/urn'
 import { loadProjectBatch, projectBatchScope, type ProjectBatch } from '@/lib/project-batch'
 import { clientFor } from '@/lib/authority'
@@ -189,11 +190,13 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
           categories={categories}
           existingCategoryIds={existingCategories.map(category => category.id)}
           onAddCategory={name => {
-            const id =
+            const next =
               categories.reduce(
                 (largest, category) => Math.max(largest, category.id),
                 0,
               ) + 1
+            // Category 100 is reserved for community items across every client.
+            const id = next === COMMUNITY_CATEGORY ? next + 1 : next
             setCategories(current => [
               ...current,
               { id, name: name.slice(0, 40) },

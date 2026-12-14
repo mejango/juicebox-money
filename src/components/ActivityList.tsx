@@ -41,10 +41,12 @@ import {
   type ActivityAmountToken,
 } from './ActivityMeta'
 import { ProjectTabIcon } from './project/ProjectTabIcon'
+import { COMMUNITY_CATEGORY } from '@/lib/community-items'
 import {
   type ActivityCategory,
   type ItemMint,
   ItemMintAction,
+  ShopTierAction,
   activityAmountToken,
   activityCategory,
   combinedActivityParts,
@@ -366,6 +368,38 @@ function ProjectItemMints({ group, isRevnet }: { group: BsActivityEvent[]; isRev
   </>
 }
 
+/** Names the shop item that was added or removed only when the transaction proves it belongs to the active shop. */
+function ProjectShopTierAction({
+  group,
+  chainId,
+  projectId,
+  isRevnet,
+  kind,
+  tierId,
+  category,
+}: {
+  group: BsActivityEvent[]
+  chainId: number
+  projectId: number
+  isRevnet: boolean
+  kind: 'add' | 'remove'
+  tierId: number
+  category?: number | null
+}) {
+  const { data: shop } = useShop721(chainId as JBChainId, projectId, isRevnet)
+  const { data: media } = useShop721Media(chainId as JBChainId, shop)
+  const mintHook = group.find(entry => entry.mintNftEvent && Number(entry.mintNftEvent.tierId) === tierId)?.mintNftEvent?.hook?.toLowerCase()
+  const matchesShop = !!shop && !!mintHook && mintHook === shop.hook.toLowerCase()
+  const tier = matchesShop ? shop.tiers.find(entry => entry.id === tierId) : undefined
+  const name = tier ? (media?.[tierId]?.name || tier.name) : undefined
+  const suffix = kind === 'add' && category === COMMUNITY_CATEGORY ? ' to Community' : ''
+  return (
+    <li className={ACTION_BULLET_CLASS}>
+      {kind === 'add' ? 'added' : 'removed'} {name ? <span className="font-medium">{name}</span> : `shop item #${tierId}`}{suffix}
+    </li>
+  )
+}
+
 const ActivityShare = dynamic(() => import('./ActivityShare').then(module => module.ActivityShare), { ssr: false })
 const SharedActivity = dynamic(() => import('./SharedActivity').then(module => module.SharedActivity), { ssr: false })
 
@@ -501,6 +535,8 @@ function Row({
           {actions.map((action, index) =>
             isRevnet !== undefined && isValidElement(action) && action.type === ItemMintAction ? (
               index === firstMint ? <ProjectItemMints key={index} group={group} isRevnet={isRevnet} /> : null
+            ) : isRevnet !== undefined && isValidElement<{ kind: 'add' | 'remove'; tierId: number; category?: number | null }>(action) && action.type === ShopTierAction ? (
+              <ProjectShopTierAction key={index} group={group} chainId={event.chainId} projectId={event.projectId} isRevnet={isRevnet} {...action.props} />
             ) : (
               <li key={index} className={ACTION_BULLET_CLASS}>
                 {action}

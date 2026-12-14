@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic'
 import { useState, type ReactNode } from 'react'
 import type { Address, PublicClient } from 'viem'
 import { usePublicClient } from 'wagmi'
-import { COMMUNITY_STATUS_KEY, communityOpen } from '@/lib/community-items'
+import { COMMUNITY_STATUS_KEY, communityOpen, communitySwitchable } from '@/lib/community-items'
 
 const PostCommunityItemModal = dynamic(() => import('./CommunityItemModals').then(module => module.PostCommunityItemModal), { ssr: false })
 const CommunitySettingsModal = dynamic(() => import('./CommunityItemModals').then(module => module.CommunitySettingsModal), { ssr: false })
@@ -18,6 +18,7 @@ export function CommunityShopSection<T extends { id: number }>({
   chainId,
   projectId,
   isRevnet,
+  canPost,
   shop,
   tiers,
   viewer,
@@ -26,6 +27,8 @@ export function CommunityShopSection<T extends { id: number }>({
   chainId: JBChainId
   projectId: number
   isRevnet: boolean
+  /** True only when payments on this chain currently mint from this collection. */
+  canPost: boolean
   shop: { hook: Address; pricing: { currency: number; decimals: number; symbol: string }; preventOverspending: boolean }
   tiers: readonly T[]
   /** The account the tab is shown for; its own authority decides the owner's switch. */
@@ -42,9 +45,10 @@ export function CommunityShopSection<T extends { id: number }>({
   })
   const [dialog, setDialog] = useState<'post' | 'settings' | null>(null)
   const open = communityOpen(status)
-  // A revnet's publisher grant is set at launch; without it there is nothing to turn on.
-  const switchable = !!status?.viewerCanConfigure && !(isRevnet && !status.publisherAllowed)
-  if (!tiers.length && !open && !switchable) return null
+  const postable = open && canPost
+  // A revnet's publisher grant is set at launch; without it, only an owner or ROOT operator on a plain project can turn it on.
+  const switchable = communitySwitchable(status, isRevnet)
+  if (!tiers.length && !postable && !switchable) return null
   const ref = { chainId, projectId, hook: shop.hook, pricing: shop.pricing }
 
   return (
@@ -52,14 +56,14 @@ export function CommunityShopSection<T extends { id: number }>({
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
         <h2 className="font-agrandir text-xl font-medium">Community</h2>
         <div className="flex gap-x-5">
-          {open ? <button type="button" onClick={() => setDialog('post')} className={linkClass}>+ Add an item</button> : null}
+          {postable ? <button type="button" onClick={() => setDialog('post')} className={linkClass}>+ Add an item</button> : null}
           {switchable ? <button type="button" onClick={() => setDialog('settings')} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}
         </div>
       </div>
       {tiers.length ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{tiers.map(renderTier)}</div>
       ) : (
-        <p className="text-sm text-smoke-700">{open ? 'Anyone can add an item here.' : 'Let anyone add items to this shop.'}</p>
+        <p className="text-sm text-smoke-700">{postable ? 'Anyone can add an item here.' : 'Let anyone add items to this shop.'}</p>
       )}
       {dialog === 'post' && status ? (
         <PostCommunityItemModal shop={ref} status={status} preventOverspending={shop.preventOverspending} onClose={() => setDialog(null)} />

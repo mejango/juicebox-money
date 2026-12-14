@@ -114,7 +114,7 @@ import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 import { memoWithMedia } from '@/lib/memo-media'
-import { splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
@@ -205,6 +205,8 @@ type ReviewedPayment = {
   token: Address;
   cartKey: string;
   additionalPayment?: string;
+  /** Sale-share disclosure when any bought item routes a percentage away from the project. */
+  itemSplitNote?: { label: string; value: string };
   /** The collection the reviewed items mint from, or null for a payment that buys none. */
   collection: Address | null;
   metadata: Hex | undefined;
@@ -294,6 +296,7 @@ type ShopInfo = {
     category: number;
     id: number;
     price: bigint;
+    splitPercent: number;
     discountPercent: number;
     remaining: number;
     publicRemaining: number;
@@ -315,6 +318,7 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
       id: tier.id,
       price: tier.price,
       category: tier.category,
+      splitPercent: tier.splitPercent,
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
@@ -875,6 +879,8 @@ export function PayPanel({
             cap: tier ? (tier.unlimited ? 99 : tier.remaining) : quantity,
             // A kept item with no live tier here has no price to show.
             price: tier && shop ? shopPriceLabel(tier, shop.pricing) : undefined,
+            category: tier?.category ?? 0,
+            splitPercent: tier?.splitPercent ?? 0,
           };
         })
         .sort((a, b) => a.tierId - b.tierId),
@@ -1449,6 +1455,18 @@ export function PayPanel({
       return;
     }
     if (!actions.length) return;
+    const splitRows = mode === "pay" && checkoutCollection && amountRaw > 0n ? selectedCartRows.filter(row => row.splitPercent > 0) : [];
+    const itemSplitNote = splitRows.length > 0
+      ? {
+          label: splitRows.every(row => row.category === COMMUNITY_CATEGORY) ? "Poster share" : "Item split",
+          value: splitRows.map(row => {
+            const share = `${+(row.splitPercent / 1e7).toFixed(2)}%`;
+            const dest = row.category === COMMUNITY_CATEGORY ? "the item’s split recipient" : "item recipients";
+            const basis = shopCreditApplied > 0n ? "up to " + share + " of the fresh payment" : share + (splitRows.length === 1 && selectedCartRows.length === 1 ? " of the sale" : ` of ${row.name}`);
+            return `${basis} goes to ${dest}`;
+          }).join(", "),
+        }
+      : undefined;
     dispatchSequence({
       type: "prepared",
       actions,
@@ -1463,7 +1481,7 @@ export function PayPanel({
         },
         amountRaw, minReturned, minimumBasis: mode === "pay" ? prepared?.minimumBasis : undefined,
         account: address, mode, terminal: terminalAddress, token: context.token,
-        cartKey, additionalPayment, collection: mode === "pay" ? checkoutCollection : null,
+        cartKey, additionalPayment, itemSplitNote, collection: mode === "pay" ? checkoutCollection : null,
         metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
         slippageBps: slippageBps !== undefined ? BigInt(slippageBps) : PAY_DEFAULT_SLIPPAGE_BPS,
         quoteFailed: mode === "pay" && !!prepared?.quoteFailed,
@@ -1499,6 +1517,7 @@ export function PayPanel({
     ...(mode === "pay" && sequenceSummary
       ? [{ label: reviewedReturnLabel, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
+    ...(sequenceSummary?.itemSplitNote ? [sequenceSummary.itemSplitNote] : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     // The note reads as written, with its picture, never as the link the memo carries.
     ...(sentMemo ? [{ label: "Note", value: memo.trim(), ...(media?.uri ? { image: media.preview } : {}) }] : []),

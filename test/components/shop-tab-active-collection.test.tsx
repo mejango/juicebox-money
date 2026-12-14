@@ -319,4 +319,41 @@ describe('adding shop items and the active collection', () => {
     expect(cart.collection).toBe(REPLACEMENT)
     expect(cart.items[5]).toEqual({ tierId: 5, name: 'Old Station', image: 'old.png' })
   })
+
+  it('shows single-chain Supply for a community item on a multi-chain project without listing other chains', async () => {
+    mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
+    mocks.readShop.mockResolvedValue({
+      ...shop,
+      tiers: [
+        ...shop.tiers,
+        {
+          id: 9, price: 5n * 10n ** 15n, initial: 5, remaining: 4, category: 100, discountPercent: 0, reserveFrequency: 0,
+          votingUnits: 0n, splitPercent: 250_000_000, encodedIpfsUri: `0x${'b'.repeat(64)}`, resolvedUri: '',
+        },
+      ],
+    } as Shop)
+    mocks.resolveShopMedia.mockResolvedValue({
+      media: { 5: { name: 'Work Station' }, 9: { name: 'Sunset Poster' } },
+      failedTierIds: [],
+    })
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <ShopCartProvider chainId={1}>
+            <Probe />
+            <ShopTab chainId={1} projectId={13} isRevnet={false} chains={[[1, 13], [8453, 13], [10, 13]]} deployments={[]} />
+          </ShopCartProvider>
+        </QueryClientProvider>,
+      )
+    })
+    await vi.waitFor(() => expect(host.textContent).toContain('Sunset Poster'))
+    const detailLink = host.querySelector<HTMLAnchorElement>('a[aria-label="View details for Sunset Poster"]')!
+    await act(async () => { detailLink.click() })
+    await vi.waitFor(() => expect(host.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
+    expect(host.textContent).toContain('4 / 5 left')
+    expect(host.textContent).not.toContain('Supply by chain')
+    expect(host.textContent).not.toContain('Base')
+    expect(host.textContent).not.toContain('Optimism')
+  })
 })

@@ -3,12 +3,14 @@ import { decodePermissionBitmap, encodePermissionBitmap, JBPermissionIdsV6 } fro
 import { decodeFunctionData, encodeFunctionData, zeroAddress, type PublicClient } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
-import { COMMUNITY_CATEGORY, CT_PUBLISHER, splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, CT_PUBLISHER, communityItemsScope, communitySwitchable, splitCommunityTiers } from '@/lib/community-items'
 import {
   buildCommunityCriteriaRequest,
   buildPostItemRequest,
   buildPublisherGrantRequest,
   quotePost,
+  readCommunityStatus,
+  readPostedTierId,
 } from '@/lib/community-items-calls'
 
 const hook = '0x1111111111111111111111111111111111111111' as const
@@ -100,5 +102,79 @@ describe('community items', () => {
     expect(data.operator).toBe(CT_PUBLISHER)
     expect(data.projectId).toBe(8n)
     expect(data.permissionIds).toEqual(decodePermissionBitmap(encodePermissionBitmap([JBPermissionIdsV6.ADJUST_721_TIERS, JBPermissionIdsV6.MINT_721])))
+  })
+
+  it('scopes multi-step community setup per chain and project', () => {
+    expect(communityItemsScope(1, 13)).toBe('jbm:community-items:1:13')
+  })
+
+  it('requires owner or ROOT operator to grant the publisher, and allows ADJUST_721_TIERS operators once granted', async () => {
+    const operator = '0x6666666666666666666666666666666666666666' as const
+    const makeClient = ({ publisherAllowed, operatorPermissions }: { publisherAllowed: boolean; operatorPermissions: number[] }) => ({
+      readContract: async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
+        if (functionName === 'owner') return owner
+        if (functionName === 'allowanceFor') return [1n, 0n, 0n, 500_000_000n, []] as const
+        if (functionName === 'hasPermissions') {
+          const [who, , , ids] = args as [string, string, bigint, bigint[]]
+          if (who.toLowerCase() === CT_PUBLISHER.toLowerCase()) return publisherAllowed
+          const requested = ids.map(Number)
+          return operatorPermissions.includes(JBPermissionIdsV6.ROOT) || requested.every(id => operatorPermissions.includes(id))
+        }
+        throw new Error(`unexpected read ${functionName}`)
+      },
+    }) as unknown as PublicClient
+
+    // Non-ROOT shop operator cannot grant the publisher when missing, so Turn on stays hidden.
+    const shopOpMissingGrant = await readCommunityStatus(
+      makeClient({ publisherAllowed: false, operatorPermissions: [JBPermissionIdsV6.ADJUST_721_TIERS] }),
+      { chainId: 1, projectId: 13, hook, viewer: operator },
+    )
+    expect(shopOpMissingGrant.viewerCanConfigure).toBe(true)
+    expect(shopOpMissingGrant.viewerCanGrant).toBe(false)
+    expect(communitySwitchable(shopOpMissingGrant, false)).toBe(false)
+
+    // Once the publisher already has ADJUST_721_TIERS, the shop operator can configure/open/close.
+    const shopOpAfterGrant = await readCommunityStatus(
+      makeClient({ publisherAllowed: true, operatorPermissions: [JBPermissionIdsV6.ADJUST_721_TIERS] }),
+      { chainId: 1, projectId: 13, hook, viewer: operator },
+    )
+    expect(communitySwitchable(shopOpAfterGrant, false)).toBe(true)
+
+    // A ROOT operator can grant the publisher and turn community items on for a plain project.
+    const rootOpMissingGrant = await readCommunityStatus(
+      makeClient({ publisherAllowed: false, operatorPermissions: [JBPermissionIdsV6.ROOT] }),
+      { chainId: 1, projectId: 13, hook, viewer: operator },
+    )
+    expect(rootOpMissingGrant.viewerCanGrant).toBe(true)
+    expect(communitySwitchable(rootOpMissingGrant, false)).toBe(true)
+    // On a revnet without a launch-time publisher grant, even ROOT/owner cannot turn it on.
+    expect(communitySwitchable(rootOpMissingGrant, true)).toBe(false)
+
+    // The hook owner itself can always turn it on for a plain project.
+    const ownerStatus = await readCommunityStatus(
+      makeClient({ publisherAllowed: false, operatorPermissions: [] }),
+      { chainId: 1, projectId: 13, hook, viewer: owner },
+    )
+    expect(ownerStatus.viewerCanConfigure).toBe(true)
+    expect(ownerStatus.viewerCanGrant).toBe(true)
+    expect(communitySwitchable(ownerStatus, false)).toBe(true)
+  })
+
+  it('treats removed or URI-edited tiers as no longer blocking a fresh post', async () => {
+    const store = '0x7777777777777777777777777777777777777777' as const
+    const makeClient = (tierId: bigint, removed: boolean, encodedIpfsUri: `0x${string}`) => ({
+      readContract: async ({ functionName }: { functionName: string }) => {
+        if (functionName === 'tierIdForEncodedIpfsUriOf') return tierId
+        if (functionName === 'STORE') return store
+        if (functionName === 'isTierRemoved') return removed
+        if (functionName === 'tierOf') return { id: Number(tierId), encodedIpfsUri }
+        throw new Error(`unexpected ${functionName}`)
+      },
+    }) as unknown as PublicClient
+
+    expect(await readPostedTierId(makeClient(0n, false, uri), hook, uri)).toBe(0n)
+    expect(await readPostedTierId(makeClient(9n, true, uri), hook, uri)).toBe(0n)
+    expect(await readPostedTierId(makeClient(9n, false, `0x${'cd'.repeat(32)}`), hook, uri)).toBe(0n)
+    expect(await readPostedTierId(makeClient(9n, false, uri), hook, uri)).toBe(9n)
   })
 })

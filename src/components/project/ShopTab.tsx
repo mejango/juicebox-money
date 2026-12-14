@@ -54,7 +54,7 @@ import {
   ModalShell,
 } from '@/components/ui/ModalShell'
 import { CommunityShopSection } from './CommunityShopSection'
-import { splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -436,7 +436,7 @@ export function ShopTab({
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
-        {shopRows.own.length > 0 ? addItemsButton : null}
+        {shopRows.own.length > 0 || shopRows.community.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
       {addManagerOpen ? (
@@ -451,14 +451,16 @@ export function ShopTab({
       ) : null}
 
       {shopRows.own.length === 0 ? (
-        <div className="card p-5">
-          <div>
-            <p className="text-sm leading-relaxed text-smoke-700">
-              No items in the shop yet.
-            </p>
-            <div className="mt-2">{addItemsButton}</div>
+        shopRows.community.length === 0 ? (
+          <div className="card p-5">
+            <div>
+              <p className="text-sm leading-relaxed text-smoke-700">
+                No items in the shop yet.
+              </p>
+              <div className="mt-2">{addItemsButton}</div>
+            </div>
           </div>
-        </div>
+        ) : null
       ) : (
         <>
           {categoryChips.length > 0 ? (
@@ -506,6 +508,7 @@ export function ShopTab({
         chainId={chainId}
         projectId={projectId}
         isRevnet={isRevnet}
+        canPost={purchaseStatus === 'active'}
         shop={{ hook: shop.hook, pricing: shop.pricing, preventOverspending: !!shop.configFlags?.preventOverspending }}
         tiers={shopRows.community}
         viewer={address}
@@ -1018,6 +1021,8 @@ function ShopCustomers({
         <RedeemShopItemsModal
           targets={redeemTargets}
           names={names}
+          namesChainId={chainId}
+          chainLocalTierIds={primaryShop.tiers.filter(tier => tier.category === COMMUNITY_CATEGORY).map(tier => tier.id)}
           onClose={() => setRedeemTargets(null)}
         />
       ) : null}
@@ -1691,9 +1696,11 @@ function TierDetailModal({
     : []
 
   const [sharing, setSharing] = useState(false)
+  const isCommunity = tier.category === COMMUNITY_CATEGORY
 
   const supply = useKeptQuery({
     queryKey: ['shopTierSupply', chains, isRevnet, tier.id],
+    enabled: !isCommunity,
     meta: PERSIST,
     staleTime: 30_000,
     retry: 1,
@@ -1827,9 +1834,21 @@ function TierDetailModal({
             </div>
 
             <div className="mt-6 border-t border-smoke-200 pt-4">
-              <p className="field-label">Supply by chain</p>
+              <p className="field-label">{isCommunity ? 'Supply' : 'Supply by chain'}</p>
               <div className="mt-2 space-y-2">
-                {supply.isLoading ? (
+                {isCommunity ? (
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-smoke-700">
+                      <ChainIcon chainId={chainId} size={17} />
+                      {chainName(chainId)}
+                    </span>
+                    <span className="tabular-nums text-ink">
+                      {tier.initial >= TIER_UNLIMITED_SUPPLY
+                        ? 'Unlimited'
+                        : `${tier.remaining.toLocaleString('en-US')} / ${tier.initial.toLocaleString('en-US')} left`}
+                    </span>
+                  </div>
+                ) : supply.isLoading ? (
                   <SkeletonTable rows={Math.max(chains.length, 2)} columns={2} />
                 ) : (
                   supply.data?.map(row => (

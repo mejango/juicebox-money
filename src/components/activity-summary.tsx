@@ -1,5 +1,5 @@
 import type { JBChainId } from '@bananapus/nana-sdk-core'
-import { CT_PUBLISHER } from '@/lib/community-items'
+import { CROPTOP_DEFAULT_MEMO, CT_PUBLISHER } from '@/lib/community-items'
 import { type ReactNode } from 'react'
 import { isAddress, zeroAddress, type Address } from 'viem'
 import { type BsActivityEvent, type EventToken } from '@/lib/bendystraw'
@@ -244,6 +244,7 @@ function PayAttributionLine({
   beneficiary,
   chainId,
   signal = false,
+  addedItem = false,
 }: {
   payer: PayPayer | null
   tokensTo: string | null
@@ -251,10 +252,13 @@ function PayAttributionLine({
   chainId: number
   /** A payment of nothing: its sender signaled support rather than paid. */
   signal?: boolean
+  /** The same transaction added a shop item through Croptop. */
+  addedItem?: boolean
 }) {
   const recipient = tokensTo ?? beneficiary
   const paidBy = signal ? 'By' : 'Paid by'
   if (!payer && !recipient) return null
+  const isCroptop = payer?.kind === 'via' && sameAddress(payer.address, CT_PUBLISHER)
   return (
     <>
       {payer?.kind === 'payer' ? (
@@ -271,9 +275,9 @@ function PayAttributionLine({
         </>
       ) : payer ? (
         <>
-          {signal ? paidBy : 'Via'} {sameAddress(payer.address, CT_PUBLISHER)
-            ? <ActorLink contract chainId={chainId} actor={payer.address} label="Croptop" />
-            : <ActorLink actor={payer.address} />}
+          {isCroptop
+            ? <>{addedItem ? 'Added via' : 'Via'} <ActorLink contract chainId={chainId} actor={payer.address} label="Croptop" /></>
+            : <>{signal ? paidBy : 'Via'} <ActorLink actor={payer.address} /></>}
         </>
       ) : null}
       {recipient ? (
@@ -519,8 +523,9 @@ export function combinedActivityParts(
   const roles = ordered[0]?.payEvent
     ? payAttribution(pays.map(entry => ({ pay: entry.payEvent!, from: entry.from })), matchedRemints, ordered[0].chainId)
     : undefined
+  const addedItem = ordered.some(entry => !!entry.addNftTierEvent)
   const attribution = roles && (roles.payer || roles.tokensTo || roles.beneficiary
-    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} signal={pays.length === 1 && isSignal(pays[0])} />
+    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} signal={pays.length === 1 && isSignal(pays[0])} addedItem={addedItem} />
     : null)
   return {
     ...primary,
@@ -577,6 +582,10 @@ export type ItemMint = NonNullable<BsActivityEvent['mintNftEvent']>
 
 export function ItemMintAction({ mint }: { mint: ItemMint }) {
   return <>minted shop item #{mint.tierId}</>
+}
+
+export function ShopTierAction({ kind, tierId }: { kind: 'add' | 'remove'; tierId: number; category?: number | null }) {
+  return <>{kind === 'add' ? 'added' : 'removed'} shop item #{tierId}</>
 }
 
 /**
@@ -808,9 +817,9 @@ export function activityParts(
   ) : event.rulesetQueuedEvent ? (
     <>reconfigured the project</>
   ) : event.addNftTierEvent ? (
-    <>added shop item #{event.addNftTierEvent.tierId}</>
+    <ShopTierAction kind="add" tierId={Number(event.addNftTierEvent.tierId)} category={Number(event.addNftTierEvent.category)} />
   ) : event.removeNftTierEvent ? (
-    <>removed shop item #{event.removeNftTierEvent.tierId}</>
+    <ShopTierAction kind="remove" tierId={Number(event.removeNftTierEvent.tierId)} />
   ) : swap ? (
     <>
       {swapIsSell ? 'sold' : swapIsPurchase ? 'bought' : 'swapped'}{' '}
@@ -850,7 +859,8 @@ export function activityParts(
   ) : (
     <>updated the project</>
   )
-  const memo = pay?.memo ?? event.addToBalanceEvent?.memo ?? null
+  const croptopBoilerplateMemo = !!pay?.caller && sameAddress(pay.caller, CT_PUBLISHER) && pay.memo === CROPTOP_DEFAULT_MEMO
+  const memo = (croptopBoilerplateMemo ? null : pay?.memo) ?? event.addToBalanceEvent?.memo ?? null
   const terminalEvent =
     pay ??
     cashOut ??

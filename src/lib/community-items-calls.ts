@@ -2,6 +2,7 @@ import {
   JBCoreContracts,
   NATIVE_TOKEN,
   jb721TiersHookAbi,
+  jb721TiersHookStoreAbi,
   jbDirectoryAbi,
   jbMultiTerminalAbi,
   jbPermissionsAbi,
@@ -40,34 +41,53 @@ export async function readCommunityStatus(
     client.readContract({ address: hook, abi: jb721TiersHookAbi, functionName: 'owner' }),
     client.readContract({ address: CT_PUBLISHER, abi: ctPublisherAbi, functionName: 'allowanceFor', args: [hook, BigInt(COMMUNITY_CATEGORY)] }),
   ])
-  const [minimumPrice, minimumTotalSupply, , maximumSplitPercent, allowedAddresses] = allowance
-  const holds = (operator: Address) => hasPermissions(client, {
+  const [minimumPrice, minimumTotalSupply, maximumTotalSupply, maximumSplitPercent, allowedAddresses] = allowance
+  const holds = (operator: Address, permissionId: number) => hasPermissions(client, {
     chainId,
     operator,
     account: owner,
     projectId: BigInt(projectId),
-    permissionIds: [JBPermissionIdsV6.ADJUST_721_TIERS],
+    permissionIds: [permissionId],
     includeRoot: true,
     includeWildcardProjectId: true,
   })
-  // The wallet that would sign, not a Safe it belongs to: the publisher checks the caller itself.
-  const [publisherAllowed, viewerCanConfigure] = await Promise.all([
-    holds(CT_PUBLISHER),
-    !viewer ? false : isAddressEqual(viewer, owner) ? true : holds(viewer),
+  // The wallet that would sign, not a Safe it belongs to: both contracts check the caller itself.
+  const isOwner = !!viewer && isAddressEqual(viewer, owner)
+  const [publisherAllowed, viewerCanConfigure, viewerCanGrant] = await Promise.all([
+    holds(CT_PUBLISHER, JBPermissionIdsV6.ADJUST_721_TIERS),
+    !viewer ? false : isOwner ? true : holds(viewer, JBPermissionIdsV6.ADJUST_721_TIERS),
+    !viewer ? false : isOwner ? true : holds(viewer, JBPermissionIdsV6.ROOT),
   ])
   return {
     owner,
     publisherAllowed,
+    configured: minimumTotalSupply > 0n,
     open: minimumTotalSupply > 0n && allowedAddresses.length === 0,
     minimumPrice,
+    minimumTotalSupply: Number(minimumTotalSupply),
+    maximumTotalSupply: Number(maximumTotalSupply),
     maximumSplitPercent: Number(maximumSplitPercent),
     viewerCanConfigure,
+    viewerCanGrant,
   }
 }
 
-/** The tier an identical post already made, or 0: the publisher would sell a copy of it at its own price. */
-export function readPostedTierId(client: PublicClient, hook: Address, encodedIpfsUri: Hex) {
-  return client.readContract({ address: CT_PUBLISHER, abi: ctPublisherAbi, functionName: 'tierIdForEncodedIpfsUriOf', args: [hook, encodedIpfsUri] })
+/** The active tier an identical post already made, or 0: removed or metadata-edited tiers no longer block a fresh post. */
+export async function readPostedTierId(client: PublicClient, hook: Address, encodedIpfsUri: Hex) {
+  const tierId = await client.readContract({
+    address: CT_PUBLISHER,
+    abi: ctPublisherAbi,
+    functionName: 'tierIdForEncodedIpfsUriOf',
+    args: [hook, encodedIpfsUri],
+  })
+  if (tierId === 0n) return 0n
+  const store = await client.readContract({ address: hook, abi: jb721TiersHookAbi, functionName: 'STORE' })
+  const [removed, tier] = await Promise.all([
+    client.readContract({ address: store, abi: jb721TiersHookStoreAbi, functionName: 'isTierRemoved', args: [hook, tierId] }),
+    client.readContract({ address: store, abi: jb721TiersHookStoreAbi, functionName: 'tierOf', args: [hook, tierId, false] }),
+  ])
+  if (removed || tier.id === 0 || tier.encodedIpfsUri.toLowerCase() !== encodedIpfsUri.toLowerCase()) return 0n
+  return tierId
 }
 
 export type PostQuote = {
@@ -206,6 +226,8 @@ export function buildCommunityCriteriaRequest({
   open,
   minimumPrice,
   maximumSplitPct,
+  minimumTotalSupply = 1,
+  maximumTotalSupply = 0,
 }: {
   chainId: JBChainId
   hook: Address
@@ -213,9 +235,13 @@ export function buildCommunityCriteriaRequest({
   minimumPrice: bigint
   /** 0 to 100. */
   maximumSplitPct: number
+  minimumTotalSupply?: number
+  maximumTotalSupply?: number
 }) {
   if (minimumPrice < 0n || minimumPrice >= 1n << 104n) throw new Error('Enter a minimum price.')
   if (!(maximumSplitPct >= 0 && maximumSplitPct <= 100)) throw new Error('Enter a share between 0 and 100%.')
+  const minSupply = Math.max(1, minimumTotalSupply)
+  const maxSupply = maximumTotalSupply > 0 && maximumTotalSupply >= minSupply ? maximumTotalSupply : 0
   return {
     chainId,
     address: CT_PUBLISHER,
@@ -225,8 +251,8 @@ export function buildCommunityCriteriaRequest({
       hook,
       category: COMMUNITY_CATEGORY,
       minimumPrice,
-      minimumTotalSupply: 1,
-      maximumTotalSupply: 0,
+      minimumTotalSupply: minSupply,
+      maximumTotalSupply: maxSupply,
       maximumSplitPercent: Math.round(maximumSplitPct * 1e7),
       allowedAddresses: open ? [] : [CLOSED_TO],
     }]] as const,

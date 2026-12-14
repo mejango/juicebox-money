@@ -1,0 +1,413 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Address } from 'viem'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CommunitySettingsModal, PostCommunityItemModal } from '@/components/project/CommunityItemModals'
+import { CommunityShopSection } from '@/components/project/CommunityShopSection'
+import { combinedActivityParts } from '@/components/activity-summary'
+import { COMMUNITY_CATEGORY, CROPTOP_DEFAULT_MEMO, CT_PUBLISHER, type CommunityStatus } from '@/lib/community-items'
+import type { BsActivityEvent } from '@/lib/bendystraw'
+
+const mocks = vi.hoisted(() => ({
+  run: vi.fn(),
+  reset: vi.fn(),
+  txState: {
+    busy: false,
+    settled: false,
+    receiptPending: false,
+    phase: 'idle' as string,
+    step: 0,
+    hash: null as string | null,
+    notice: null as string | null,
+    error: null as string | null,
+  },
+  wallet: {
+    isConnected: true,
+    address: '0x3333333333333333333333333333333333333333' as Address,
+    openSignIn: vi.fn(),
+  },
+  readCommunityStatus: vi.fn(),
+  buildPublisherGrantRequest: vi.fn(),
+  quotePost: vi.fn(),
+  pinItemMedia: vi.fn(),
+  pinJson: vi.fn(),
+  readPostedTierId: vi.fn(),
+}))
+
+vi.mock('wagmi', async original => ({
+  ...await original<typeof import('wagmi')>(),
+  useConfig: () => ({}),
+  usePublicClient: () => ({}),
+}))
+vi.mock('wagmi/actions', () => ({ getPublicClient: () => ({}) }))
+vi.mock('@/hooks/useWallet', () => ({ useWallet: () => mocks.wallet }))
+vi.mock('@/hooks/useReviewedAction', () => ({
+  reviewedCall: (request: Record<string, unknown>, extra?: Record<string, unknown>) => ({ ...request, ...extra }),
+  useReviewedAction: () => ({
+    ...mocks.txState,
+    run: mocks.run,
+    reset: mocks.reset,
+  }),
+}))
+vi.mock('@/lib/wallet-context', () => ({ captureWalletContext: () => () => {} }))
+vi.mock('@/lib/store-items', () => ({ pinItemMedia: mocks.pinItemMedia }))
+vi.mock('@/lib/jbcenter-ipfs', () => ({ jbCenterIpfs: { pinJson: mocks.pinJson } }))
+vi.mock('@/lib/community-items-calls', async original => {
+  const actual = await original<typeof import('@/lib/community-items-calls')>()
+  return {
+    ...actual,
+    readCommunityStatus: mocks.readCommunityStatus,
+    buildPublisherGrantRequest: mocks.buildPublisherGrantRequest,
+    quotePost: mocks.quotePost,
+    readPostedTierId: mocks.readPostedTierId,
+  }
+})
+
+const HOOK = '0x1111111111111111111111111111111111111111' as Address
+const OWNER = '0x3333333333333333333333333333333333333333' as Address
+const OPERATOR = '0x6666666666666666666666666666666666666666' as Address
+const SHOP = {
+  chainId: 1 as const,
+  projectId: 13,
+  hook: HOOK,
+  pricing: { currency: 1, decimals: 18, symbol: 'ETH' },
+}
+
+let host: HTMLDivElement
+let root: Root | undefined
+let queries: QueryClient
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.append(host)
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', '') })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open') })
+  URL.createObjectURL = vi.fn(() => 'blob:mock-preview')
+  URL.revokeObjectURL = vi.fn()
+  mocks.txState.busy = false
+  mocks.txState.settled = false
+  mocks.txState.receiptPending = false
+  mocks.txState.phase = 'idle'
+  mocks.txState.step = 0
+  mocks.txState.hash = null
+  mocks.txState.notice = null
+  mocks.txState.error = null
+  mocks.wallet.isConnected = true
+  mocks.wallet.address = OWNER
+  mocks.run.mockReset().mockImplementation(async (action: { calls: unknown[]; scope?: string }) => {
+    if (action.calls.length > 1 && !action.scope) {
+      throw new Error('This action has more than one step and no scope to resume it by.')
+    }
+    return { status: 'done' }
+  })
+  mocks.reset.mockReset()
+  mocks.readCommunityStatus.mockReset()
+  mocks.buildPublisherGrantRequest.mockReset().mockResolvedValue({
+    chainId: 1,
+    address: '0x2222222222222222222222222222222222222222' as Address,
+    abi: [],
+    functionName: 'setPermissionsFor',
+    args: [],
+  })
+  mocks.quotePost.mockReset()
+  mocks.pinItemMedia.mockReset().mockResolvedValue({ uri: 'ipfs://QmMedia', type: 'image/png' })
+  mocks.pinJson.mockReset().mockResolvedValue({ cid: 'QmYjtig7VJQ6XsnUjqqJvj7QaMcCAwtrgNdahSiFofrE7o' })
+  mocks.readPostedTierId.mockReset().mockResolvedValue(0n)
+})
+
+afterEach(async () => {
+  await act(async () => { root?.unmount() })
+  root = undefined
+  host.remove()
+})
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+  descriptor.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+describe('CommunitySettingsModal & CommunityShopSection', () => {
+  it('passes a resume scope and derives 2-action progress wording when granting the publisher + opening', async () => {
+    const status: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: false,
+      configured: false,
+      open: false,
+      minimumPrice: 1n,
+      minimumTotalSupply: 0,
+      maximumTotalSupply: 0,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: true,
+      viewerCanGrant: true,
+    }
+    let finishRun!: () => void
+    mocks.run.mockImplementationOnce(async (action: { calls: unknown[]; scope?: string }) => {
+      if (action.calls.length > 1 && !action.scope) {
+        throw new Error('This action has more than one step and no scope to resume it by.')
+      }
+      mocks.txState.busy = true
+      await new Promise<void>(resolve => { finishRun = resolve })
+      mocks.txState.busy = false
+      return { status: 'done' }
+    })
+
+    const renderModal = () => (
+      <QueryClientProvider client={queries}>
+        <CommunitySettingsModal shop={SHOP} status={status} isRevnet={false} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    await act(async () => {
+      root = createRoot(host)
+      root.render(renderModal())
+    })
+
+    const turnOnButton = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Turn on')!
+    await act(async () => {
+      turnOnButton.click()
+      await Promise.resolve()
+    })
+
+    // Re-render to reflect busy state while tx.run is in flight.
+    await act(async () => { root!.render(renderModal()) })
+
+    expect(mocks.run).toHaveBeenCalledTimes(1)
+    const call = mocks.run.mock.calls[0][0] as { calls: unknown[]; scope?: string; batch?: boolean }
+    expect(call.calls).toHaveLength(2)
+    expect(call.scope).toBe('jbm:community-items:1:13')
+    expect(call.batch).toBe(true)
+    expect(host.textContent).toContain('Your wallet will ask for 2 actions')
+    expect(host.textContent).not.toContain('Your wallet will ask for one action')
+    expect(host.textContent).toContain('Let Croptop add items to this shop')
+    expect(host.textContent).toContain('Open community items to everyone')
+
+    await act(async () => { finishRun() })
+  })
+
+  it('uses one-action progress wording when the publisher is already granted', async () => {
+    const status: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: true,
+      configured: true,
+      open: false,
+      minimumPrice: 123_456_000_000_000_000n,
+      minimumTotalSupply: 2,
+      maximumTotalSupply: 50,
+      maximumSplitPercent: 0,
+      viewerCanConfigure: true,
+      viewerCanGrant: false,
+    }
+    mocks.wallet.address = OPERATOR
+    let finishRun!: () => void
+    mocks.run.mockImplementationOnce(async () => {
+      mocks.txState.busy = true
+      await new Promise<void>(resolve => { finishRun = resolve })
+      mocks.txState.busy = false
+      return { status: 'done' }
+    })
+
+    const renderModal = () => (
+      <QueryClientProvider client={queries}>
+        <CommunitySettingsModal shop={SHOP} status={status} isRevnet={false} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    await act(async () => {
+      root = createRoot(host)
+      root.render(renderModal())
+    })
+
+    const turnOnButton = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Turn on')!
+    await act(async () => {
+      turnOnButton.click()
+      await Promise.resolve()
+    })
+    await act(async () => { root!.render(renderModal()) })
+
+    const call = mocks.run.mock.calls[0][0] as { calls: { args: [{ minimumPrice: bigint; minimumTotalSupply: number; maximumTotalSupply: number; maximumSplitPercent: number }[]] }[]; scope?: string }
+    expect(call.calls).toHaveLength(1)
+    expect(call.scope).toBeUndefined()
+    // Preserves exact 0.123456 ETH minimum, stored 0% share, and existing supply bounds.
+    expect(call.calls[0].args[0][0]).toMatchObject({
+      minimumPrice: 123_456_000_000_000_000n,
+      minimumTotalSupply: 2,
+      maximumTotalSupply: 50,
+      maximumSplitPercent: 0,
+    })
+    expect(host.textContent).toContain('Your wallet will ask for one action.')
+
+    await act(async () => { finishRun() })
+  })
+
+  it('lets a ROOT operator turn community items on and hides Turn on for a non-ROOT shop operator when grant is missing', async () => {
+    mocks.wallet.address = OPERATOR
+    // 1. Non-ROOT ADJUST_721_TIERS operator without publisher grant: section stays hidden (no dead-end Turn on).
+    mocks.readCommunityStatus.mockResolvedValueOnce({
+      owner: OWNER,
+      publisherAllowed: false,
+      configured: false,
+      open: false,
+      minimumPrice: 1n,
+      minimumTotalSupply: 0,
+      maximumTotalSupply: 0,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: true,
+      viewerCanGrant: false,
+    } satisfies CommunityStatus)
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <CommunityShopSection
+            chainId={1}
+            projectId={13}
+            isRevnet={false}
+            canPost={true}
+            shop={{ hook: HOOK, pricing: SHOP.pricing, preventOverspending: false }}
+            tiers={[]}
+            viewer={OPERATOR}
+            renderTier={() => null}
+          />
+        </QueryClientProvider>,
+      )
+    })
+    await vi.waitFor(() => expect(mocks.readCommunityStatus).toHaveBeenCalledTimes(1))
+    expect(host.textContent).not.toContain('Turn on')
+
+    // 2. ROOT operator without publisher grant: can submit both calls directly without owner-only error.
+    const rootStatus: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: false,
+      configured: false,
+      open: false,
+      minimumPrice: 1n,
+      minimumTotalSupply: 0,
+      maximumTotalSupply: 0,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: true,
+      viewerCanGrant: true,
+    }
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={queries}>
+          <CommunitySettingsModal shop={SHOP} status={rootStatus} isRevnet={false} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    const turnOnButton = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Turn on')!
+    await act(async () => { turnOnButton.click() })
+    expect(mocks.run).toHaveBeenCalledTimes(1)
+    expect(host.textContent).not.toContain('Connect the project owner')
+  })
+})
+
+describe('PostCommunityItemModal validation order and exact ETH review totals', () => {
+  const openStatus: CommunityStatus = {
+    owner: OWNER,
+    publisherAllowed: true,
+    configured: true,
+    open: true,
+    minimumPrice: 1n,
+    minimumTotalSupply: 1,
+    maximumTotalSupply: 0,
+    maximumSplitPercent: 500_000_000,
+    viewerCanConfigure: false,
+    viewerCanGrant: false,
+  }
+
+  it('validates fields in form order (picture -> name -> price) and shows exact ETH parts that add up', async () => {
+    mocks.readCommunityStatus.mockResolvedValue(openStatus)
+    mocks.quotePost.mockResolvedValue({
+      price: 5_000_000_000_000_000n, // 0.005 ETH
+      fee: 250_000_000_000_000n,     // 0.00025 ETH
+      value: 5_250_000_000_000_000n, // 0.00525 ETH
+    })
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <PostCommunityItemModal shop={SHOP} status={openStatus} preventOverspending={false} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+
+    const reviewBtn = () => [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Review')!
+
+    // 1. Empty form asks for picture first, not price.
+    await act(async () => { reviewBtn().click() })
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Choose a picture.')
+
+    // 2. Picture selected, name still empty -> asks for name.
+    const fileInput = host.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['png'], 'art.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [file], configurable: true })
+    await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })) })
+    await act(async () => { reviewBtn().click() })
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Name the item.')
+
+    // 3. Name filled, price empty -> asks for price.
+    const inputs = host.querySelectorAll<HTMLInputElement>('input')
+    await act(async () => { setInputValue(inputs[1], 'Sunset Poster') })
+    await act(async () => { reviewBtn().click() })
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Enter a price.')
+
+    // 4. Fill price 0.005 ETH -> review shows exact 0.00525 ETH (first copy 0.005 ETH, Croptop fee 0.00025 ETH).
+    await act(async () => { setInputValue(inputs[2], '0.005') })
+    await act(async () => { reviewBtn().click() })
+    await vi.waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1))
+
+    const runArg = mocks.run.mock.calls[0][0] as { context: { label: string; value: string }[] }
+    const payRow = runArg.context.find(row => row.label === 'You pay')
+    expect(payRow?.value).toBe('0.00525 ETH (first copy 0.005 ETH, Croptop fee 0.00025 ETH)')
+  })
+})
+
+describe('Croptop feed formatting', () => {
+  it('suppresses the hardcoded Minted from Croptop memo on Croptop posts', () => {
+    const poster = '0x4444444444444444444444444444444444444444'
+    const events = [
+      {
+        id: '1',
+        chainId: 1,
+        projectId: 13,
+        timestamp: 1_700_000_000,
+        from: poster,
+        txHash: `0x${'ab'.repeat(32)}`,
+        payEvent: {
+          amount: '5000000000000000',
+          amountUsd: '15',
+          beneficiary: poster,
+          memo: CROPTOP_DEFAULT_MEMO,
+          newlyIssuedTokenCount: '1000000000000000000',
+          caller: CT_PUBLISHER,
+          feeFromProject: 0,
+          distributionFromProjectId: 0,
+          token: '0x000000000000000000000000000000000000eeee',
+          decimals: 18,
+          tokenSymbol: 'ETH',
+        },
+      },
+      {
+        id: '2',
+        chainId: 1,
+        projectId: 13,
+        timestamp: 1_700_000_000,
+        from: poster,
+        txHash: `0x${'ab'.repeat(32)}`,
+        addNftTierEvent: {
+          tierId: '9',
+          price: '5000000000000000',
+          category: String(COMMUNITY_CATEGORY),
+          caller: CT_PUBLISHER,
+          from: poster,
+        },
+      },
+    ] as unknown as BsActivityEvent[]
+    const parts = combinedActivityParts(events, 'SOS')
+    expect(parts.memo).toBeNull()
+  })
+})
