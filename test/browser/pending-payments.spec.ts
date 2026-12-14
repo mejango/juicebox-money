@@ -153,9 +153,13 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     expect(verifiedCalls.filter(name => name === 'pendingCallCommitmentOf')).toHaveLength(3)
     expect(verifiedCalls.filter(name => name === 'pendingCallFailureOf')).toHaveLength(3)
 
-    if (viewport.name === 'mobile') await expect(page.getByRole('tab', { name: 'Latest', exact: true })).toHaveAttribute('aria-selected', 'true')
     const latest = page.getByRole('heading', { name: 'Latest', exact: true })
-    await expect(latest).toBeVisible()
+    if (viewport.name === 'mobile') {
+      await expect(page.getByRole('tab', { name: 'Latest', exact: true })).toHaveAttribute('aria-selected', 'true')
+      await expect(latest).toBeHidden()
+    } else {
+      await expect(latest).toBeVisible()
+    }
     expect(await panel.evaluate(element => {
       const latest = [...document.querySelectorAll('h2')].find(heading => heading.textContent?.trim() === 'Latest')
       return !!latest && !!(element.compareDocumentPosition(latest) & Node.DOCUMENT_POSITION_FOLLOWING)

@@ -35,7 +35,11 @@ for (const width of [390, 1280]) {
         await expect(activityTab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
       }).toPass()
     }
-    await expect(page.getByRole('heading', { name: 'Latest' })).toBeVisible()
+    if (width < 800) {
+      await expect(page.getByRole('heading', { name: 'Latest' })).toBeHidden()
+    } else {
+      await expect(page.getByRole('heading', { name: 'Latest' })).toBeVisible()
+    }
     // Advance the real feed's first polling window after its initial server-rendered page.
     await page.clock.setFixedTime(new Date(Date.now() + 60_000))
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -68,7 +72,11 @@ for (const width of [390, 1280]) {
     await expect(trigger).toBeFocused()
     await expect(group).toBeHidden()
     await trigger.click()
-    await page.getByRole('heading', { name: 'Latest' }).click()
+    if (width < 800) {
+      await page.getByRole('tab', { name: 'Latest', exact: true }).click()
+    } else {
+      await page.getByRole('heading', { name: 'Latest' }).click()
+    }
     await expect(group).toBeHidden()
     await trigger.click()
     await group.getByRole('button', { name: 'All chains' }).click()
