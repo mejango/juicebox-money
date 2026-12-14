@@ -1086,6 +1086,39 @@ describe('a checkout whose items change at the same total', () => {
       expect(document.body.textContent).not.toContain('See all')
       expect(document.body.textContent).toContain('No directly accepted payment token has a verified price feed')
     })
+
+    it('ranks Community items on the Overview strip by net campaign contribution', async () => {
+      m.queries.nativeInventory = inventoryOf({
+        hook: USDC,
+        idTarget: USDC,
+        pricingCurrency: 61166,
+        pricingDecimals: 18,
+        tiers: [
+          { id: 2, category: 0, price: 10n ** 15n, discountPercent: 0, splitPercent: 0, remaining: 5, initial: 10, cantBuyWithCredits: false },
+          // Tier 9: 2 sold at 0.1 ETH with 50% poster split -> 0.1 ETH to campaign (#2).
+          { id: 9, category: 100, price: 10n ** 17n, discountPercent: 0, splitPercent: 500_000_000, remaining: 8, initial: 10, cantBuyWithCredits: false },
+          // Tier 12: 3 sold at 0.1 ETH with 0% poster split -> 0.3 ETH to campaign (#1).
+          { id: 12, category: 100, price: 10n ** 17n, discountPercent: 0, splitPercent: 0, remaining: 7, initial: 10, cantBuyWithCredits: false },
+        ],
+      })
+      m.realCart = true
+      m.queries.payShopRoutes = supported
+      const { ShopCartProvider } = await vi.importActual<typeof import('@/components/project/ShopCartProvider')>('@/components/project/ShopCartProvider')
+      await act(async () => root.render(
+        <ShopCartProvider chainId={1}>
+          <main><OverviewTab chainId={1} projectId={42} isRevnet={false} chains={[[1, 42]]}
+            authority={null} authorities={[]} suckerGroupId={null} severalTokens={false}
+            description="" descriptionFallback={[]} socialLinks={[['Website', 'https://example.com']]} /></main>
+          <aside><PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} /></aside>
+        </ShopCartProvider>,
+      ))
+      const cards = [...host.querySelectorAll<HTMLElement>('main [data-nft-checkout-tier]')]
+      expect(host.querySelector('main h3')?.textContent).toBe('Community added')
+      expect(cards.map(card => Number(card.dataset.nftCheckoutTier))).toEqual([2, 12, 9])
+      expect(cards[0].textContent).not.toContain('#1')
+      expect(cards[1].textContent).toMatch(/^#1/)
+      expect(cards[2].textContent).toMatch(/^#2/)
+    })
   })
 
   it('prepares again when the shop id target changes for the same items', async () => {

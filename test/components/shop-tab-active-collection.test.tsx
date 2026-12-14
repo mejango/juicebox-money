@@ -351,9 +351,57 @@ describe('adding shop items and the active collection', () => {
     const detailLink = host.querySelector<HTMLAnchorElement>('a[aria-label="View details for Sunset Poster"]')!
     await act(async () => { detailLink.click() })
     await vi.waitFor(() => expect(host.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
-    expect(host.textContent).toContain('4 / 5 left')
-    expect(host.textContent).not.toContain('Supply by chain')
-    expect(host.textContent).not.toContain('Base')
-    expect(host.textContent).not.toContain('Optimism')
+    const dialogText = host.querySelector('dialog')!.textContent!
+    expect(dialogText).toContain('#1 in Community added')
+    expect(dialogText).toContain('Contributed to campaign')
+    expect(dialogText).toContain('0.0038 ETH')
+    expect(dialogText).toContain('from 1 sale')
+    expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
+    expect(dialogText).toContain('4 / 5 left')
+    expect(dialogText).not.toContain('Supply by chain')
+    expect(dialogText).not.toContain('Base')
+    expect(dialogText).not.toContain('Optimism')
+  })
+
+  it('ranks community items on screen by net campaign contribution with rank and raised amount', async () => {
+    mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
+    mocks.readShop.mockResolvedValue({
+      ...shop,
+      tiers: [
+        ...shop.tiers,
+        // Tier 9: 2 sold at 0.1 ETH with 50% poster split -> 0.1 ETH to campaign (#2).
+        {
+          id: 9, price: 10n ** 17n, initial: 10, remaining: 8, category: 100, discountPercent: 0, reserveFrequency: 0,
+          votingUnits: 0n, splitPercent: 500_000_000, encodedIpfsUri: `0x${'b'.repeat(64)}`, resolvedUri: '',
+        },
+        // Tier 12: 3 sold at 0.1 ETH with 0% poster split -> 0.3 ETH to campaign (#1).
+        {
+          id: 12, price: 10n ** 17n, initial: 10, remaining: 7, category: 100, discountPercent: 0, reserveFrequency: 0,
+          votingUnits: 0n, splitPercent: 0, encodedIpfsUri: `0x${'c'.repeat(64)}`, resolvedUri: '',
+        },
+      ],
+    } as Shop)
+    mocks.resolveShopMedia.mockResolvedValue({
+      media: { 5: { name: 'Work Station' }, 9: { name: 'Split Poster' }, 12: { name: 'Full Campaign Poster' } },
+      failedTierIds: [],
+    })
+    history.replaceState(null, '', `/eth:4?item=12&collection=${COLLECTION}#shop`)
+    await mount()
+    await vi.waitFor(() => expect(host.textContent).toContain('Full Campaign Poster'))
+    const section = host.querySelector('section[aria-label="Community items"]')!
+    expect(section.querySelector('h2')?.textContent).toBe('Community added')
+    const cards = [...section.querySelectorAll<HTMLElement>('[data-tier-id]')]
+    expect(cards.map(card => Number(card.dataset.tierId))).toEqual([12, 9])
+    expect(cards[0].textContent).toContain('#1')
+    expect(cards[0].textContent).toContain('0.3 ETH raised')
+    expect(cards[1].textContent).toContain('#2')
+    expect(cards[1].textContent).toContain('0.1 ETH raised')
+    // Deep-linked item opens with its rank and campaign value right up top.
+    const dialogText = host.querySelector('dialog')!.textContent!
+    expect(dialogText).toContain('#1 in Community added')
+    expect(dialogText).toContain('Contributed to campaign')
+    expect(dialogText).toContain('0.3 ETH')
+    expect(dialogText).toContain('from 3 sales')
+    expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
   })
 })

@@ -54,7 +54,7 @@ import {
   ModalShell,
 } from '@/components/ui/ModalShell'
 import { CommunityShopSection } from './CommunityShopSection'
-import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, communityItemContribution, communityItemPaidCopies, splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -512,7 +512,7 @@ export function ShopTab({
         shop={{ hook: shop.hook, pricing: shop.pricing, preventOverspending: !!shop.configFlags?.preventOverspending }}
         tiers={shopRows.community}
         viewer={address}
-        renderTier={tier => (
+        renderTier={(tier, index) => (
           <TierCard
             key={tier.id}
             tier={tier}
@@ -521,6 +521,7 @@ export function ShopTab({
             canAdd={canAdd}
             pricing={shop.pricing}
             transfersPaused={shop.transfersPaused && !!tier.flags?.transfersPausable}
+            communityRank={index + 1}
             href={shopItemHref(chainId, projectId, shop.hook, tier.id)}
           />
         )}
@@ -584,6 +585,7 @@ export function ShopTab({
           issueTokensForSplits={shop.configFlags?.issueTokensForSplits ?? false}
           chains={chains}
           tier={detailTier}
+          communityRank={detailTier.category === COMMUNITY_CATEGORY ? shopRows.community.findIndex(tier => tier.id === detailTier.id) + 1 || undefined : undefined}
           media={mediaById?.[detailTier.id]}
           pricing={shop.pricing}
           transfersPaused={
@@ -1512,6 +1514,7 @@ function TierCard({
   canAdd,
   pricing,
   transfersPaused,
+  communityRank,
   href,
 }: {
   tier: ShopTier
@@ -1522,6 +1525,7 @@ function TierCard({
   canAdd: boolean
   pricing: Shop['pricing']
   transfersPaused: boolean | null
+  communityRank?: number
   href: string
 }) {
   const {
@@ -1534,6 +1538,7 @@ function TierCard({
     discounted,
     item,
   } = useTierCartItem(tier, media, collection, canAdd)
+  const raised = communityRank != null ? communityItemContribution(tier) : 0n
 
   return (
     <div
@@ -1573,6 +1578,12 @@ function TierCard({
       </div>
 
       <div className="flex-1 bg-split-25 p-3.5">
+        {communityRank != null ? (
+          <div className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium tabular-nums text-smoke-600">
+            <span>#{communityRank}</span>
+            {raised > 0n ? <span className="truncate">{formatShopAmount(raised, pricing)} raised</span> : null}
+          </div>
+        ) : null}
         <a
           href={href}
           onClick={openItem}
@@ -1635,6 +1646,7 @@ function TierDetailModal({
   issueTokensForSplits,
   chains,
   tier,
+  communityRank,
   media,
   pricing,
   transfersPaused,
@@ -1654,6 +1666,7 @@ function TierDetailModal({
   issueTokensForSplits: boolean
   chains: [number, number][]
   tier: ShopTier
+  communityRank?: number
   media: TierMedia | undefined
   pricing: Shop['pricing']
   transfersPaused: boolean | null
@@ -1697,6 +1710,8 @@ function TierDetailModal({
 
   const [sharing, setSharing] = useState(false)
   const isCommunity = tier.category === COMMUNITY_CATEGORY
+  const communityRaised = isCommunity ? communityItemContribution(tier) : 0n
+  const communitySold = isCommunity ? communityItemPaidCopies(tier) : 0
 
   const supply = useKeptQuery({
     queryKey: ['shopTierSupply', chains, isRevnet, tier.id],
@@ -1779,12 +1794,32 @@ function TierDetailModal({
           </div>
 
           <div className="bg-split-25 p-5 sm:p-6">
+            {isCommunity ? (
+              <p className="mb-1.5 pr-10 text-xs font-medium tabular-nums text-smoke-600">
+                {communityRank != null ? `#${communityRank} in Community added` : 'Community added'}
+              </p>
+            ) : null}
             <h2
               id="shop-item-detail-title"
               className="pr-10 font-agrandir text-2xl font-medium text-ink"
             >
               {item.name}
             </h2>
+            {isCommunity && communityRaised > 0n ? (
+              <div className="mt-3 rounded-lg border border-smoke-200 bg-white px-3.5 py-2.5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-smoke-600">
+                  {isRevnet ? 'Contributed to revnet' : 'Contributed to campaign'}
+                </p>
+                <p className="mt-0.5 font-agrandir text-lg font-medium tabular-nums text-ink">
+                  {formatShopAmount(communityRaised, pricing)}
+                  {communitySold > 0 ? (
+                    <span className="ml-2 font-sans text-xs font-normal text-smoke-600">
+                      from {communitySold.toLocaleString('en-US')} {communitySold === 1 ? 'sale' : 'sales'}
+                    </span>
+                  ) : null}
+                </p>
+              </div>
+            ) : null}
             {media?.description ? (
               <p className="mt-2 text-sm leading-relaxed text-smoke-700">
                 {plainText(media.description)}
