@@ -34,6 +34,9 @@ const mocks = vi.hoisted(() => ({
   pinItemMedia: vi.fn(),
   pinJson: vi.fn(),
   readPostedTierId: vi.fn(),
+  resolveCommunityPostTargets: vi.fn(),
+  estimatePostForwardGas: vi.fn(),
+  batchRun: vi.fn(),
 }))
 
 vi.mock('wagmi', async original => ({
@@ -54,6 +57,15 @@ vi.mock('@/hooks/useReviewedAction', () => ({
 vi.mock('@/lib/wallet-context', () => ({ captureWalletContext: () => () => {} }))
 vi.mock('@/lib/store-items', () => ({ pinItemMedia: mocks.pinItemMedia }))
 vi.mock('@/lib/jbcenter-ipfs', () => ({ jbCenterIpfs: { pinJson: mocks.pinJson } }))
+vi.mock('@/components/project/ProjectBatchFeedback', () => ({
+  ProjectBatchTransactions: () => null,
+  useProjectBatchRun: () => ({
+    run: mocks.batchRun,
+    progress: undefined,
+    finished: undefined,
+    txProgress: { receiptPending: false, relayrProgress: undefined, stepsIntro: undefined },
+  }),
+}))
 vi.mock('@/lib/community-items-calls', async original => {
   const actual = await original<typeof import('@/lib/community-items-calls')>()
   return {
@@ -62,6 +74,8 @@ vi.mock('@/lib/community-items-calls', async original => {
     buildPublisherGrantRequest: mocks.buildPublisherGrantRequest,
     quotePost: mocks.quotePost,
     readPostedTierId: mocks.readPostedTierId,
+    resolveCommunityPostTargets: mocks.resolveCommunityPostTargets,
+    estimatePostForwardGas: mocks.estimatePostForwardGas,
   }
 })
 
@@ -116,6 +130,9 @@ beforeEach(() => {
   mocks.pinItemMedia.mockReset().mockResolvedValue({ uri: 'ipfs://QmMedia', type: 'image/png' })
   mocks.pinJson.mockReset().mockResolvedValue({ cid: 'QmYjtig7VJQ6XsnUjqqJvj7QaMcCAwtrgNdahSiFofrE7o' })
   mocks.readPostedTierId.mockReset().mockResolvedValue(0n)
+  mocks.resolveCommunityPostTargets.mockReset().mockImplementation(async (_chains: unknown, current: unknown) => [current])
+  mocks.estimatePostForwardGas.mockReset().mockResolvedValue(900_000n)
+  mocks.batchRun.mockReset().mockResolvedValue({ status: 'complete', calls: [], completedIds: [], rounds: [], submissions: {}, relayrRounds: [] })
 })
 
 afterEach(async () => {
@@ -363,6 +380,72 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
     const runArg = mocks.run.mock.calls[0][0] as { context: { label: string; value: string }[] }
     const payRow = runArg.context.find(row => row.label === 'You pay')
     expect(payRow?.value).toBe('0.00525 ETH (first copy 0.005 ETH, Croptop fee 0.00025 ETH)')
+  })
+
+  it('lets posters choose multiple open chains, notes buying the first copy on each, and routes via Relayr batch', async () => {
+    const baseHook = '0x8888888888888888888888888888888888888888' as Address
+    const openStatus: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: true,
+      configured: true,
+      open: true,
+      minimumPrice: 1n,
+      minimumTotalSupply: 1,
+      maximumTotalSupply: 100,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: false,
+      viewerCanGrant: false,
+    }
+    mocks.resolveCommunityPostTargets.mockResolvedValue([
+      { chainId: 1, projectId: 13, hook: HOOK, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
+      { chainId: 8453, projectId: 42, hook: baseHook, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
+    ])
+    mocks.readCommunityStatus.mockResolvedValue(openStatus)
+    mocks.quotePost.mockResolvedValue({
+      price: 5_000_000_000_000_000n,
+      fee: 250_000_000_000_000n,
+      value: 5_250_000_000_000_000n,
+    })
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <PostCommunityItemModal
+            shop={SHOP}
+            status={openStatus}
+            preventOverspending={false}
+            chains={[[1, 13], [8453, 42]]}
+            onClose={() => {}}
+          />
+        </QueryClientProvider>,
+      )
+    })
+
+    await vi.waitFor(() => expect(host.textContent).toContain('You must buy the first copy on each chain you choose.'))
+    const allBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('All open chains'))!
+    await act(async () => { allBtn.click() })
+    expect(host.textContent).toContain('Multi-chain items relay through Relayr from one payment.')
+
+    const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement
+    const inputs = [...host.querySelectorAll('input:not([type="file"])')] as HTMLInputElement[]
+    const file = new File(['png'], 'art.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+      setInputValue(inputs[0], 'Omni Hat')
+      setInputValue(inputs[1], '0.005')
+    })
+    const reviewBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Review')!
+    await act(async () => { reviewBtn.click() })
+    await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
+
+    // Pins once, submits two Relayr-eligible calls with ETH value and measured gas.
+    expect(mocks.pinItemMedia).toHaveBeenCalledTimes(1)
+    expect(mocks.pinJson).toHaveBeenCalledTimes(1)
+    const batchArg = mocks.batchRun.mock.calls[0][0] as { calls: { chainId: number; value: bigint; gas: bigint }[] }
+    expect(batchArg.calls.map(c => c.chainId)).toEqual([1, 8453])
+    expect(batchArg.calls.every(c => c.value === 5_250_000_000_000_000n && c.gas === 900_000n)).toBe(true)
   })
 })
 

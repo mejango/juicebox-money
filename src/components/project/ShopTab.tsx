@@ -509,6 +509,7 @@ export function ShopTab({
         projectId={projectId}
         isRevnet={isRevnet}
         canPost={purchaseStatus === 'active'}
+        chains={chains}
         shop={{ hook: shop.hook, pricing: shop.pricing, preventOverspending: !!shop.configFlags?.preventOverspending }}
         tiers={shopRows.community}
         viewer={address}

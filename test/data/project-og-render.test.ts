@@ -198,7 +198,7 @@ describe('project card rendering', () => {
     // An incomplete positive count still shows, as a "+" lower bound.
     expect(bounded.equals(exact)).toBe(false)
     expect(bounded.equals(unknown)).toBe(false)
-    // "0 Holders" is verified; "0+" says nothing and is suppressed.
+    // "0 holders" is verified; "0+" says nothing and is suppressed.
     expect(exactZero.equals(unknown)).toBe(false)
     expect(boundedZero.equals(unknown)).toBe(true)
   }, 30_000)
@@ -210,7 +210,7 @@ describe('project card rendering', () => {
     expect(revnet.equals(custom)).toBe(false)
     const one = await png({ ...quiet, holders: { count: 1, exact: true } })
     const atLeastOne = await png({ ...quiet, holders: { count: 1, exact: false } })
-    // "1 Holder" and "1+ Holders" are different facts and draw differently.
+    // "1 holder" and "1+ holders" are different facts and draw differently.
     expect(one.equals(atLeastOne)).toBe(false)
   }, 30_000)
 

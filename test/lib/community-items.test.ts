@@ -16,6 +16,8 @@ import {
   buildCommunityCriteriaRequest,
   buildPostItemRequest,
   buildPublisherGrantRequest,
+  combineCommunityRules,
+  estimatePostForwardGas,
   quotePost,
   readCommunityStatus,
   readPostedTierId,
@@ -208,5 +210,36 @@ describe('community items', () => {
     expect(await readPostedTierId(makeClient(9n, true, uri), hook, uri)).toBe(0n)
     expect(await readPostedTierId(makeClient(9n, false, `0x${'cd'.repeat(32)}`), hook, uri)).toBe(0n)
     expect(await readPostedTierId(makeClient(9n, false, uri), hook, uri)).toBe(9n)
+  })
+
+  it('combines multi-chain posting rules to the strictest bounds and detects supply conflicts', () => {
+    expect(combineCommunityRules([
+      { minimumPrice: 5n * 10n ** 15n, minimumTotalSupply: 2, maximumTotalSupply: 100, maximumSplitPercent: 500_000_000 },
+      { minimumPrice: 10n ** 16n, minimumTotalSupply: 5, maximumTotalSupply: 50, maximumSplitPercent: 250_000_000 },
+    ])).toEqual({
+      minimumPrice: 10n ** 16n,
+      minimumTotalSupply: 5,
+      maximumTotalSupply: 50,
+      maximumSplitPercent: 250_000_000,
+      supplyConflict: false,
+    })
+
+    expect(combineCommunityRules([
+      { minimumPrice: 0n, minimumTotalSupply: 20, maximumTotalSupply: 100, maximumSplitPercent: 500_000_000 },
+      { minimumPrice: 0n, minimumTotalSupply: 1, maximumTotalSupply: 10, maximumSplitPercent: 500_000_000 },
+    ]).supplyConflict).toBe(true)
+  })
+
+  it('measures forwarded post gas with forwarder balance override and floors at 750k', async () => {
+    const measured = {
+      estimateGas: async (req: { stateOverride?: { balance?: bigint }[] }) => {
+        expect(req.stateOverride?.[0]?.balance).toBeGreaterThan(0n)
+        return 700_000n
+      },
+    } as unknown as PublicClient
+    expect(await estimatePostForwardGas(measured, { chainId: 8453, poster, data: '0x1234', value: 10n ** 16n })).toBe(1_010_000n)
+
+    const low = { estimateGas: async () => 200_000n } as unknown as PublicClient
+    expect(await estimatePostForwardGas(low, { chainId: 8453, poster, data: '0x1234', value: 10n ** 16n })).toBe(750_000n)
   })
 })

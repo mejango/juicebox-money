@@ -142,7 +142,7 @@ function holdersFigure(
   const { count, exact } = holders
   if (!exact && count === 0) return null
   const digits = count >= 1_000_000 ? COMPACT.format(count) : count.toLocaleString('en-US')
-  const noun = isRevnet ? 'Owner' : 'Holder'
+  const noun = isRevnet ? 'owner' : 'holder'
   return {
     value: exact ? digits : `${digits}+`,
     label: exact && count === 1 ? noun : `${noun}s`,

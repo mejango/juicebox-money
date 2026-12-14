@@ -14,11 +14,14 @@ import {
   JBPermissionIdsV6,
   buildSetPermissionsTx,
   decodePermissionBitmap,
+  getProjectNftInventory,
   hasPermissions,
 } from '@bananapus/nana-sdk-core/v6'
-import { isAddressEqual, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
+import { concatHex, isAddressEqual, maxUint256, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
-import { COMMUNITY_CATEGORY, CT_PUBLISHER, type CommunityStatus } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, CT_PUBLISHER, communityOpen, type CommunityStatus } from '@/lib/community-items'
+import { readActiveNftHook } from '@/lib/nft-checkout-authority'
+import { byChainOrder } from '@/lib/chainDisplay'
 
 /* The reads and calls behind community items; loaded with the Shop tab's community dialogs. */
 
@@ -217,6 +220,134 @@ export function buildPostItemRequest({
     args: [hook, posts, NATIVE_TOKEN, value, poster, poster, '0x'] as const,
     value,
   }
+}
+
+const POST_FORWARD_GAS_FLOOR = 750_000n
+const POST_FORWARD_GAS_CAP = 3_000_000n
+
+export type CombinedCommunityRules = {
+  minimumPrice: bigint
+  minimumTotalSupply: number
+  /** 0 means unlimited across all selected chains. */
+  maximumTotalSupply: number
+  maximumSplitPercent: number
+  /** True when one chain's minimum supply exceeds another chain's maximum supply. */
+  supplyConflict: boolean
+}
+
+/** Strictest posting rules satisfied simultaneously on every chosen chain. */
+export function combineCommunityRules(
+  statuses: readonly Pick<CommunityStatus, 'minimumPrice' | 'minimumTotalSupply' | 'maximumTotalSupply' | 'maximumSplitPercent'>[],
+): CombinedCommunityRules {
+  let minimumPrice = 0n
+  let minimumTotalSupply = 1
+  let maximumTotalSupply = 0
+  let maximumSplitPercent = SPLITS_TOTAL_PERCENT
+  for (const status of statuses) {
+    if (status.minimumPrice > minimumPrice) minimumPrice = status.minimumPrice
+    const minSupply = Math.max(1, status.minimumTotalSupply)
+    if (minSupply > minimumTotalSupply) minimumTotalSupply = minSupply
+    if (status.maximumTotalSupply > 0) {
+      maximumTotalSupply = maximumTotalSupply === 0
+        ? status.maximumTotalSupply
+        : Math.min(maximumTotalSupply, status.maximumTotalSupply)
+    }
+    if (status.maximumSplitPercent < maximumSplitPercent) maximumSplitPercent = status.maximumSplitPercent
+  }
+  if (!statuses.length) maximumSplitPercent = 0
+  return {
+    minimumPrice,
+    minimumTotalSupply,
+    maximumTotalSupply,
+    maximumSplitPercent,
+    supplyConflict: maximumTotalSupply > 0 && minimumTotalSupply > maximumTotalSupply,
+  }
+}
+
+export type CommunityPostTarget = {
+  chainId: JBChainId
+  projectId: number
+  hook: Address
+  pricing: { currency: number; decimals: number; symbol: string }
+  preventOverspending: boolean
+  status: CommunityStatus
+}
+
+/**
+ * Resolve every linked chain where community items are currently open and priced in the same
+ * currency/decimals as the active shop, reusing the already-loaded active chain without re-fetching it.
+ */
+export async function resolveCommunityPostTargets(
+  linkedChains: readonly [number, number][],
+  current: CommunityPostTarget,
+  isRevnet: boolean,
+  getClient: (chainId: JBChainId) => PublicClient | undefined,
+): Promise<CommunityPostTarget[]> {
+  const seen = new Set<number>([current.chainId])
+  const peers = linkedChains.filter(([cid]) => {
+    if (seen.has(cid)) return false
+    seen.add(cid)
+    return true
+  })
+  const resolved = await Promise.all(
+    peers.map(async ([rawChainId, peerProjectId]): Promise<CommunityPostTarget | null> => {
+      const peerChainId = rawChainId as JBChainId
+      const client = getClient(peerChainId)
+      if (!client) return null
+      try {
+        const [shop, activeHook] = await Promise.all([
+          getProjectNftInventory(client, { chainId: peerChainId, projectId: BigInt(peerProjectId), isRevnet, tierLimit: 1 }),
+          readActiveNftHook(client, { chainId: peerChainId, projectId: peerProjectId, isRevnet }),
+        ])
+        if (!shop || shop.protocol === 'defifa') return null
+        if (!activeHook || !isAddressEqual(activeHook, shop.hook)) return null
+        if (shop.pricing.currency !== current.pricing.currency || shop.pricing.decimals !== current.pricing.decimals) return null
+        const [status, flags] = await Promise.all([
+          readCommunityStatus(client, { chainId: peerChainId, projectId: peerProjectId, hook: shop.hook }),
+          client.readContract({ address: shop.store, abi: jb721TiersHookStoreAbi, functionName: 'flagsOf', args: [shop.hook] }),
+        ])
+        if (!communityOpen(status)) return null
+        return {
+          chainId: peerChainId,
+          projectId: peerProjectId,
+          hook: shop.hook,
+          pricing: { currency: shop.pricing.currency, decimals: shop.pricing.decimals, symbol: current.pricing.symbol },
+          preventOverspending: !!flags.preventOverspending,
+          status,
+        }
+      } catch {
+        return null
+      }
+    }),
+  )
+  return [current, ...resolved.filter((entry): entry is CommunityPostTarget => entry !== null)]
+    .sort((a, b) => byChainOrder(a.chainId, b.chainId))
+}
+
+/** Measure forwarded gas for CTPublisher.mintFrom (adjustTiers + two terminal pays) with headroom. */
+export async function estimatePostForwardGas(
+  client: PublicClient,
+  { chainId, poster, data, value }: { chainId: JBChainId; poster: Address; data: Hex; value: bigint },
+): Promise<bigint> {
+  const forwarder = jbV6ContractAddress[JBCoreContracts.ERC2771Forwarder][chainId] as Address | undefined
+  if (!forwarder) return POST_FORWARD_GAS_FLOOR
+  let estimated: bigint
+  try {
+    estimated = await client.estimateGas({
+      account: forwarder,
+      to: CT_PUBLISHER,
+      data: concatHex([data, poster]),
+      value,
+      stateOverride: [{ address: forwarder, balance: maxUint256 }],
+    })
+  } catch {
+    return POST_FORWARD_GAS_FLOOR
+  }
+  const buffered = (estimated * 130n) / 100n + 100_000n
+  if (buffered > POST_FORWARD_GAS_CAP) {
+    throw new Error(`This post exceeds the Relayr gas limit on chain ${chainId}. Submit it directly on that chain instead.`)
+  }
+  return buffered > POST_FORWARD_GAS_FLOOR ? buffered : POST_FORWARD_GAS_FLOOR
 }
 
 /** Open the community category to everyone, or close it again; either keeps the owner's settings readable. */
