@@ -149,7 +149,8 @@ const budgets = {
   // 2003 -> 2013: activity share links, the lazy shared-row dialog and the link icon measure 2012.1 KiB.
   // 2013 -> 2021: community items' dialogs and Croptop calls, a lazy chunk.
   // 2021 -> 2026: multi-chain community item posting via Relayr in the lazy modal chunk.
-  allScripts: 2026 * KIB,
+  // 2026 -> 2028: full SplitsEditor routing for community posts in the lazy modal chunk (measured 2026.5 KiB).
+  allScripts: 2028 * KIB,
   largestChunk: 400 * KIB,
   // The pay review's project notice box and the overlapped chain icons on the activity filter measured
   // 20.0 KiB locally and just over it in Linux CI.

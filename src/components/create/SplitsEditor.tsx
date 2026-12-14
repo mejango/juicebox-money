@@ -197,6 +197,7 @@ export function SplitsEditor({
   allowCaller = false,
   ownerMustSendPayouts = false,
   remainderTo,
+  maxPercent = 100,
 }: {
   splits: DraftSplit[]
   onChange: (splits: DraftSplit[]) => void
@@ -232,6 +233,8 @@ export function SplitsEditor({
   ownerMustSendPayouts?: boolean
   /** Who gets the share no row claims (percent mode): shown as a fixed last row. */
   remainderTo?: { name: string; detail: string; lost?: boolean }
+  /** Maximum total percentage allowed across all rows in percent mode (default 100). */
+  maxPercent?: number
 }) {
   const update = (id: string, patch: Partial<DraftSplit>) => {
     onChange(splits.map(s => (s.id === id ? { ...s, ...patch } : s)))
@@ -248,6 +251,8 @@ export function SplitsEditor({
         (mode === 'amount' && !!split.perChainAmount[id]?.trim()) ||
         !!split.callerOn?.includes(id),
     )
+  const cap = Math.max(0, maxPercent)
+  const overCap = Math.round((total / 100) * 1e9) > Math.round((cap / 100) * 1e9)
   const remainder = Number((100 - total).toFixed(6))
   // The market hook is not deployed everywhere (OP Sepolia has none). A reserved split
   // pointing at a codeless address reverts split processing, so the preset is withheld
@@ -696,6 +701,7 @@ export function SplitsEditor({
                                 }
                                 disabled={disabled}
                                 chainIds={[chainId]}
+                                ariaLabel={`Project ID on ${chainName(chainId)}`}
                                 className="w-24"
                               />
                               <AddressField
@@ -746,17 +752,19 @@ export function SplitsEditor({
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
         <AddButton
           onClick={() => onChange([...splits, newDraftSplit()])}
-          disabled={disabled}
+          disabled={disabled || (mode === 'percent' && cap === 0)}
         >
           {addLabel}
         </AddButton>
         {splits.length > 0 ? (
           mode === 'percent' ? (
             <span
-              className={`text-xs tabular-nums ${total > 100 ? 'font-medium text-red-600' : 'text-smoke-700'}`}
+              className={`text-xs tabular-nums ${overCap ? 'font-medium text-red-600' : 'text-smoke-700'}`}
             >
-              {total > 100 ? (
-                `${total}% — over 100%`
+              {overCap ? (
+                cap < 100
+                  ? `${total}% — over the ${cap}% limit`
+                  : `${total}% — over 100%`
               ) : total < 100 ? (
                 <Piped
                   text={remainderTo

@@ -214,6 +214,7 @@ export function ProjectIdField({
   disabled,
   chainIds,
   className = '',
+  ariaLabel = 'Project id',
 }: {
   value: string
   onChange: (value: string) => void
@@ -221,6 +222,7 @@ export function ProjectIdField({
   /** Selected chains to resolve on (project ids can differ per chain). */
   chainIds: readonly number[]
   className?: string
+  ariaLabel?: string
 }) {
   const [note, setNote] = useState<Note | null>(null)
   const noteId = useId()
@@ -295,7 +297,7 @@ export function ProjectIdField({
         onChange={e => onChange(e.target.value.trim().slice(0, 11))}
         disabled={disabled}
         placeholder="#12"
-        aria-label="Project id"
+        aria-label={ariaLabel}
         aria-invalid={note?.kind === 'bad'}
         aria-describedby={note ? noteId : undefined}
         className={`input-well min-h-[44px] w-full px-3 text-sm tabular-nums disabled:opacity-60 ${

@@ -44,7 +44,12 @@ vi.mock('wagmi', async original => ({
   useConfig: () => ({}),
   usePublicClient: () => ({}),
 }))
-vi.mock('wagmi/actions', () => ({ getPublicClient: () => ({}) }))
+vi.mock('wagmi/actions', () => ({
+  getPublicClient: () => ({
+    getCode: vi.fn().mockResolvedValue('0x1234'),
+    readContract: vi.fn().mockResolvedValue('0x5555555555555555555555555555555555555555'),
+  }),
+}))
 vi.mock('@/hooks/useWallet', () => ({ useWallet: () => mocks.wallet }))
 vi.mock('@/hooks/useReviewedAction', () => ({
   reviewedCall: (request: Record<string, unknown>, extra?: Record<string, unknown>) => ({ ...request, ...extra }),
@@ -464,6 +469,110 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
     const batchArg = mocks.batchRun.mock.calls[0][0] as { calls: { chainId: number; value: bigint; gas: bigint }[] }
     expect(batchArg.calls.map(c => c.chainId)).toEqual([1, 8453])
     expect(batchArg.calls.every(c => c.value === 5_250_000_000_000_000n && c.gas === 900_000n)).toBe(true)
+  })
+
+  it('routes community post splits to another Juicebox project with per-chain project ID overrides and enforces shop split cap', async () => {
+    const baseHook = '0x8888888888888888888888888888888888888888' as Address
+    const beneficiary = '0x4444444444444444444444444444444444444444' as Address
+    const cappedStatus: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: true,
+      configured: true,
+      open: true,
+      minimumPrice: 1n,
+      minimumTotalSupply: 1,
+      maximumTotalSupply: 100,
+      maximumSplitPercent: 400_000_000, // 40% cap
+      viewerCanConfigure: false,
+      viewerCanGrant: false,
+    }
+    mocks.resolveCommunityPostChains.mockResolvedValue({
+      targets: [
+        { chainId: 1, projectId: 13, hook: HOOK, pricing: SHOP.pricing, preventOverspending: false, status: cappedStatus },
+        { chainId: 8453, projectId: 42, hook: baseHook, pricing: SHOP.pricing, preventOverspending: false, status: cappedStatus },
+      ],
+      unavailable: [],
+    })
+    mocks.readCommunityStatus.mockResolvedValue(cappedStatus)
+    mocks.quotePost.mockResolvedValue({
+      price: 5_000_000_000_000_000n,
+      fee: 250_000_000_000_000n,
+      value: 5_250_000_000_000_000n,
+    })
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <PostCommunityItemModal
+            shop={SHOP}
+            status={cappedStatus}
+            preventOverspending={false}
+            chains={[[1, 13], [8453, 42]]}
+            onClose={() => {}}
+          />
+        </QueryClientProvider>,
+      )
+    })
+
+    await vi.waitFor(() => expect(host.textContent).toContain('All open chains'))
+    const allBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('All open chains'))!
+    await act(async () => { allBtn.click() })
+
+    // Fill media, name, price.
+    const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['png'], 'art.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [file], configurable: true })
+    await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })) })
+    const nameInput = host.querySelector<HTMLInputElement>('input[aria-label="Item name"]')!
+    const priceInput = host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!
+    await act(async () => {
+      setInputValue(nameInput, 'Project Split Sticker')
+      setInputValue(priceInput, '0.005')
+    })
+
+    // Add a Project split row routed to project #1 on Ethereum, #77 on Base.
+    const addRecipientBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Add a recipient'))!
+    await act(async () => { addRecipientBtn.click() })
+
+    const typeSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Recipient type"]')!
+    await act(async () => {
+      typeSelect.value = 'project'
+      typeSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const pctInput = host.querySelector<HTMLInputElement>('input[aria-label="Percent"]')!
+    const projectIdInput = host.querySelector<HTMLInputElement>('input[aria-label="Project id"]')!
+    const benefInput = host.querySelector<HTMLInputElement>('input[aria-label="Token beneficiary"]')!
+    await act(async () => {
+      setInputValue(pctInput, '50') // exceeds 40% cap
+      setInputValue(projectIdInput, '1')
+      setInputValue(benefInput, beneficiary)
+    })
+    const reviewBtn = () => [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Review')!
+    await act(async () => { reviewBtn().click() })
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Sale splits can be up to 40%.')
+
+    // Reduce to 25% and set per-chain project ID override on Base (#77).
+    await act(async () => { setInputValue(pctInput, '25') })
+    const perChainBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Set per chain'))!
+    await act(async () => { perChainBtn.click() })
+    const baseProjectInput = host.querySelector<HTMLInputElement>('input[aria-label="Project ID on Base"]')!
+    await act(async () => { setInputValue(baseProjectInput, '77') })
+
+    await act(async () => { reviewBtn().click() })
+    await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
+
+    const batchArg = mocks.batchRun.mock.calls[0][0] as {
+      calls: { chainId: number; args: [Address, readonly { splitPercent: number; splits: readonly { percent: number; projectId: bigint; beneficiary: Address; lockedUntil: number }[] }[]] }[]
+    }
+    expect(batchArg.calls).toHaveLength(2)
+    const ethPost = batchArg.calls.find(c => c.chainId === 1)!.args[1][0]
+    const basePost = batchArg.calls.find(c => c.chainId === 8453)!.args[1][0]
+    expect(ethPost.splitPercent).toBe(250_000_000)
+    expect(ethPost.splits).toHaveLength(1)
+    expect(ethPost.splits[0]).toMatchObject({ percent: 1_000_000_000, projectId: 1n, beneficiary, lockedUntil: 2 ** 48 - 1 })
+    expect(basePost.splitPercent).toBe(250_000_000)
+    expect(basePost.splits[0]).toMatchObject({ percent: 1_000_000_000, projectId: 77n, beneficiary, lockedUntil: 2 ** 48 - 1 })
   })
 })
 
