@@ -87,7 +87,8 @@ const routes = [
   // 554 -> 554.5: the header's Share and audit actions measure whether they fit side by side (554.1 KiB).
   // 554.5 -> 555.5: Signal mode and the note's picture field (555.2 KiB).
   // 555.5 -> 558: each feed row's share link and the link icon measure 557.7 KiB.
-  { route: '/[urn]', path: '/eth:1', kib: 558, text: 'Browser Fixture Project' },
+  // 558 -> 558.5: the shop strip's community row and the Shop tab's community section.
+  { route: '/[urn]', path: '/eth:1', kib: 558.5, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.
@@ -145,7 +146,8 @@ const budgets = {
   // 2000 -> 2001.5: per-wallet WalletConnect links, the in-app browser notice and sign-in failure events measure 2000.8 KiB.
   // 2001.5 -> 2003: Signal mode and the note's picture field measure 2002.2 KiB.
   // 2003 -> 2013: activity share links, the lazy shared-row dialog and the link icon measure 2012.1 KiB.
-  allScripts: 2013 * KIB,
+  // 2013 -> 2021: community items' dialogs and Croptop calls, a lazy chunk.
+  allScripts: 2021 * KIB,
   largestChunk: 400 * KIB,
   // The pay review's project notice box and the overlapped chain icons on the activity filter measured
   // 20.0 KiB locally and just over it in Linux CI.

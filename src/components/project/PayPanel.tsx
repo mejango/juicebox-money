@@ -114,6 +114,7 @@ import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 import { memoWithMedia } from '@/lib/memo-media'
+import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
@@ -204,6 +205,8 @@ type ReviewedPayment = {
   token: Address;
   cartKey: string;
   additionalPayment?: string;
+  /** Sale-share disclosure when any bought item routes a percentage away from the project. */
+  itemSplitNote?: { label: string; value: string };
   /** The collection the reviewed items mint from, or null for a payment that buys none. */
   collection: Address | null;
   metadata: Hex | undefined;
@@ -290,8 +293,10 @@ type ShopInfo = {
   idTarget: Address;
   pricing: Shop["pricing"];
   tiers: {
+    category: number;
     id: number;
     price: bigint;
+    splitPercent: number;
     discountPercent: number;
     remaining: number;
     publicRemaining: number;
@@ -312,6 +317,8 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
     tiers: shop.tiers.filter(tier => tier.initial > 0).map(tier => ({
       id: tier.id,
       price: tier.price,
+      category: tier.category,
+      splitPercent: tier.splitPercent,
       discountPercent: tier.discountPercent,
       remaining: tier.remaining,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
@@ -872,6 +879,8 @@ export function PayPanel({
             cap: tier ? (tier.unlimited ? 99 : tier.remaining) : quantity,
             // A kept item with no live tier here has no price to show.
             price: tier && shop ? shopPriceLabel(tier, shop.pricing) : undefined,
+            category: tier?.category ?? 0,
+            splitPercent: tier?.splitPercent ?? 0,
           };
         })
         .sort((a, b) => a.tierId - b.tierId),
@@ -1446,6 +1455,18 @@ export function PayPanel({
       return;
     }
     if (!actions.length) return;
+    const splitRows = mode === "pay" && checkoutCollection && amountRaw > 0n ? selectedCartRows.filter(row => row.splitPercent > 0) : [];
+    const itemSplitNote = splitRows.length > 0
+      ? {
+          label: splitRows.every(row => row.category === COMMUNITY_CATEGORY) ? "Poster share" : "Item split",
+          value: splitRows.map(row => {
+            const share = `${+(row.splitPercent / 1e7).toFixed(2)}%`;
+            const dest = row.category === COMMUNITY_CATEGORY ? "the item’s split recipient" : "item recipients";
+            const basis = shopCreditApplied > 0n ? "up to " + share + " of the fresh payment" : share + (splitRows.length === 1 && selectedCartRows.length === 1 ? " of the sale" : ` of ${row.name}`);
+            return `${basis} goes to ${dest}`;
+          }).join(", "),
+        }
+      : undefined;
     dispatchSequence({
       type: "prepared",
       actions,
@@ -1460,7 +1481,7 @@ export function PayPanel({
         },
         amountRaw, minReturned, minimumBasis: mode === "pay" ? prepared?.minimumBasis : undefined,
         account: address, mode, terminal: terminalAddress, token: context.token,
-        cartKey, additionalPayment, collection: mode === "pay" ? checkoutCollection : null,
+        cartKey, additionalPayment, itemSplitNote, collection: mode === "pay" ? checkoutCollection : null,
         metadata: mode === "pay" ? prepared?.metadata : undefined, payment: paymentInputs,
         slippageBps: slippageBps !== undefined ? BigInt(slippageBps) : PAY_DEFAULT_SLIPPAGE_BPS,
         quoteFailed: mode === "pay" && !!prepared?.quoteFailed,
@@ -1496,6 +1517,7 @@ export function PayPanel({
     ...(mode === "pay" && sequenceSummary
       ? [{ label: reviewedReturnLabel, value: `${formatTokenMinimum(sequenceSummary.minReturned)} ${projectTokenLabel}`, strong: true }]
       : []),
+    ...(sequenceSummary?.itemSplitNote ? [sequenceSummary.itemSplitNote] : []),
     ...(sequenceSummary ? [{ label: "Beneficiary", value: sequenceSummary.account, mono: true }] : []),
     // The note reads as written, with its picture, never as the link the memo carries.
     ...(sentMemo ? [{ label: "Note", value: memo.trim(), ...(media?.uri ? { image: media.preview } : {}) }] : []),
@@ -1890,6 +1912,35 @@ export function PayPanel({
     </p>
   ) : null;
 
+  // The owner's items lead; items the community added follow in a row of their own.
+  const shopRows = splitCommunityTiers(shop?.tiers ?? []);
+  const shopCard = (tier: (typeof shopRows.own)[number]) => {
+                // Items chosen in another collection are not these, whatever IDs they share.
+                const qty = cartHere ? cart[tier.id] ?? 0 : 0;
+                const soldOut = !tier.unlimited && tier.remaining === 0;
+                const cap = tier.unlimited ? 99 : tier.remaining;
+                const item = {
+                  tierId: tier.id,
+                  name: tier.name ?? undefined,
+                  image: tier.image ?? undefined,
+                };
+                return (
+                  <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
+                    priceLabel={shopPriceLabel(tier, shop!.pricing)}
+                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
+                    onSelect={() => {
+                      if (!canAddNft) return;
+                      if (mode !== "pay") {
+                        // A balance deposit's digits do not belong to the item purchase.
+                        setAmount("");
+                        setDebouncedAmount("");
+                        setMode("pay");
+                      }
+                      setQuantity(tier.id, 1, item, shop!.hook);
+                    }} />
+                );
+  };
+
   return (
     <div className="-mt-3">
       {hasShopItems ? (
@@ -1907,34 +1958,19 @@ export function PayPanel({
                 See all
               </button>
             </div>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
-              {shop.tiers.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier) => {
-                // Items chosen in another collection are not these, whatever IDs they share.
-                const qty = cartHere ? cart[tier.id] ?? 0 : 0;
-                const soldOut = !tier.unlimited && tier.remaining === 0;
-                const cap = tier.unlimited ? 99 : tier.remaining;
-                const item = {
-                  tierId: tier.id,
-                  name: tier.name ?? undefined,
-                  image: tier.image ?? undefined,
-                };
-                return (
-                  <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
-                    priceLabel={shopPriceLabel(tier, shop.pricing)}
-                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
-                    onSelect={() => {
-                      if (!canAddNft) return;
-                      if (mode !== "pay") {
-                        // A balance deposit's digits do not belong to the item purchase.
-                        setAmount("");
-                        setDebouncedAmount("");
-                        setMode("pay");
-                      }
-                      setQuantity(tier.id, 1, item, shop.hook);
-                    }} />
-                );
-              })}
-            </div>
+            {shopRows.own.length > 0 ? (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
+                {shopRows.own.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+              </div>
+            ) : null}
+            {shopRows.community.length > 0 ? (
+              <>
+                <h3 className="mt-1 text-sm font-medium text-smoke-700">Community</h3>
+                <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
+                  {shopRows.community.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+                </div>
+              </>
+            ) : null}
           </section>
         </OverviewShopPreview>
       ) : null}

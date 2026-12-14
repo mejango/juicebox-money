@@ -189,13 +189,13 @@ const contextFor = (token: 'native' | 'erc20') =>
     : { token: USDC, decimals: 6, currency: 909516616, symbol: 'USDC', terminal: TERMINAL, viaRouter: false }
 
 /** A shop as the Shop tab's reader returns it, from the fields a checkout reads. */
-function inventoryOf(shop: { hook: Address; idTarget: Address; pricingCurrency: number; pricingDecimals: number; tiers: { id: number; price: bigint; discountPercent: number; remaining: number; initial: number; cantBuyWithCredits: boolean }[] } | null) {
+function inventoryOf(shop: { hook: Address; idTarget: Address; pricingCurrency: number; pricingDecimals: number; tiers: { id: number; price: bigint; discountPercent: number; remaining: number; initial: number; cantBuyWithCredits: boolean; category?: number; splitPercent?: number }[] } | null) {
   return {
     isSuccess: true, isError: false, refetch: vi.fn(),
     data: shop && {
       protocol: 'jb721', hook: shop.hook, idTarget: shop.idTarget, cashOutEnabled: false, transfersPaused: null, transferPauseByStage: null, configFlags: null,
       pricing: { currency: shop.pricingCurrency, decimals: shop.pricingDecimals, symbol: 'ETH' },
-      tiers: shop.tiers.map(tier => ({ ...tier, category: 1, reserveFrequency: 0, votingUnits: 0n, splitPercent: 0, encodedIpfsUri: `0x${'0'.repeat(64)}`, resolvedUri: '', flags: { cantBuyWithCredits: tier.cantBuyWithCredits } })),
+      tiers: shop.tiers.map(tier => ({ category: 1, reserveFrequency: 0, votingUnits: 0n, splitPercent: 0, encodedIpfsUri: `0x${'0'.repeat(64)}`, resolvedUri: '', ...tier, flags: { cantBuyWithCredits: tier.cantBuyWithCredits } })),
     },
   }
 }
@@ -2632,6 +2632,26 @@ describe('NFT purchases and the active collection', () => {
     expect(request.args[2]).toBe(25n * 10n ** 14n)
     expect(request.value).toBe(25n * 10n ** 14n)
     expect(request.args[6]).toBe(OTHER_METADATA)
+  })
+
+  it('mentions the poster share in both the progress summary and review when buying a community item with a split', async () => {
+    const inventory = inventoryOf({
+      hook: COLLECTION, idTarget: COLLECTION, pricingCurrency: 61166, pricingDecimals: 18,
+      tiers: [{ ...hat, id: 9, category: 100, splitPercent: 250_000_000, price: 5n * 10n ** 15n }],
+    })
+    m.queries.nativeInventory = { ...inventory, data: { ...inventory.data, configFlags: { preventOverspending: false } } }
+    m.queries.shopMedia = { data: { 9: { name: 'Sunset Poster', image: '/hat.svg' } } }
+    m.prepareUserPay = vi.fn(async (_client: unknown, args: { tiers?: unknown }) => ({
+      ...PREPARED, metadata: args.tiers ? OTHER_METADATA : PREPARED.metadata,
+    })) as never
+    await mount()
+    await act(async () => cart.setQuantity(9, 1, { tierId: 9, name: 'Sunset Poster', image: '/hat.svg' }, COLLECTION))
+    await waitUntil(() => tierCalls().some(args => !!args.tiers) && !button('Pay').disabled)
+    await click('Pay')
+    await vi.waitFor(() => expect(host.querySelector('[data-row="Poster share"]')?.textContent).toBe('25% of the sale goes to the item’s split recipient'))
+    await confirmReview()
+    const [reviewed] = wallet.requestReview.mock.calls.at(-1) as unknown as [{ context: { label: string; value: string }[] }]
+    expect(reviewed.context.find(row => row.label === 'Poster share')?.value).toBe('25% of the sale goes to the item’s split recipient')
   })
 
   it('keeps a cart-only quote visible as an estimate until the exact mint metadata is prepared', async () => {

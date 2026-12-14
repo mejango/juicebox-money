@@ -53,6 +53,8 @@ import {
   ModalDialog,
   ModalShell,
 } from '@/components/ui/ModalShell'
+import { CommunityShopSection } from './CommunityShopSection'
+import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -257,23 +259,24 @@ export function ShopTab({
   const media = useShop721Media(chainId, shop)
   const mediaById = media.data
 
+  // Items the community added sit apart from the shop's own, in their own section.
+  const shopRows = useMemo(() => splitCommunityTiers(shop?.tiers ?? []), [shop])
   const categories = useMemo(
-    () => shopCategories(shop?.tiers ?? [], mediaById),
-    [shop, mediaById],
+    () => shopCategories(shopRows.own, mediaById),
+    [shopRows, mediaById],
   )
   const categoryChips = useMemo(
-    () => shopCategoryChips(shop?.tiers ?? [], mediaById, media.hasFailures),
-    [shop, mediaById, media.hasFailures],
+    () => shopCategoryChips(shopRows.own, mediaById, media.hasFailures),
+    [shopRows, mediaById, media.hasFailures],
   )
   // A chip can leave as metadata arrives; its filter must not strand the grid on hidden items.
   const activeCategory = categoryChips.some(chip => chip.id === category) ? category : null
 
   const visibleTiers = useMemo(() => {
-    if (!shop) return []
     return activeCategory === null
-      ? shop.tiers
-      : shop.tiers.filter(tier => tier.category === activeCategory)
-  }, [shop, activeCategory])
+      ? shopRows.own
+      : shopRows.own.filter(tier => tier.category === activeCategory)
+  }, [shopRows, activeCategory])
   const detailTier = linked && shop?.hook.toLowerCase() === linked.collection
     ? shop.tiers.find(tier => tier.id === linked.tierId)
     : undefined
@@ -433,7 +436,7 @@ export function ShopTab({
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
-        {shop.tiers.length > 0 ? addItemsButton : null}
+        {shopRows.own.length > 0 || shopRows.community.length > 0 ? addItemsButton : null}
         {addManagerLink}
       </div>
       {addManagerOpen ? (
@@ -447,15 +450,17 @@ export function ShopTab({
         </p>
       ) : null}
 
-      {shop.tiers.length === 0 ? (
-        <div className="card p-5">
-          <div>
-            <p className="text-sm leading-relaxed text-smoke-700">
-              No items in the shop yet.
-            </p>
-            <div className="mt-2">{addItemsButton}</div>
+      {shopRows.own.length === 0 ? (
+        shopRows.community.length === 0 ? (
+          <div className="card p-5">
+            <div>
+              <p className="text-sm leading-relaxed text-smoke-700">
+                No items in the shop yet.
+              </p>
+              <div className="mt-2">{addItemsButton}</div>
+            </div>
           </div>
-        </div>
+        ) : null
       ) : (
         <>
           {categoryChips.length > 0 ? (
@@ -498,6 +503,28 @@ export function ShopTab({
           </div>
         </>
       )}
+
+      <CommunityShopSection
+        chainId={chainId}
+        projectId={projectId}
+        isRevnet={isRevnet}
+        canPost={purchaseStatus === 'active'}
+        shop={{ hook: shop.hook, pricing: shop.pricing, preventOverspending: !!shop.configFlags?.preventOverspending }}
+        tiers={shopRows.community}
+        viewer={address}
+        renderTier={tier => (
+          <TierCard
+            key={tier.id}
+            tier={tier}
+            media={mediaById?.[tier.id]}
+            collection={shop.hook}
+            canAdd={canAdd}
+            pricing={shop.pricing}
+            transfersPaused={shop.transfersPaused && !!tier.flags?.transfersPausable}
+            href={shopItemHref(chainId, projectId, shop.hook, tier.id)}
+          />
+        )}
+      />
 
       <div className="card p-5">
         <span className="field-label">Collection</span>
@@ -994,6 +1021,8 @@ function ShopCustomers({
         <RedeemShopItemsModal
           targets={redeemTargets}
           names={names}
+          namesChainId={chainId}
+          chainLocalTierIds={primaryShop.tiers.filter(tier => tier.category === COMMUNITY_CATEGORY).map(tier => tier.id)}
           onClose={() => setRedeemTargets(null)}
         />
       ) : null}
@@ -1667,9 +1696,11 @@ function TierDetailModal({
     : []
 
   const [sharing, setSharing] = useState(false)
+  const isCommunity = tier.category === COMMUNITY_CATEGORY
 
   const supply = useKeptQuery({
     queryKey: ['shopTierSupply', chains, isRevnet, tier.id],
+    enabled: !isCommunity,
     meta: PERSIST,
     staleTime: 30_000,
     retry: 1,
@@ -1803,9 +1834,21 @@ function TierDetailModal({
             </div>
 
             <div className="mt-6 border-t border-smoke-200 pt-4">
-              <p className="field-label">Supply by chain</p>
+              <p className="field-label">{isCommunity ? 'Supply' : 'Supply by chain'}</p>
               <div className="mt-2 space-y-2">
-                {supply.isLoading ? (
+                {isCommunity ? (
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-smoke-700">
+                      <ChainIcon chainId={chainId} size={17} />
+                      {chainName(chainId)}
+                    </span>
+                    <span className="tabular-nums text-ink">
+                      {tier.initial >= TIER_UNLIMITED_SUPPLY
+                        ? 'Unlimited'
+                        : `${tier.remaining.toLocaleString('en-US')} / ${tier.initial.toLocaleString('en-US')} left`}
+                    </span>
+                  </div>
+                ) : supply.isLoading ? (
                   <SkeletonTable rows={Math.max(chains.length, 2)} columns={2} />
                 ) : (
                   supply.data?.map(row => (

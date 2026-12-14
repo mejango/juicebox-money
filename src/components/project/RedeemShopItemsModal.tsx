@@ -96,12 +96,18 @@ const isFeelessForAbi = [
 export function RedeemShopItemsModal({
   targets,
   names,
+  namesChainId,
+  chainLocalTierIds,
   onClose,
 }: {
   targets: RedeemableShopTarget[]
   names: Record<number, string>
+  /** Chain that `names` came from; community (chain-local) tier names only apply on that chain. */
+  namesChainId?: JBChainId
+  chainLocalTierIds?: readonly number[]
   onClose: () => void
 }) {
+  const localTiers = useMemo(() => new Set(chainLocalTierIds ?? []), [chainLocalTierIds])
   const config = useConfig()
   const queryClient = useQueryClient()
   const { isConnected, address, openSignIn } = useWallet()
@@ -432,6 +438,10 @@ export function RedeemShopItemsModal({
     return [...byTier.entries()].sort((a, b) => a[0] - b[0])
   }, [target.items])
 
+  const tierName = (tierId: number) =>
+    namesChainId !== undefined && selectedChainId !== namesChainId && localTiers.has(tierId)
+      ? `Item #${tierId}`
+      : names[tierId] ?? `Item #${tierId}`
   const txUrl = tx.hash ? etherscanTxUrl(selectedChainId, tx.hash) : null
   const itemsSummary = groups
     .map(([tierId, items]) => [
@@ -439,7 +449,7 @@ export function RedeemShopItemsModal({
       items.filter(item => selected.has(item.tokenId)).length,
     ])
     .filter(([, count]) => count > 0)
-    .map(([tierId, count]) => `${count} × ${names[tierId] ?? `Item #${tierId}`}`)
+    .map(([tierId, count]) => `${count} × ${tierName(tierId)}`)
     .join(', ')
 
   return (
@@ -487,7 +497,7 @@ export function RedeemShopItemsModal({
           {groups.map(([tierId, items]) => (
             <div key={tierId} className="py-2 first:pt-0 last:pb-0">
               <p className="text-[11px] font-medium uppercase tracking-wide text-smoke-500">
-                {names[tierId] ?? `Item #${tierId}`} ({items.length})
+                {tierName(tierId)} ({items.length})
               </p>
               <div className="mt-1 space-y-1">
                 {items.map(item => (
