@@ -421,6 +421,12 @@ function Row({
   const firstMint = actions.findIndex(action => isValidElement(action) && action.type === ItemMintAction)
   const alsoOn = (chains ?? []).filter(chain => chain.chainId !== event.chainId)
   const [sharing, setSharing] = useState(false)
+  // Match activity-preview.server.ts: any mintNftEvent in the row leads the share card with "Bought".
+  const purchasedMints = group.flatMap(entry =>
+    entry.mintNftEvent?.hook
+      ? [{ hook: entry.mintNftEvent.hook, tierId: Number(entry.mintNftEvent.tierId) }]
+      : [],
+  )
   const shareTitle = activityTitleText({ amountUsd, amountToken, direction, kind, headline }) ?? 'Activity'
 
   return (
@@ -512,7 +518,8 @@ function Row({
       </div>
       {sharing && project ? (
         <ActivityShare projectChainId={project.chainId} projectId={project.projectId} chainId={event.chainId}
-          txHash={event.txHash} title={shareTitle} onClose={() => setSharing(false)} />
+          txHash={event.txHash} title={shareTitle} eventProjectId={event.projectId} isRevnet={isRevnet}
+          purchasedMints={purchasedMints.length ? purchasedMints : undefined} onClose={() => setSharing(false)} />
       ) : null}
     </li>
   )
