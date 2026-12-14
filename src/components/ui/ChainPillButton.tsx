@@ -30,7 +30,7 @@ export function ChainPillButton({
 }) {
   const base =
     size === 'lg'
-      ? 'inline-flex min-h-[48px] items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40'
+      ? 'inline-flex min-h-[48px] items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40'
       : 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:opacity-40'
   return (
     <button

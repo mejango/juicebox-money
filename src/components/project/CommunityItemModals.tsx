@@ -3,7 +3,7 @@
 import { cidV0ToBytes32, type JBChainId } from '@bananapus/nana-sdk-core'
 import { ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { encodeFunctionData, formatUnits, isAddressEqual, type Address, type Hex, type PublicClient } from 'viem'
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
@@ -31,7 +31,8 @@ import {
   quotePost,
   readCommunityStatus,
   readPostedTierId,
-  resolveCommunityPostTargets,
+  resolveCommunityPostChains,
+  type CommunityPostChainUnavailable,
   type CommunityPostTarget,
   type PostQuote,
 } from '@/lib/community-items-calls'
@@ -40,7 +41,7 @@ import { exactUnits, formatTokenAmount } from '@/lib/format'
 import { jbCenterIpfs } from '@/lib/jbcenter-ipfs'
 import { loadProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 import { isSafeConnection } from '@/lib/safe-connector'
-import { pinItemMedia } from '@/lib/store-items'
+import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
 import { chainName } from '@/lib/urn'
 import { captureWalletContext } from '@/lib/wallet-context'
 import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
@@ -121,12 +122,18 @@ export function PostCommunityItemModal({
     [chainId, projectId, hook, pricing, preventOverspending, status],
   )
   const safeConnected = isSafeConnection(wagmiConfig)
+  const linkedChainIds = useMemo(() => {
+    const ids = new Set<JBChainId>([chainId])
+    for (const [cid] of chains ?? []) ids.add(cid as JBChainId)
+    return [...ids].sort(byChainOrder)
+  }, [chains, chainId])
   const linkedKey = useMemo(() => (chains ?? []).map(([cid, pid]) => `${cid}:${pid}`).join(','), [chains])
-  const { data: resolvedTargets = [currentTarget] } = useQuery({
+  const hasPeerChains = linkedChainIds.length > 1
+  const { data: resolvedChains, isPending: loadingPeers } = useQuery({
     queryKey: [COMMUNITY_STATUS_KEY, 'post-targets', chainId, projectId, hook, linkedKey, isRevnet],
-    enabled: !safeConnected && (chains?.length ?? 0) > 1,
+    enabled: !safeConnected && hasPeerChains,
     staleTime: 60_000,
-    queryFn: () => resolveCommunityPostTargets(
+    queryFn: () => resolveCommunityPostChains(
       chains ?? [],
       currentTarget,
       isRevnet,
@@ -134,9 +141,15 @@ export function PostCommunityItemModal({
     ),
   })
   const availableTargets = useMemo(
-    () => (safeConnected ? [currentTarget] : resolvedTargets),
-    [safeConnected, currentTarget, resolvedTargets],
+    () => (safeConnected ? [currentTarget] : (resolvedChains?.targets ?? [currentTarget])),
+    [safeConnected, currentTarget, resolvedChains],
   )
+  const unavailableByChain = useMemo(() => {
+    const map = new Map<JBChainId, CommunityPostChainUnavailable['reason']>()
+    for (const entry of resolvedChains?.unavailable ?? []) map.set(entry.chainId, entry.reason)
+    return map
+  }, [resolvedChains])
+  const checkingPeers = !safeConnected && hasPeerChains && loadingPeers && !resolvedChains
   const [selectedChains, setSelectedChains] = useState<JBChainId[]>([chainId])
   const chosenTargets = useMemo(
     () => availableTargets.filter(target => selectedChains.includes(target.chainId)),
@@ -179,6 +192,11 @@ export function PostCommunityItemModal({
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
+  // Safe wallets post one chain at a time; reconcile selection if a Safe connects after picking peers.
+  useEffect(() => {
+    if (safeConnected) setSelectedChains([chainId])
+  }, [safeConnected, chainId])
+
   // Load any pending multi-chain community post batch on open so partial completion can always resume.
   useEffect(() => {
     if (review || batch || busy) return
@@ -206,10 +224,11 @@ export function PostCommunityItemModal({
     setMessage(null)
   }
 
+  const hasStaleSelection = selectedChains.some(id => !availableTargets.some(target => target.chainId === id))
   const allOpenSelected = availableTargets.length > 1 && availableTargets.every(target => selectedChains.includes(target.chainId))
   const toggleAllChains = () => {
     if (busy || review || pendingSaved) return
-    setSelectedChains(allOpenSelected ? [chainId] : availableTargets.map(target => target.chainId))
+    setSelectedChains(allOpenSelected || hasStaleSelection ? [chainId] : availableTargets.map(target => target.chainId))
     setMessage(null)
   }
 
@@ -234,7 +253,7 @@ export function PostCommunityItemModal({
       setMessage('The selected chains have incompatible supply rules. Choose a smaller set of chains.')
       return
     }
-    if (!file) { setMessage('Choose a picture.'); return }
+    if (!file) { setMessage('Choose media.'); return }
     if (!name.trim()) { setMessage('Name the item.'); return }
     let parsed: bigint
     try { parsed = exactUnits(price.trim(), pricing.decimals) } catch { setMessage('Enter a price.'); return }
@@ -299,7 +318,7 @@ export function PostCommunityItemModal({
       throw new ReviewLineError(`The shop on ${chainName(targetChainId)} changed its rules for community items. Review again.`)
     }
     if (await readPostedTierId(liveClient, entry.hook, entry.encodedIpfsUri)) {
-      throw new ReviewLineError(`This exact item is already in the shop on ${chainName(targetChainId)}. Change its name or picture.`)
+      throw new ReviewLineError(`This exact item is already in the shop on ${chainName(targetChainId)}. Change its name or media.`)
     }
     const liveQuote = await quotePost(liveClient, {
       chainId: targetChainId,
@@ -328,7 +347,7 @@ export function PostCommunityItemModal({
 
     const pinAndCheck = async () => {
       if (!pinned.current) {
-        setMessage('Uploading the picture…')
+        setMessage('Uploading media…')
         const media = await pinItemMedia(file!)
         const isImage = media.type.startsWith('image/')
         const metadata = await jbCenterIpfs.pinJson({
@@ -345,8 +364,8 @@ export function PostCommunityItemModal({
       await Promise.all(review!.entries.map(async ({ target }) => {
         if (await readPostedTierId(clientForChain(target.chainId), target.hook, pinned.current!)) {
           throw new Error(review!.entries.length > 1
-            ? `This exact item is already in the shop on ${chainName(target.chainId)}. Change its name or picture.`
-            : 'This exact item is already in the shop. Change its name or picture.')
+            ? `This exact item is already in the shop on ${chainName(target.chainId)}. Change its name or media.`
+            : 'This exact item is already in the shop. Change its name or media.')
         }
       }))
     }
@@ -369,7 +388,7 @@ export function PostCommunityItemModal({
         })
       } catch (error) {
         setMessage(null)
-        setFailure(shortError(error, 'Could not upload the picture.'))
+        setFailure(shortError(error, 'Could not upload media.'))
         return
       } finally {
         setUploading(false)
@@ -507,11 +526,50 @@ export function PostCommunityItemModal({
     }
   }
 
+  const handleMediaChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const chosen = event.target.files?.[0] ?? null
+    if (!chosen) {
+      setFile(null)
+      setPreview(null)
+      setMessage(null)
+      return
+    }
+    if (chosen.size === 0) {
+      event.target.value = ''
+      setFile(null)
+      setPreview(null)
+      setMessage('This file is empty. Choose another file.')
+      return
+    }
+    if (!mediaAllowed(chosen)) {
+      event.target.value = ''
+      setFile(null)
+      setPreview(null)
+      setMessage('Choose an image, video, audio, PDF, or text file.')
+      return
+    }
+    if (chosen.size > MAX_MEDIA_BYTES) {
+      event.target.value = ''
+      setFile(null)
+      setPreview(null)
+      setMessage(`Media must be ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB or smaller.`)
+      return
+    }
+    setFile(chosen)
+    setPreview(chosen.type.startsWith('image/') ? URL.createObjectURL(chosen) : null)
+    setMessage(null)
+  }
+
+  const closedChains = (resolvedChains?.unavailable ?? []).filter(entry => entry.reason === 'closed').map(entry => chainName(entry.chainId))
+  const noShopChains = (resolvedChains?.unavailable ?? []).filter(entry => entry.reason === 'no-shop').map(entry => chainName(entry.chainId))
+  const incompatibleChains = (resolvedChains?.unavailable ?? []).filter(entry => entry.reason === 'incompatible').map(entry => chainName(entry.chainId))
+  const unreadableChains = (resolvedChains?.unavailable ?? []).filter(entry => entry.reason === 'unavailable').map(entry => chainName(entry.chainId))
+
   const savedItemName = (pendingSaved?.calls[0]?.context as PostBatchContext | undefined)?.itemName ?? pendingSaved?.title ?? 'Saved item'
   const totalEthValue = pendingSaved
     ? pendingSaved.calls.reduce((sum, call) => sum + (call.value ?? 0n), 0n)
     : review ? review.entries.reduce((sum, entry) => sum + entry.quote.value, 0n) : 0n
-  const field = 'input-well mt-2 min-h-[44px] w-full px-3 text-sm'
+  const field = 'input-well mt-1 min-h-[44px] w-full px-3 text-sm tabular-nums disabled:opacity-60'
   const footer = (
     <div className="flex justify-end gap-2">
       <button type="button" onClick={onClose} disabled={busy} className="btn-secondary min-h-[44px] px-5 text-sm">Cancel</button>
@@ -522,86 +580,184 @@ export function PostCommunityItemModal({
   )
 
   return (
-    <ModalShell title="Add an item" subtitle="Set the price and how much you keep of each sale. You must buy the first copy." footer={footer} onClose={onClose} busy={busy} maxWidth="max-w-lg">
-      <div className="space-y-5">
-        {pendingSaved ? (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-            <p className="font-medium">A previous multi-chain submission ({savedItemName}) is still pending.</p>
-            <p className="mt-1">Resume it to check submitted chains and finish any remaining ones before adding another item.</p>
-          </div>
-        ) : null}
-        {availableTargets.length > 1 ? (
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="field-label">Chains</span>
-              <button
-                type="button"
-                disabled={busy || !!review || !!pendingSaved}
-                onClick={toggleAllChains}
-                className="text-xs font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700 disabled:opacity-50"
-              >
-                {allOpenSelected ? `Only ${chainName(chainId)}` : 'All open chains'}
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {availableTargets.map(target => (
-                <ChainPillButton
-                  key={target.chainId}
-                  chainId={target.chainId}
-                  selected={selectedChains.includes(target.chainId)}
-                  disabled={busy || !!review || !!pendingSaved}
-                  onClick={() => toggleChain(target.chainId)}
-                >
-                  {chainName(target.chainId)}
-                </ChainPillButton>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-smoke-600">
-              You must buy the first copy on each chain you choose.
-              {chosenTargets.length > 1 ? ' Multi-chain items relay through Relayr from one payment.' : ''}
-            </p>
-          </div>
-        ) : null}
-        <label className="block">
-          <span className="field-label">Picture</span>
-          <input type="file" accept="image/*" disabled={busy} className="mt-2 block w-full text-sm"
-            onChange={event => {
-              const chosen = event.target.files?.[0] ?? null
-              setFile(chosen)
-              setPreview(chosen ? URL.createObjectURL(chosen) : null)
-              setMessage(null)
-            }} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, never optimized */}
-          {preview ? <img src={preview} alt="" className="mt-3 max-h-40 max-w-full rounded-lg border border-smoke-300" /> : null}
-        </label>
-        <label className="block">
-          <span className="field-label">Name</span>
-          <input value={name} maxLength={80} onChange={event => { setName(event.target.value); setMessage(null) }} disabled={busy} className={field} />
-        </label>
-        <label className="block">
-          <span className="field-label">Description (optional)</span>
-          <textarea value={description} maxLength={500} rows={2} onChange={event => setDescription(event.target.value)} disabled={busy} className="input-well mt-2 w-full px-3 py-2 text-sm" />
-        </label>
-        <div className="grid grid-cols-3 gap-3">
-          <label className="block">
-            <span className="field-label">Price ({pricing.symbol})</span>
-            <input inputMode="decimal" value={price} placeholder={rules.minimumPrice > 1n ? formatTokenAmount(rules.minimumPrice, pricing.decimals) : '0.01'}
-              onChange={event => { setPrice(event.target.value.slice(0, 32)); setMessage(null) }} disabled={busy} className={`${field} tabular-nums`} />
-          </label>
-          <label className="block">
-            <span className="field-label">Supply</span>
-            <input type="number" min={1} step={1} value={supply} onChange={event => { setSupply(event.target.value.slice(0, 9)); setMessage(null) }} disabled={busy} className={`${field} tabular-nums`} />
-          </label>
-          <label className="block">
-            <span className="field-label">Your share (%)</span>
-            <input inputMode="decimal" value={share} placeholder="0" disabled={busy || maxShare === 0}
-              onChange={event => { setShare(event.target.value.slice(0, 6)); setMessage(null) }} className={`${field} tabular-nums`} />
-          </label>
+    <ModalShell title="Add an item" subtitle="Set the price and how much you keep of each sale. You must buy the first copy." footer={footer} onClose={onClose} busy={busy}>
+      {pendingSaved ? (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+          <p className="font-medium">A previous multi-chain submission ({savedItemName}) is still pending.</p>
+          <p className="mt-1">Resume it to check submitted chains and finish any remaining ones before adding another item.</p>
         </div>
-        <p className="text-xs text-smoke-500">
+      ) : null}
+
+      <div className="space-y-4 rounded-xl border border-smoke-200 bg-bone p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <div className="flex shrink-0 flex-col items-center gap-2">
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a local preview, never optimized
+              <img src={preview} alt="" className="h-20 w-20 rounded-lg border border-smoke-200 object-cover" />
+            ) : file ? (
+              <span className="flex h-20 w-20 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-smoke-200 bg-white px-1 text-center">
+                <span className="text-2xl">{mediaEmoji(file.type)}</span>
+                <span className="w-full truncate text-[10px] text-smoke-700">{file.name}</span>
+              </span>
+            ) : (
+              <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-dashed border-smoke-300 text-2xl">
+                🖼️
+              </span>
+            )}
+            <label className="btn-secondary relative min-h-[32px] cursor-pointer px-2.5 text-[11px] focus-within:ring-2 focus-within:ring-bluebs-500">
+              {file ? 'Change media' : 'Upload media'}
+              <input
+                type="file"
+                accept={SHOP_MEDIA_ACCEPT}
+                disabled={busy}
+                className="sr-only"
+                onChange={handleMediaChange}
+              />
+            </label>
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-3">
+            <input
+              type="text"
+              aria-label="Item name"
+              placeholder="Item name"
+              value={name}
+              maxLength={80}
+              onChange={event => { setName(event.target.value); setMessage(null) }}
+              disabled={busy}
+              className="input-well min-h-[44px] w-full px-3.5 text-sm font-medium placeholder:font-normal disabled:opacity-60"
+            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="field-label">Price ({pricing.symbol})</span>
+                <input
+                  inputMode="decimal"
+                  value={price}
+                  placeholder={rules.minimumPrice > 1n ? formatTokenAmount(rules.minimumPrice, pricing.decimals) : '0.01'}
+                  onChange={event => { setPrice(event.target.value.slice(0, 32)); setMessage(null) }}
+                  disabled={busy}
+                  className={field}
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Supply</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={supply}
+                  onChange={event => { setSupply(event.target.value.slice(0, 9)); setMessage(null) }}
+                  disabled={busy}
+                  className={field}
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Your share (%)</span>
+                <input
+                  inputMode="decimal"
+                  value={maxShare === 0 ? '' : share}
+                  placeholder="0"
+                  disabled={busy || maxShare === 0}
+                  onChange={event => { setShare(event.target.value.slice(0, 6)); setMessage(null) }}
+                  className={field}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <textarea
+          aria-label="Short description (optional)"
+          placeholder="Short description (optional)"
+          value={description}
+          maxLength={500}
+          rows={2}
+          onChange={event => setDescription(event.target.value)}
+          disabled={busy}
+          className="input-well w-full px-3.5 py-2.5 text-sm disabled:opacity-60"
+        />
+
+        <p className="text-xs text-smoke-600">
           Up to {pct(rules.maximumSplitPercent)} of each sale can come back to you.
           {chosenTargets.every(target => target.projectId === 2) ? '' : ' Croptop adds a 5% fee.'}
         </p>
+      </div>
+
+      <div className="mt-6 border-t border-smoke-200 pt-5 pb-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="field-label">Add on</span>
+          {availableTargets.length > 1 || hasStaleSelection ? (
+            <button
+              type="button"
+              disabled={busy || !!review || !!pendingSaved}
+              onClick={toggleAllChains}
+              className="text-xs font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700 disabled:opacity-50"
+            >
+              {allOpenSelected || hasStaleSelection ? `Only ${chainName(chainId)}` : 'All open chains'}
+            </button>
+          ) : null}
+        </div>
+        <div role="group" aria-label="Chains to add item on" className="mt-2.5 flex min-w-0 flex-wrap gap-2">
+          {linkedChainIds.map(cid => {
+            const isOpen = availableTargets.some(target => target.chainId === cid)
+            const staleSelected = !isOpen && selectedChains.includes(cid)
+            const checked = (isOpen || staleSelected) && selectedChains.includes(cid)
+            const reason = unavailableByChain.get(cid)
+            const title = isOpen
+              ? undefined
+              : staleSelected
+                ? `${chainName(cid)} is no longer open. Click to remove.`
+                : safeConnected
+                  ? 'Safe wallets add items one chain at a time.'
+                  : checkingPeers
+                    ? `Checking ${chainName(cid)}…`
+                    : reason === 'closed'
+                      ? `Community items are not open on ${chainName(cid)}.`
+                      : reason === 'no-shop'
+                        ? `No compatible shop on ${chainName(cid)}.`
+                        : reason === 'incompatible'
+                          ? `${chainName(cid)} uses a different shop currency.`
+                          : `Couldn’t read the shop on ${chainName(cid)}.`
+            return (
+              <ChainPillButton
+                key={cid}
+                chainId={cid}
+                selected={checked}
+                size="lg"
+                ariaLabel={chainName(cid)}
+                title={title}
+                disabled={(!isOpen && !staleSelected) || busy || !!review || !!pendingSaved}
+                onClick={() => toggleChain(cid)}
+              >
+                <span>{chainName(cid)}</span>
+              </ChainPillButton>
+            )
+          })}
+        </div>
+        {availableTargets.length > 1 ? (
+          <p className="mt-2.5 text-xs text-smoke-600">
+            You must buy the first copy on each chain you choose.
+            {chosenTargets.length > 1 ? ' Multi-chain items settle from one payment.' : ''}
+          </p>
+        ) : null}
+        {safeConnected && hasPeerChains ? (
+          <p className="mt-2 text-xs text-smoke-600">Safe wallets add items one chain at a time.</p>
+        ) : null}
+        {checkingPeers ? (
+          <p className="mt-2 text-xs text-smoke-600">Checking other chains…</p>
+        ) : null}
+        {closedChains.length > 0 ? (
+          <p className="mt-2 text-xs text-smoke-600">Community items are not open on {closedChains.join(', ')}.</p>
+        ) : null}
+        {noShopChains.length > 0 ? (
+          <p className="mt-2 text-xs text-smoke-600">No compatible shop on {noShopChains.join(', ')}.</p>
+        ) : null}
+        {incompatibleChains.length > 0 ? (
+          <p className="mt-2 text-xs text-smoke-600">Different shop currency on {incompatibleChains.join(', ')}.</p>
+        ) : null}
+        {unreadableChains.length > 0 ? (
+          <p className="mt-2 text-xs text-smoke-600">Couldn’t read the shop on {unreadableChains.join(', ')}.</p>
+        ) : null}
       </div>
       {message && !review ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
       {review || (resumingBatch && pendingSaved) ? (

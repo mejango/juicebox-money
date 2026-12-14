@@ -15,7 +15,40 @@ import {
   type StoreItem,
   splitShares,
 } from '@/lib/launch'
-import { JBCENTER_MAX_IMAGE_BYTES, jbCenterIpfs } from '@/lib/jbcenter-ipfs'
+import {
+  JBCENTER_MAX_IMAGE_BYTES,
+  JBCENTER_MAX_MEDIA_BYTES,
+  jbCenterIpfs,
+} from '@/lib/jbcenter-ipfs'
+
+export const SHOP_MEDIA_ACCEPT =
+  'image/*,video/*,audio/*,application/pdf,text/*,.md,.markdown'
+
+export const MAX_MEDIA_BYTES = JBCENTER_MAX_MEDIA_BYTES
+
+export function mediaAllowed(file: File): boolean {
+  const type = file.type.trim().toLowerCase().split(';')[0]
+  if (
+    type.startsWith('image/') ||
+    type.startsWith('video/') ||
+    type.startsWith('audio/') ||
+    type === 'application/pdf' ||
+    type.startsWith('text/')
+  ) {
+    return true
+  }
+  if (!type || type === 'application/octet-stream' || type === 'binary/octet-stream') {
+    return /\.(md|markdown|txt)$/i.test(file.name)
+  }
+  return false
+}
+
+/** A friendly tile for non-image media. */
+export function mediaEmoji(type: string): string {
+  if (type.startsWith('video/')) return '🎬'
+  if (type.startsWith('audio/')) return '🎵'
+  return '📄'
+}
 
 export type PinnedStoreItemDraft = {
   draft: DraftItem
