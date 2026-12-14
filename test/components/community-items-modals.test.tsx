@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   pinItemMedia: vi.fn(),
   pinJson: vi.fn(),
   readPostedTierId: vi.fn(),
-  resolveCommunityPostTargets: vi.fn(),
+  resolveCommunityPostChains: vi.fn(),
   estimatePostForwardGas: vi.fn(),
   batchRun: vi.fn(),
 }))
@@ -55,8 +55,14 @@ vi.mock('@/hooks/useReviewedAction', () => ({
   }),
 }))
 vi.mock('@/lib/wallet-context', () => ({ captureWalletContext: () => () => {} }))
-vi.mock('@/lib/store-items', () => ({ pinItemMedia: mocks.pinItemMedia }))
-vi.mock('@/lib/jbcenter-ipfs', () => ({ jbCenterIpfs: { pinJson: mocks.pinJson } }))
+vi.mock('@/lib/store-items', async original => ({
+  ...await original<typeof import('@/lib/store-items')>(),
+  pinItemMedia: mocks.pinItemMedia,
+}))
+vi.mock('@/lib/jbcenter-ipfs', async original => ({
+  ...await original<typeof import('@/lib/jbcenter-ipfs')>(),
+  jbCenterIpfs: { pinJson: mocks.pinJson },
+}))
 vi.mock('@/components/project/ProjectBatchFeedback', () => ({
   ProjectBatchTransactions: () => null,
   useProjectBatchRun: () => ({
@@ -74,7 +80,7 @@ vi.mock('@/lib/community-items-calls', async original => {
     buildPublisherGrantRequest: mocks.buildPublisherGrantRequest,
     quotePost: mocks.quotePost,
     readPostedTierId: mocks.readPostedTierId,
-    resolveCommunityPostTargets: mocks.resolveCommunityPostTargets,
+    resolveCommunityPostChains: mocks.resolveCommunityPostChains,
     estimatePostForwardGas: mocks.estimatePostForwardGas,
   }
 })
@@ -130,7 +136,7 @@ beforeEach(() => {
   mocks.pinItemMedia.mockReset().mockResolvedValue({ uri: 'ipfs://QmMedia', type: 'image/png' })
   mocks.pinJson.mockReset().mockResolvedValue({ cid: 'QmYjtig7VJQ6XsnUjqqJvj7QaMcCAwtrgNdahSiFofrE7o' })
   mocks.readPostedTierId.mockReset().mockResolvedValue(0n)
-  mocks.resolveCommunityPostTargets.mockReset().mockImplementation(async (_chains: unknown, current: unknown) => [current])
+  mocks.resolveCommunityPostChains.mockReset().mockImplementation(async (_chains: unknown, current: unknown) => ({ targets: [current], unavailable: [] }))
   mocks.estimatePostForwardGas.mockReset().mockResolvedValue(900_000n)
   mocks.batchRun.mockReset().mockResolvedValue({ status: 'complete', calls: [], completedIds: [], rounds: [], submissions: {}, relayrRounds: [] })
 })
@@ -354,15 +360,18 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
 
     const reviewBtn = () => [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Review')!
 
-    // 1. Empty form asks for picture first, not price.
+    // 1. Empty form asks for media first, not price.
     await act(async () => { reviewBtn().click() })
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Choose a picture.')
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Choose media.')
 
-    // 2. Picture selected, name still empty -> asks for name.
+    // 2. Media selected (non-image video/audio/pdf allowed too; here PNG), name still empty -> asks for name.
+    expect(host.textContent).toContain('Upload media')
     const fileInput = host.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(fileInput.accept).toContain('video/*')
     const file = new File(['png'], 'art.png', { type: 'image/png' })
     Object.defineProperty(fileInput, 'files', { value: [file], configurable: true })
     await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(host.textContent).toContain('Change media')
     await act(async () => { reviewBtn().click() })
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Name the item.')
 
@@ -396,10 +405,15 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
       viewerCanConfigure: false,
       viewerCanGrant: false,
     }
-    mocks.resolveCommunityPostTargets.mockResolvedValue([
-      { chainId: 1, projectId: 13, hook: HOOK, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
-      { chainId: 8453, projectId: 42, hook: baseHook, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
-    ])
+    mocks.resolveCommunityPostChains.mockResolvedValue({
+      targets: [
+        { chainId: 1, projectId: 13, hook: HOOK, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
+        { chainId: 8453, projectId: 42, hook: baseHook, pricing: SHOP.pricing, preventOverspending: false, status: openStatus },
+      ],
+      unavailable: [
+        { chainId: 42161, projectId: 99, reason: 'closed' },
+      ],
+    })
     mocks.readCommunityStatus.mockResolvedValue(openStatus)
     mocks.quotePost.mockResolvedValue({
       price: 5_000_000_000_000_000n,
@@ -415,7 +429,7 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
             shop={SHOP}
             status={openStatus}
             preventOverspending={false}
-            chains={[[1, 13], [8453, 42]]}
+            chains={[[1, 13], [8453, 42], [42161, 99]]}
             onClose={() => {}}
           />
         </QueryClientProvider>,
@@ -423,9 +437,13 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
     })
 
     await vi.waitFor(() => expect(host.textContent).toContain('You must buy the first copy on each chain you choose.'))
+    expect(host.textContent).toContain('Add on')
+    expect(host.textContent).toContain('Community items are not open on Arbitrum.')
+    const arbBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Arbitrum'))!
+    expect(arbBtn.disabled).toBe(true)
     const allBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('All open chains'))!
     await act(async () => { allBtn.click() })
-    expect(host.textContent).toContain('Multi-chain items relay through Relayr from one payment.')
+    expect(host.textContent).toContain('Multi-chain items settle from one payment.')
 
     const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement
     const inputs = [...host.querySelectorAll('input:not([type="file"])')] as HTMLInputElement[]

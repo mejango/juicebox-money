@@ -273,6 +273,90 @@ export type CommunityPostTarget = {
   status: CommunityStatus
 }
 
+export type CommunityPostChainUnavailable = {
+  chainId: JBChainId
+  projectId: number
+  reason: 'closed' | 'incompatible' | 'no-shop' | 'unavailable'
+}
+
+export type CommunityPostChainsResult = {
+  targets: CommunityPostTarget[]
+  unavailable: CommunityPostChainUnavailable[]
+}
+
+/**
+ * Resolve every linked chain's community-posting availability, reusing the already-loaded active
+ * chain without re-fetching it. Returns open compatible targets plus reasons for any other chains.
+ */
+export async function resolveCommunityPostChains(
+  linkedChains: readonly [number, number][],
+  current: CommunityPostTarget,
+  isRevnet: boolean,
+  getClient: (chainId: JBChainId) => PublicClient | undefined,
+): Promise<CommunityPostChainsResult> {
+  const seen = new Set<number>([current.chainId])
+  const peers = linkedChains.filter(([cid]) => {
+    if (seen.has(cid)) return false
+    seen.add(cid)
+    return true
+  })
+  const resolved = await Promise.all(
+    peers.map(async ([rawChainId, peerProjectId]): Promise<
+      | { kind: 'target'; target: CommunityPostTarget }
+      | { kind: 'unavailable'; entry: CommunityPostChainUnavailable }
+    > => {
+      const peerChainId = rawChainId as JBChainId
+      const client = getClient(peerChainId)
+      if (!client) {
+        return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'unavailable' } }
+      }
+      try {
+        const [shop, activeHook] = await Promise.all([
+          getProjectNftInventory(client, { chainId: peerChainId, projectId: BigInt(peerProjectId), isRevnet, tierLimit: 1 }),
+          readActiveNftHook(client, { chainId: peerChainId, projectId: peerProjectId, isRevnet }),
+        ])
+        if (!shop || shop.protocol === 'defifa' || !activeHook || !isAddressEqual(activeHook, shop.hook)) {
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'no-shop' } }
+        }
+        if (shop.pricing.currency !== current.pricing.currency || shop.pricing.decimals !== current.pricing.decimals) {
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'incompatible' } }
+        }
+        const [status, flags] = await Promise.all([
+          readCommunityStatus(client, { chainId: peerChainId, projectId: peerProjectId, hook: shop.hook }),
+          client.readContract({ address: shop.store, abi: jb721TiersHookStoreAbi, functionName: 'flagsOf', args: [shop.hook] }),
+        ])
+        if (!communityOpen(status)) {
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'closed' } }
+        }
+        return {
+          kind: 'target',
+          target: {
+            chainId: peerChainId,
+            projectId: peerProjectId,
+            hook: shop.hook,
+            pricing: { currency: shop.pricing.currency, decimals: shop.pricing.decimals, symbol: current.pricing.symbol },
+            preventOverspending: !!flags.preventOverspending,
+            status,
+          },
+        }
+      } catch {
+        return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'unavailable' } }
+      }
+    }),
+  )
+  const targets = [
+    current,
+    ...resolved
+      .filter((entry): entry is { kind: 'target'; target: CommunityPostTarget } => entry.kind === 'target')
+      .map(entry => entry.target),
+  ].sort((a, b) => byChainOrder(a.chainId, b.chainId))
+  const unavailable = resolved
+    .filter((entry): entry is { kind: 'unavailable'; entry: CommunityPostChainUnavailable } => entry.kind === 'unavailable')
+    .map(entry => entry.entry)
+    .sort((a, b) => byChainOrder(a.chainId, b.chainId))
+  return { targets, unavailable }
+}
+
 /**
  * Resolve every linked chain where community items are currently open and priced in the same
  * currency/decimals as the active shop, reusing the already-loaded active chain without re-fetching it.
@@ -283,45 +367,7 @@ export async function resolveCommunityPostTargets(
   isRevnet: boolean,
   getClient: (chainId: JBChainId) => PublicClient | undefined,
 ): Promise<CommunityPostTarget[]> {
-  const seen = new Set<number>([current.chainId])
-  const peers = linkedChains.filter(([cid]) => {
-    if (seen.has(cid)) return false
-    seen.add(cid)
-    return true
-  })
-  const resolved = await Promise.all(
-    peers.map(async ([rawChainId, peerProjectId]): Promise<CommunityPostTarget | null> => {
-      const peerChainId = rawChainId as JBChainId
-      const client = getClient(peerChainId)
-      if (!client) return null
-      try {
-        const [shop, activeHook] = await Promise.all([
-          getProjectNftInventory(client, { chainId: peerChainId, projectId: BigInt(peerProjectId), isRevnet, tierLimit: 1 }),
-          readActiveNftHook(client, { chainId: peerChainId, projectId: peerProjectId, isRevnet }),
-        ])
-        if (!shop || shop.protocol === 'defifa') return null
-        if (!activeHook || !isAddressEqual(activeHook, shop.hook)) return null
-        if (shop.pricing.currency !== current.pricing.currency || shop.pricing.decimals !== current.pricing.decimals) return null
-        const [status, flags] = await Promise.all([
-          readCommunityStatus(client, { chainId: peerChainId, projectId: peerProjectId, hook: shop.hook }),
-          client.readContract({ address: shop.store, abi: jb721TiersHookStoreAbi, functionName: 'flagsOf', args: [shop.hook] }),
-        ])
-        if (!communityOpen(status)) return null
-        return {
-          chainId: peerChainId,
-          projectId: peerProjectId,
-          hook: shop.hook,
-          pricing: { currency: shop.pricing.currency, decimals: shop.pricing.decimals, symbol: current.pricing.symbol },
-          preventOverspending: !!flags.preventOverspending,
-          status,
-        }
-      } catch {
-        return null
-      }
-    }),
-  )
-  return [current, ...resolved.filter((entry): entry is CommunityPostTarget => entry !== null)]
-    .sort((a, b) => byChainOrder(a.chainId, b.chainId))
+  return (await resolveCommunityPostChains(linkedChains, current, isRevnet, getClient)).targets
 }
 
 /** Measure forwarded gas for CTPublisher.mintFrom (adjustTiers + two terminal pays) with headroom. */

@@ -8,8 +8,13 @@ import { ModalShell } from "@/components/ui/ModalShell";
 import { ChainIcon } from "@/components/ChainIcon";
 import { chainName } from "@/lib/urn";
 import { ipfsUrl } from "@/lib/format";
-import { pinItemMedia } from "@/lib/store-items";
-import { JBCENTER_MAX_MEDIA_BYTES } from "@/lib/jbcenter-ipfs";
+import {
+  MAX_MEDIA_BYTES,
+  SHOP_MEDIA_ACCEPT,
+  mediaAllowed,
+  mediaEmoji,
+  pinItemMedia,
+} from "@/lib/store-items";
 import {
   newDraftItem,
   itemOk,
@@ -27,27 +32,6 @@ export { itemOk, newDraftItem, type DraftItem, type StoreCategory } from "./stor
  * Store items editor for the create flow. Purely controlled — drafts live in
  * CreateForm state; pinning and encoding happen at launch time.
  */
-
-const MAX_MEDIA_BYTES = JBCENTER_MAX_MEDIA_BYTES;
-
-function mediaAllowed(file: File): boolean {
-  const type = file.type;
-  return (
-    type.startsWith("image/") ||
-    type.startsWith("video/") ||
-    type.startsWith("audio/") ||
-    type === "application/pdf" ||
-    type.startsWith("text/") ||
-    /\.(md|markdown|txt)$/i.test(file.name)
-  );
-}
-
-/** A friendly tile for non-image media. */
-function mediaEmoji(type: string): string {
-  if (type.startsWith("video/")) return "🎬";
-  if (type.startsWith("audio/")) return "🎵";
-  return "📄";
-}
 
 /** An optional setting: its fields stay hidden until the row is checked, and unchecking clears them. */
 function Optional({
@@ -254,7 +238,7 @@ export function StoreEditor({
                 {item.mediaFile || item.mediaUri ? "Change media" : "Upload media"}
                 <input
                   type="file"
-                  accept="image/*,video/*,audio/*,application/pdf,text/*,.md,.markdown"
+                  accept={SHOP_MEDIA_ACCEPT}
                   disabled={disabled}
                   className="sr-only"
                   onChange={(e) =>
