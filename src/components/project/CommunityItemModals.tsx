@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { encodeFunctionData, formatUnits, isAddressEqual, type Address, type Hex, type PublicClient } from 'viem'
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
+import { SplitsEditor, newDraftSplit, shopSplitOk, type DraftSplit } from '@/components/create/SplitsEditor'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { ModalShell } from '@/components/ui/ModalShell'
@@ -23,6 +24,7 @@ import {
   type CommunityStatus,
 } from '@/lib/community-items'
 import {
+  COMMUNITY_SPLIT_LOCK,
   buildCommunityCriteriaRequest,
   buildPostItemRequest,
   buildPublisherGrantRequest,
@@ -32,15 +34,20 @@ import {
   readCommunityStatus,
   readPostedTierId,
   resolveCommunityPostChains,
+  splitProjectTerminalProblem,
   type CommunityPostChainUnavailable,
+  type CommunityPostSplit,
   type CommunityPostTarget,
   type PostQuote,
 } from '@/lib/community-items-calls'
 import { shortError } from '@/lib/errors'
-import { exactUnits, formatTokenAmount } from '@/lib/format'
+import { exactUnits, formatTokenAmount, truncateAddress } from '@/lib/format'
 import { jbCenterIpfs } from '@/lib/jbcenter-ipfs'
+import { splitShares } from '@/lib/launch'
 import { loadProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 import { isSafeConnection } from '@/lib/safe-connector'
+import { splitHookProblem } from '@/lib/split-hook-check'
+import { draftSplitRecipient } from '@/lib/split-recipient'
 import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
 import { chainName } from '@/lib/urn'
 import { captureWalletContext } from '@/lib/wallet-context'
@@ -68,7 +75,7 @@ function useRefreshShop() {
   ])
 }
 
-const pct = (percent: number) => `${+(percent / 1e7).toFixed(2)}%`
+const pct = (percent: number) => `${+(percent / 1e7).toFixed(6)}%`
 /** Exact ETH value so review breakdown parts always add up to the wei sent. */
 const exactEth = (wei: bigint) => `${formatUnits(wei, 18)} ETH`
 
@@ -79,8 +86,83 @@ function postPaymentSummary(quote: PostQuote) {
   return `${exactEth(quote.value)} (${parts.join(', ')})`
 }
 
-type PostReviewEntry = { target: CommunityPostTarget; quote: PostQuote }
-type PostReview = { account: Address; price: bigint; supply: number; share: number; entries: PostReviewEntry[] }
+function isDraftSplitEmpty(row: DraftSplit) {
+  return (
+    !row.value.trim() &&
+    !row.recipient.trim() &&
+    !row.projectId.trim() &&
+    !row.beneficiary.trim() &&
+    !row.hookAddress.trim() &&
+    !Object.values(row.perChain).some(v => v.trim()) &&
+    !Object.values(row.perChainBeneficiary).some(v => v.trim())
+  )
+}
+
+function describeEncodedSplit(split: CommunityPostSplit, splitPercent: number): string {
+  const effectiveUnits = Math.round((splitPercent * split.percent) / 1e9)
+  const share = pct(effectiveUnits)
+  if (split.hook.toLowerCase() !== '0x0000000000000000000000000000000000000000') {
+    return `${share} to hook ${truncateAddress(split.hook)}`
+  }
+  if (split.projectId > 0n) {
+    return `${share} to project #${split.projectId}${split.preferAddToBalance ? ' (add to balance)' : ''}`
+  }
+  return `${share} to ${truncateAddress(split.beneficiary)}`
+}
+
+function summarizeEncodedSplits(
+  entries: readonly { target: CommunityPostTarget; splits: readonly CommunityPostSplit[] }[],
+  splitPercent: number,
+): string {
+  if (!entries.length || splitPercent <= 0) return 'None'
+  const first = entries[0].splits
+  if (!first.length) return 'None'
+  const pctText = pct(splitPercent)
+  if (first.length > 2) return `${pctText} across ${first.length} recipients`
+  const serialize = (list: readonly CommunityPostSplit[]) =>
+    list.map(s => `${s.percent}:${s.projectId}:${s.beneficiary.toLowerCase()}:${s.hook.toLowerCase()}:${s.preferAddToBalance}`).join('|')
+  const sameAcrossChains = entries.every(entry => serialize(entry.splits) === serialize(first))
+  if (sameAcrossChains || entries.length === 1) {
+    return `${pctText} (${first.map(s => describeEncodedSplit(s, splitPercent)).join(', ')})`
+  }
+  return `${pctText} (${entries.map(entry => `${chainName(entry.target.chainId)}: ${entry.splits.map(s => describeEncodedSplit(s, splitPercent)).join(', ')}`).join('; ')})`
+}
+
+function encodeSplitsForChain(
+  rows: readonly DraftSplit[],
+  targetChainId: number,
+): { splitPercent: number; splits: CommunityPostSplit[] } {
+  if (!rows.length) return { splitPercent: 0, splits: [] }
+  const values = rows.map(row => Number(row.value))
+  const totalPct = values.reduce((sum, value) => sum + value, 0)
+  const splitPercent = Math.round((totalPct / 100) * 1e9)
+  if (splitPercent < 1) {
+    throw new Error('Sale split total is too small to encode.')
+  }
+  const relativePercents = splitShares(values)
+  return {
+    splitPercent,
+    splits: rows.map((row, index) => ({
+      percent: relativePercents[index],
+      ...draftSplitRecipient(row, targetChainId),
+      lockedUntil: COMMUNITY_SPLIT_LOCK,
+    })),
+  }
+}
+
+type PostReviewEntry = {
+  target: CommunityPostTarget
+  quote: PostQuote
+  splits: CommunityPostSplit[]
+}
+type PostReview = {
+  account: Address
+  price: bigint
+  supply: number
+  splitPercent: number
+  splitSummary: string
+  entries: PostReviewEntry[]
+}
 type PostBatchContext = {
   itemName: string
   projectId: number
@@ -89,7 +171,9 @@ type PostBatchContext = {
   preventOverspending: boolean
   price: bigint
   supply: number
-  share: number
+  /** Legacy saved batches stored `share` (0..100); new batches store `splitPercent` (0..1e9). */
+  share?: number
+  splitPercent?: number
   encodedIpfsUri: Hex
   quote: PostQuote
 }
@@ -174,7 +258,7 @@ export function PostCommunityItemModal({
   const minSupply = rules.minimumTotalSupply
   const maxSupply = rules.maximumTotalSupply
   const [supply, setSupply] = useState(String(maxSupply > 0 ? Math.max(minSupply, Math.min(10, maxSupply)) : Math.max(10, minSupply)))
-  const [share, setShare] = useState('')
+  const [splits, setSplits] = useState<DraftSplit[]>([])
   const [review, setReview] = useState<PostReview | null>(null)
   const [checking, setChecking] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -263,8 +347,33 @@ export function PostCommunityItemModal({
     if (!Number.isSafeInteger(count) || count < 1 || count >= 1_000_000_000) { setMessage('Enter how many can be sold.'); return }
     if (count < minSupply) { setMessage(`Supply must be at least ${minSupply}.`); return }
     if (maxSupply > 0 && count > maxSupply) { setMessage(`Supply can be at most ${maxSupply}.`); return }
-    const shareValue = maxShare === 0 || share.trim() === '' ? 0 : Number(share)
-    if (!(shareValue >= 0 && shareValue <= maxShare)) { setMessage(`Your share can be up to ${pct(rules.maximumSplitPercent)}.`); return }
+    const chosenChainIds = chosenTargets.map(target => target.chainId)
+    const activeSplits = splits.filter(row => !isDraftSplitEmpty(row))
+    if (activeSplits.length > 0 && maxShare === 0) {
+      setMessage('This shop does not allow sale splits on community items. Remove the split rows to continue.')
+      return
+    }
+    for (let index = 0; index < activeSplits.length; index++) {
+      if (!shopSplitOk(activeSplits[index], chosenChainIds)) {
+        setMessage(`Finish split recipient ${index + 1}, or remove it.`)
+        return
+      }
+    }
+    const totalSplitPct = activeSplits.reduce((sum, row) => sum + Number(row.value), 0)
+    const splitPercent = Math.round((totalSplitPct / 100) * 1e9)
+    if (splitPercent > rules.maximumSplitPercent || totalSplitPct > maxShare + 1e-9) {
+      setMessage(`Sale splits can be up to ${pct(rules.maximumSplitPercent)}.`)
+      return
+    }
+    const encodedByChain = new Map<JBChainId, CommunityPostSplit[]>()
+    try {
+      for (const target of chosenTargets) {
+        encodedByChain.set(target.chainId, encodeSplitsForChain(activeSplits, target.chainId).splits)
+      }
+    } catch (error) {
+      setMessage(shortError(error, 'Check your sale splits.'))
+      return
+    }
     setChecking(true)
     try {
       for (const target of chosenTargets) {
@@ -275,6 +384,18 @@ export function PostCommunityItemModal({
           return
         }
       }
+      const hookProblem = await splitHookProblem(
+        activeSplits,
+        chosenChainIds,
+        id => clientForChain(id as JBChainId),
+      )
+      if (hookProblem) throw new Error(hookProblem)
+      const terminalProblem = await splitProjectTerminalProblem(
+        chosenTargets.map(target => ({ chainId: target.chainId, splits: encodedByChain.get(target.chainId) ?? [] })),
+        clientForChain,
+        chainName,
+      )
+      if (terminalProblem) throw new Error(terminalProblem)
       const entries = await Promise.all(chosenTargets.map(async target => {
         const live = await readCommunityStatus(clientForChain(target.chainId), {
           chainId: target.chainId,
@@ -287,13 +408,24 @@ export function PostCommunityItemModal({
           parsed < live.minimumPrice ||
           count < liveMinSupply ||
           (live.maximumTotalSupply > 0 && count > live.maximumTotalSupply) ||
-          Math.round(shareValue * 1e7) > live.maximumSplitPercent
+          splitPercent > live.maximumSplitPercent
         ) {
           throw new Error(`The shop on ${chainName(target.chainId)} changed its rules for community items.`)
         }
-        return { target: { ...target, status: live }, quote: await quoteTarget(target, parsed) }
+        return {
+          target: { ...target, status: live },
+          quote: await quoteTarget(target, parsed),
+          splits: encodedByChain.get(target.chainId) ?? [],
+        }
       }))
-      setReview({ account: address, price: parsed, supply: count, share: shareValue, entries })
+      setReview({
+        account: address,
+        price: parsed,
+        supply: count,
+        splitPercent,
+        splitSummary: summarizeEncodedSplits(entries, splitPercent),
+        entries,
+      })
       setBatch(null)
       setBatchPhase('idle')
       pinned.current = null
@@ -309,11 +441,12 @@ export function PostCommunityItemModal({
     const live = await readCommunityStatus(liveClient, { chainId: targetChainId, projectId: entry.projectId, hook: entry.hook })
     if (!communityOpen(live)) throw new ReviewLineError(`The shop on ${chainName(targetChainId)} no longer takes community items.`)
     const liveMinSupply = Math.max(1, live.minimumTotalSupply)
+    const entrySplitPercent = entry.splitPercent ?? Math.round((entry.share ?? 0) * 1e7)
     if (
       entry.price < live.minimumPrice ||
       entry.supply < liveMinSupply ||
       (live.maximumTotalSupply > 0 && entry.supply > live.maximumTotalSupply) ||
-      Math.round(entry.share * 1e7) > live.maximumSplitPercent
+      entrySplitPercent > live.maximumSplitPercent
     ) {
       throw new ReviewLineError(`The shop on ${chainName(targetChainId)} changed its rules for community items. Review again.`)
     }
@@ -371,7 +504,7 @@ export function PostCommunityItemModal({
     }
 
     if (!pendingSaved && review && review.entries.length === 1) {
-      const [{ target, quote: singleQuote }] = review.entries
+      const [{ target, quote: singleQuote, splits: singleSplits }] = review.entries
       let request
       setUploading(true)
       try {
@@ -383,7 +516,8 @@ export function PostCommunityItemModal({
           encodedIpfsUri: pinned.current!,
           price: review.price,
           supply: review.supply,
-          splitPct: review.share,
+          splitPercent: review.splitPercent,
+          splits: singleSplits,
           value: singleQuote.value,
         })
       } catch (error) {
@@ -401,7 +535,7 @@ export function PostCommunityItemModal({
           { label: 'Item', value: name.trim(), strong: true },
           { label: 'Price', value: `${formatTokenAmount(review.price, pricing.decimals)} ${pricing.symbol}` },
           { label: 'Supply', value: String(review.supply) },
-          { label: 'Your share of sales', value: `${review.share}%` },
+          { label: 'Sale splits', value: review.splitSummary },
           { label: 'You pay', value: postPaymentSummary(singleQuote), strong: true },
         ],
         description: 'Your item is added to this shop and its first copy is yours. The project can remove items.',
@@ -414,7 +548,7 @@ export function PostCommunityItemModal({
           preventOverspending: target.preventOverspending,
           price: review.price,
           supply: review.supply,
-          share: review.share,
+          splitPercent: review.splitPercent,
           encodedIpfsUri: pinned.current!,
           quote: singleQuote,
         }, target.chainId),
@@ -430,7 +564,7 @@ export function PostCommunityItemModal({
       setUploading(true)
       try {
         await pinAndCheck()
-        calls = await Promise.all(review!.entries.map(async ({ target, quote: entryQuote }) => {
+        calls = await Promise.all(review!.entries.map(async ({ target, quote: entryQuote, splits: entrySplits }) => {
           const request = buildPostItemRequest({
             chainId: target.chainId,
             hook: target.hook,
@@ -438,7 +572,8 @@ export function PostCommunityItemModal({
             encodedIpfsUri: pinned.current!,
             price: review!.price,
             supply: review!.supply,
-            splitPct: review!.share,
+            splitPercent: review!.splitPercent,
+            splits: entrySplits,
             value: entryQuote.value,
           })
           const data = encodeFunctionData({ abi: request.abi, functionName: request.functionName, args: request.args })
@@ -456,7 +591,7 @@ export function PostCommunityItemModal({
             preventOverspending: target.preventOverspending,
             price: review!.price,
             supply: review!.supply,
-            share: review!.share,
+            splitPercent: review!.splitPercent,
             encodedIpfsUri: pinned.current!,
             quote: entryQuote,
           }
@@ -580,7 +715,7 @@ export function PostCommunityItemModal({
   )
 
   return (
-    <ModalShell title="Add an item" subtitle="Set the price and how much you keep of each sale. You must buy the first copy." footer={footer} onClose={onClose} busy={busy}>
+    <ModalShell title="Add an item" subtitle="Set the price and how each sale is split. You must buy the first copy." footer={footer} onClose={onClose} busy={busy}>
       {pendingSaved ? (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
           <p className="font-medium">A previous multi-chain submission ({savedItemName}) is still pending.</p>
@@ -627,7 +762,7 @@ export function PostCommunityItemModal({
               disabled={busy}
               className="input-well min-h-[44px] w-full px-3.5 text-sm font-medium placeholder:font-normal disabled:opacity-60"
             />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="field-label">Price ({pricing.symbol})</span>
                 <input
@@ -651,17 +786,6 @@ export function PostCommunityItemModal({
                   className={field}
                 />
               </label>
-              <label className="block">
-                <span className="field-label">Your share (%)</span>
-                <input
-                  inputMode="decimal"
-                  value={maxShare === 0 ? '' : share}
-                  placeholder="0"
-                  disabled={busy || maxShare === 0}
-                  onChange={event => { setShare(event.target.value.slice(0, 6)); setMessage(null) }}
-                  className={field}
-                />
-              </label>
             </div>
           </div>
         </div>
@@ -677,10 +801,51 @@ export function PostCommunityItemModal({
           className="input-well w-full px-3.5 py-2.5 text-sm disabled:opacity-60"
         />
 
-        <p className="text-xs text-smoke-600">
-          Up to {pct(rules.maximumSplitPercent)} of each sale can come back to you.
-          {chosenTargets.every(target => target.projectId === 2) ? '' : ' Croptop adds a 5% fee.'}
-        </p>
+        <div className="border-t border-smoke-200 pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="field-label">Split sales</span>
+            {splits.length === 0 && address && maxShare > 0 ? (
+              <button
+                type="button"
+                disabled={busy || !!review || !!pendingSaved}
+                onClick={() => {
+                  setSplits([{ ...newDraftSplit(), kind: 'address', recipient: address, value: String(Math.min(10, maxShare)) }])
+                  setMessage(null)
+                }}
+                className="text-xs font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700 disabled:opacity-50"
+              >
+                Route to myself
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-smoke-600">
+            {maxShare > 0
+              ? `Route up to ${pct(rules.maximumSplitPercent)} of each sale to accounts, Juicebox projects, or hooks.`
+              : 'This shop does not allow sale splits on community items.'}
+          </p>
+          {maxShare > 0 || splits.length > 0 ? (
+            <SplitsEditor
+              splits={splits}
+              onChange={next => { setSplits(next); setMessage(null) }}
+              disabled={busy || !!review || !!pendingSaved}
+              bucketLabel="sale proceeds"
+              remainderNote="stay with the project"
+              chainIds={chosenTargets.map(target => target.chainId)}
+              maxPercent={maxShare}
+              allowHook
+              showRouting
+            />
+          ) : null}
+          {splits.length > 0 ? (
+            <p className="mt-2 rounded-lg bg-split-50 px-3 py-2 text-[11px] leading-relaxed text-split-800">
+              Splits apply to new payments. Shop credit purchases may bring in no new payment to divide.
+            </p>
+          ) : null}
+        </div>
+
+        {chosenTargets.every(target => target.projectId === 2) ? null : (
+          <p className="text-xs text-smoke-600">Croptop adds a 5% fee.</p>
+        )}
       </div>
 
       <div className="mt-6 border-t border-smoke-200 pt-5 pb-2">
@@ -778,6 +943,7 @@ export function PostCommunityItemModal({
             ...(review!.entries.length > 1
               ? [
                 { label: 'Chains', value: review!.entries.map(entry => chainName(entry.target.chainId)).join(', ') },
+                { label: 'Sale splits', value: review!.splitSummary },
                 ...review!.entries.map(entry => ({
                   label: `${chainName(entry.target.chainId)} first copy`,
                   value: postPaymentSummary(entry.quote),
@@ -785,6 +951,7 @@ export function PostCommunityItemModal({
                 { label: 'Total (before relay fee)', value: exactEth(totalEthValue), strong: true },
               ]
               : [
+                { label: 'Sale splits', value: review!.splitSummary },
                 { label: 'You pay', value: exactEth(review!.entries[0].quote.value), strong: true },
                 ...(tx.hash ? [{ label: 'Transaction', value: tx.hash, mono: true }] : []),
               ]),

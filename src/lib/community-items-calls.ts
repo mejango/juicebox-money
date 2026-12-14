@@ -176,7 +176,59 @@ function ceilDiv(a: bigint, b: bigint) {
   return (a + b - 1n) / b
 }
 
-/** One community item: the poster sets price, supply and the share of each sale that comes back to them. */
+export const COMMUNITY_SPLIT_LOCK = LOCKED_FOREVER
+
+export type CommunityPostSplit = {
+  percent: number
+  projectId: bigint
+  beneficiary: Address
+  preferAddToBalance: boolean
+  lockedUntil: number
+  hook: Address
+}
+
+/**
+ * Verify every non-hook project split has an ETH terminal on its target chain so the mandatory
+ * first ETH purchase actually routes that share instead of silently falling back to the selling shop.
+ */
+export async function splitProjectTerminalProblem(
+  entries: readonly { chainId: JBChainId; splits: readonly CommunityPostSplit[] }[],
+  getClient: (chainId: JBChainId) => PublicClient,
+  chainLabel: (chainId: JBChainId) => string,
+): Promise<string | null> {
+  const checks: { chainId: JBChainId; projectId: bigint }[] = []
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    for (const split of entry.splits) {
+      if (!isAddressEqual(split.hook, zeroAddress) || split.projectId <= 0n) continue
+      const key = `${entry.chainId}:${split.projectId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      checks.push({ chainId: entry.chainId, projectId: split.projectId })
+    }
+  }
+  if (!checks.length) return null
+  const missing = (
+    await Promise.all(
+      checks.map(async ({ chainId, projectId }) => {
+        const terminal = await getClient(chainId).readContract({
+          address: jbV6ContractAddress[JBCoreContracts.JBDirectory][chainId],
+          abi: jbDirectoryAbi,
+          functionName: 'primaryTerminalOf',
+          args: [projectId, NATIVE_TOKEN],
+        })
+        return isAddressEqual(terminal, zeroAddress)
+          ? `project #${projectId} on ${chainLabel(chainId)}`
+          : null
+      }),
+    )
+  ).filter(Boolean)
+  return missing.length
+    ? `No ETH terminal for ${missing.join(', ')}. Choose a project that accepts ETH on each selected chain.`
+    : null
+}
+
+/** One community item: the poster sets price, supply and sale splits (to accounts, projects, or hooks). */
 export function buildPostItemRequest({
   chainId,
   hook,
@@ -185,6 +237,8 @@ export function buildPostItemRequest({
   price,
   supply,
   splitPct,
+  splitPercent: explicitSplitPercent,
+  splits: explicitSplits,
   value,
 }: {
   chainId: JBChainId
@@ -194,23 +248,46 @@ export function buildPostItemRequest({
   /** In the shop's pricing terms. */
   price: bigint
   supply: number
-  /** 0 to 100, as the poster typed it. */
-  splitPct: number
+  /** 0 to 100 self-split shortcut when explicit `splits` are not provided. */
+  splitPct?: number
+  /** Explicit split percent out of SPLITS_TOTAL_PERCENT (1e9). */
+  splitPercent?: number
+  /** Explicit JBSplit[] whose relative percents sum to SPLITS_TOTAL_PERCENT (1e9). */
+  splits?: readonly CommunityPostSplit[]
   value: bigint
 }) {
   if (price <= 0n || price >= 1n << 104n) throw new Error('Enter a price.')
   if (!Number.isSafeInteger(supply) || supply < 1 || supply >= 1_000_000_000) throw new Error('Enter how many can be sold.')
-  if (!(splitPct >= 0 && splitPct <= 100)) throw new Error('Enter a share between 0 and 100%.')
-  const splitPercent = Math.round(splitPct * 1e7)
+  let splitPercent: number
+  let splits: readonly CommunityPostSplit[]
+  if (explicitSplits !== undefined || explicitSplitPercent !== undefined) {
+    splitPercent = explicitSplitPercent ?? 0
+    if (!Number.isSafeInteger(splitPercent) || splitPercent < 0 || splitPercent > SPLITS_TOTAL_PERCENT) {
+      throw new Error('Enter splits between 0 and 100%.')
+    }
+    splits = splitPercent > 0 ? (explicitSplits ?? []) : []
+    if (splitPercent > 0) {
+      if (!splits.length) throw new Error('Add at least one split recipient.')
+      const shareSum = splits.reduce((sum, row) => sum + row.percent, 0)
+      if (splits.some(row => !Number.isSafeInteger(row.percent) || row.percent <= 0) || shareSum !== SPLITS_TOTAL_PERCENT) {
+        throw new Error('Split shares must add up to 100% of the split.')
+      }
+    }
+  } else {
+    const pctValue = splitPct ?? 0
+    if (!(pctValue >= 0 && pctValue <= 100)) throw new Error('Enter a share between 0 and 100%.')
+    splitPercent = Math.round(pctValue * 1e7)
+    splits = splitPercent > 0
+      ? [{ percent: SPLITS_TOTAL_PERCENT, projectId: 0n, beneficiary: poster, preferAddToBalance: false, lockedUntil: LOCKED_FOREVER, hook: zeroAddress }]
+      : []
+  }
   const posts = [{
     encodedIpfsUri,
     totalSupply: supply,
     price,
     category: COMMUNITY_CATEGORY,
     splitPercent,
-    splits: splitPercent > 0
-      ? [{ percent: SPLITS_TOTAL_PERCENT, projectId: 0n, beneficiary: poster, preferAddToBalance: false, lockedUntil: LOCKED_FOREVER, hook: zeroAddress }]
-      : [],
+    splits,
   }] as const
   return {
     chainId,
