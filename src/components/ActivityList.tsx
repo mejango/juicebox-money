@@ -645,13 +645,12 @@ export function ActivityList({
   const [sharedLink, setSharedLink] = useState<ReturnType<typeof parseActivityLink>>(null)
   useEffect(() => { setSharedLink(parseActivityLink(new URLSearchParams(globalThis.location?.search ?? ''))) }, [])
   const header = (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="mb-3 flex items-center justify-end gap-3 min-[801px]:justify-between">
       {sharedLink ? <SharedActivity link={sharedLink} projectId={projectId} suckerGroupId={suckerGroupId} onClose={() => setSharedLink(null)} render={group => (
         <Row group={group} project={{ chainId, projectId }} tokenUnit={tokenUnit} accountingToken={accountingToken} isRevnet={isRevnet} />
       )} /> : null}
-      {/* Same voice as the project tabs — the icon and type the Activity tab
-          uses when the feed collapses into the tab bar. */}
-      <h2 className="flex items-center gap-2 font-agrandir text-sm font-medium text-ink">
+      {/* Same voice as the project tabs. Hidden below 801px where the Latest tab sits directly above. */}
+      <h2 className="hidden items-center gap-2 font-agrandir text-sm font-medium text-ink min-[801px]:flex">
         <ProjectTabIcon label="Activity" />
         Latest
       </h2>

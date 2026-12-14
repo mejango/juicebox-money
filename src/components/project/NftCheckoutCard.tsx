@@ -7,7 +7,7 @@ const priceClassName = 'inline-block w-full px-2 pb-2 text-[11px] text-smoke-700
 
 /** Presentation only: the protocol owner supplies quantities, prices and actions. Without onAdd and
  *  onRemove a selected card shows its price, for a checkout whose cart line holds the stepper. */
-export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut, busy, canAdd, onSelect, onAdd, onRemove }: {
+export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut, busy, canAdd, rank, onSelect, onAdd, onRemove }: {
   tierId: number
   name: string
   image?: string | null
@@ -16,6 +16,7 @@ export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut,
   soldOut: boolean
   busy: boolean
   canAdd: boolean
+  rank?: number
   onSelect: () => void
   onAdd?: () => void
   onRemove?: () => void
@@ -29,6 +30,11 @@ export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut,
                       : "border-smoke-200 hover:border-bluebs-300"
                   } ${soldOut ? "opacity-40" : ""}`}
                 >
+                  {rank != null ? (
+                    <span className="pointer-events-none absolute left-1.5 top-1.5 z-10 rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-ink shadow-sm">
+                      #{rank}
+                    </span>
+                  ) : null}
                   {qty > 0 ? (
                     <span className="absolute right-1.5 top-1.5 z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-bluebs-600 px-1 text-[10px] font-medium text-white">
                       {qty}

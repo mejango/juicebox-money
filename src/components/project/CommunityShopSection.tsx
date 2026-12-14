@@ -19,6 +19,7 @@ export function CommunityShopSection<T extends { id: number }>({
   projectId,
   isRevnet,
   canPost,
+  chains,
   shop,
   tiers,
   viewer,
@@ -29,11 +30,13 @@ export function CommunityShopSection<T extends { id: number }>({
   isRevnet: boolean
   /** True only when payments on this chain currently mint from this collection. */
   canPost: boolean
+  /** Verified linked deployments [chainId, projectId] for multichain posting. */
+  chains?: [number, number][]
   shop: { hook: Address; pricing: { currency: number; decimals: number; symbol: string }; preventOverspending: boolean }
   tiers: readonly T[]
   /** The account the tab is shown for; its own authority decides the owner's switch. */
   viewer: Address | undefined
-  renderTier: (tier: T) => ReactNode
+  renderTier: (tier: T, index: number) => ReactNode
 }) {
   const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
   const { data: status } = useQuery({
@@ -54,7 +57,7 @@ export function CommunityShopSection<T extends { id: number }>({
   return (
     <section aria-label="Community items" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
-        <h2 className="font-agrandir text-xl font-medium">Community</h2>
+        <h2 className="font-agrandir text-xl font-medium">Community added</h2>
         <div className="flex gap-x-5">
           {postable ? <button type="button" onClick={() => setDialog('post')} className={linkClass}>+ Add an item</button> : null}
           {switchable ? <button type="button" onClick={() => setDialog('settings')} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}
@@ -66,7 +69,7 @@ export function CommunityShopSection<T extends { id: number }>({
         <p className="text-sm text-smoke-700">{postable ? 'Anyone can add an item here.' : 'Let anyone add items to this shop.'}</p>
       )}
       {dialog === 'post' && status ? (
-        <PostCommunityItemModal shop={ref} status={status} preventOverspending={shop.preventOverspending} onClose={() => setDialog(null)} />
+        <PostCommunityItemModal shop={ref} status={status} preventOverspending={shop.preventOverspending} isRevnet={isRevnet} chains={chains} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === 'settings' && status ? (
         <CommunitySettingsModal shop={ref} status={status} isRevnet={isRevnet} onClose={() => setDialog(null)} />

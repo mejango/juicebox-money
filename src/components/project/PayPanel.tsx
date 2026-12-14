@@ -298,7 +298,9 @@ type ShopInfo = {
     price: bigint;
     splitPercent: number;
     discountPercent: number;
+    initial: number;
     remaining: number;
+    reservesMinted?: number;
     publicRemaining: number;
     unlimited: boolean;
     cantBuyWithCredits: boolean;
@@ -320,7 +322,9 @@ function payShopInfo(shop: Shop, media: Record<number, TierMedia>): ShopInfo {
       category: tier.category,
       splitPercent: tier.splitPercent,
       discountPercent: tier.discountPercent,
+      initial: tier.initial,
       remaining: tier.remaining,
+      reservesMinted: tier.reservesMinted,
       publicRemaining: publicShopStock(tier.initial, tier.remaining, tier.reserveFrequency, tier.reservesMinted),
       unlimited: tier.initial >= TIER_UNLIMITED_SUPPLY,
       // Fail closed if a legacy store does not return flags: charging
@@ -1912,9 +1916,9 @@ export function PayPanel({
     </p>
   ) : null;
 
-  // The owner's items lead; items the community added follow in a row of their own.
+  // The owner's items lead; items the community added follow in a row of their own, ranked by contribution.
   const shopRows = splitCommunityTiers(shop?.tiers ?? []);
-  const shopCard = (tier: (typeof shopRows.own)[number]) => {
+  const shopCard = (tier: (typeof shopRows.own)[number], rank?: number) => {
                 // Items chosen in another collection are not these, whatever IDs they share.
                 const qty = cartHere ? cart[tier.id] ?? 0 : 0;
                 const soldOut = !tier.unlimited && tier.remaining === 0;
@@ -1927,7 +1931,7 @@ export function PayPanel({
                 return (
                   <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
                     priceLabel={shopPriceLabel(tier, shop!.pricing)}
-                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap}
+                    soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap} rank={rank}
                     onSelect={() => {
                       if (!canAddNft) return;
                       if (mode !== "pay") {
@@ -1960,14 +1964,14 @@ export function PayPanel({
             </div>
             {shopRows.own.length > 0 ? (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
-                {shopRows.own.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+                {shopRows.own.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(tier => shopCard(tier))}
               </div>
             ) : null}
             {shopRows.community.length > 0 ? (
               <>
-                <h3 className="mt-1 text-sm font-medium text-smoke-700">Community</h3>
+                <h3 className="mt-1 text-sm font-medium text-smoke-700">Community added</h3>
                 <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
-                  {shopRows.community.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map(shopCard)}
+                  {shopRows.community.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier, index) => shopCard(tier, index + 1))}
                 </div>
               </>
             ) : null}

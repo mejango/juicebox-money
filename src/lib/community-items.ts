@@ -1,3 +1,5 @@
+import { SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
+import { effectiveTierPrice } from '@bananapus/nana-sdk-core/v6'
 import type { Address } from 'viem'
 
 /*
@@ -25,11 +27,54 @@ export function communityItemsScope(chainId: number, projectId: number) {
   return `jbm:community-items:${chainId}:${projectId}`
 }
 
-/** The shop's own items and the community's, each in shop order. */
-export function splitCommunityTiers<T extends { category: number }>(tiers: readonly T[]) {
+export type RankableCommunityTier = {
+  id: number
+  category: number
+  price: bigint
+  initial: number
+  remaining: number
+  splitPercent: number
+  discountPercent?: number
+  reservesMinted?: number
+}
+
+const SPLITS_TOTAL = BigInt(SPLITS_TOTAL_PERCENT)
+
+/** Paid copies sold for a tier, excluding free reserved mints. */
+export function communityItemPaidCopies(tier: Pick<RankableCommunityTier, 'initial' | 'remaining' | 'reservesMinted'>) {
+  return Math.max(0, tier.initial - tier.remaining - (tier.reservesMinted ?? 0))
+}
+
+/**
+ * Net amount a community item has contributed to the campaign, in the shop's pricing currency.
+ * Matches JB721TiersHookLib per-copy rounding: discount via effectiveTierPrice, then subtract the
+ * rounded-down poster split share from each copy.
+ */
+export function communityItemContribution(tier: RankableCommunityTier): bigint {
+  const sold = BigInt(communityItemPaidCopies(tier))
+  if (sold <= 0n || tier.price <= 0n) return 0n
+  const unitPrice = effectiveTierPrice(tier.price, tier.discountPercent ?? 0)
+  const split = BigInt(Math.min(SPLITS_TOTAL_PERCENT, Math.max(0, tier.splitPercent)))
+  const posterPerCopy = (unitPrice * split) / SPLITS_TOTAL
+  return (unitPrice - posterPerCopy) * sold
+}
+
+/** Rank community items highest campaign contribution first, breaking ties by paid copies, then earliest tier ID. */
+export function rankCommunityTiers<T extends RankableCommunityTier>(tiers: readonly T[]): T[] {
+  return [...tiers].sort((a, b) => {
+    const diff = communityItemContribution(b) - communityItemContribution(a)
+    if (diff !== 0n) return diff > 0n ? 1 : -1
+    const soldDiff = communityItemPaidCopies(b) - communityItemPaidCopies(a)
+    if (soldDiff !== 0) return soldDiff
+    return a.id - b.id
+  })
+}
+
+/** The shop's own items in shop order, and the community's items ranked by campaign contribution. */
+export function splitCommunityTiers<T extends RankableCommunityTier>(tiers: readonly T[]) {
   return {
     own: tiers.filter(tier => tier.category !== COMMUNITY_CATEGORY),
-    community: tiers.filter(tier => tier.category === COMMUNITY_CATEGORY),
+    community: rankCommunityTiers(tiers.filter(tier => tier.category === COMMUNITY_CATEGORY)),
   }
 }
 

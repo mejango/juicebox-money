@@ -3,11 +3,21 @@ import { decodePermissionBitmap, encodePermissionBitmap, JBPermissionIdsV6 } fro
 import { decodeFunctionData, encodeFunctionData, zeroAddress, type PublicClient } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
-import { COMMUNITY_CATEGORY, CT_PUBLISHER, communityItemsScope, communitySwitchable, splitCommunityTiers } from '@/lib/community-items'
+import {
+  COMMUNITY_CATEGORY,
+  CT_PUBLISHER,
+  communityItemContribution,
+  communityItemsScope,
+  communitySwitchable,
+  rankCommunityTiers,
+  splitCommunityTiers,
+} from '@/lib/community-items'
 import {
   buildCommunityCriteriaRequest,
   buildPostItemRequest,
   buildPublisherGrantRequest,
+  combineCommunityRules,
+  estimatePostForwardGas,
   quotePost,
   readCommunityStatus,
   readPostedTierId,
@@ -34,9 +44,33 @@ function quoteClient(ratio = 0n) {
 }
 
 describe('community items', () => {
-  it('keeps community items apart from the shop’s own, in order', () => {
-    const tiers = [{ id: 1, category: 0 }, { id: 2, category: COMMUNITY_CATEGORY }, { id: 3, category: 4 }, { id: 4, category: COMMUNITY_CATEGORY }]
-    expect(splitCommunityTiers(tiers)).toEqual({ own: [tiers[0], tiers[2]], community: [tiers[1], tiers[3]] })
+  it('keeps own items in order and ranks community items by net campaign contribution', () => {
+    const own1 = { id: 1, category: 0, price: 10n ** 16n, initial: 10, remaining: 9, splitPercent: 0 }
+    const own2 = { id: 3, category: 4, price: 10n ** 16n, initial: 10, remaining: 10, splitPercent: 0 }
+    // Tier 2: 10 sold at 0.1 ETH, 50% poster split -> 0.5 ETH to campaign.
+    const highGrossHighSplit = { id: 2, category: COMMUNITY_CATEGORY, price: 10n ** 17n, initial: 20, remaining: 10, splitPercent: 500_000_000 }
+    // Tier 4: 8 sold at 0.1 ETH, 0% poster split, sold out -> 0.8 ETH to campaign (ranks #1 even when sold out).
+    const topContributorSoldOut = { id: 4, category: COMMUNITY_CATEGORY, price: 10n ** 17n, initial: 8, remaining: 0, splitPercent: 0 }
+    // Tier 5: 5 sold at 0.1 ETH with 50% discount (100/200), 0% split -> 0.25 ETH to campaign.
+    const discounted = { id: 5, category: COMMUNITY_CATEGORY, price: 10n ** 17n, initial: 10, remaining: 5, splitPercent: 0, discountPercent: 100 }
+    // Tier 6: 6 minted with 1 free reserve (5 paid) at 0.1 ETH, 50% split -> 0.25 ETH to campaign (ties tier 5 on contribution and paid copies, loses on higher tier ID).
+    const reservedTie = { id: 6, category: COMMUNITY_CATEGORY, price: 10n ** 17n, initial: 10, remaining: 4, splitPercent: 500_000_000, reservesMinted: 1 }
+    // Tier 7: 10 sold at 0.025 ETH, 0% split -> 0.25 ETH to campaign (ties tier 5 on contribution, wins tie-breaker on more paid copies).
+    const moreCopiesTie = { id: 7, category: COMMUNITY_CATEGORY, price: 25n * 10n ** 15n, initial: 20, remaining: 10, splitPercent: 0 }
+
+    expect(communityItemContribution(topContributorSoldOut)).toBe(8n * 10n ** 17n)
+    expect(communityItemContribution(highGrossHighSplit)).toBe(5n * 10n ** 17n)
+    expect(communityItemContribution(discounted)).toBe(25n * 10n ** 16n)
+    expect(communityItemContribution(reservedTie)).toBe(25n * 10n ** 16n)
+    expect(communityItemContribution(moreCopiesTie)).toBe(25n * 10n ** 16n)
+
+    const split = splitCommunityTiers([own1, highGrossHighSplit, own2, topContributorSoldOut, discounted, reservedTie, moreCopiesTie])
+    expect(split.own.map(t => t.id)).toEqual([1, 3])
+    expect(split.community.map(t => t.id)).toEqual([4, 2, 7, 5, 6])
+    expect(rankCommunityTiers([reservedTie, discounted, moreCopiesTie]).map(t => t.id)).toEqual([7, 5, 6])
+    // Matches JB721TiersHookLib per-copy rounding for discounts and splits.
+    expect(communityItemContribution({ id: 8, category: COMMUNITY_CATEGORY, price: 3n, initial: 1, remaining: 0, splitPercent: 0, discountPercent: 100 })).toBe(2n)
+    expect(communityItemContribution({ id: 9, category: COMMUNITY_CATEGORY, price: 1n, initial: 2, remaining: 0, splitPercent: 500_000_000 })).toBe(2n)
   })
 
   it('prices an ETH shop exactly: the price plus 1/20 for Croptop, no margin', async () => {
@@ -176,5 +210,36 @@ describe('community items', () => {
     expect(await readPostedTierId(makeClient(9n, true, uri), hook, uri)).toBe(0n)
     expect(await readPostedTierId(makeClient(9n, false, `0x${'cd'.repeat(32)}`), hook, uri)).toBe(0n)
     expect(await readPostedTierId(makeClient(9n, false, uri), hook, uri)).toBe(9n)
+  })
+
+  it('combines multi-chain posting rules to the strictest bounds and detects supply conflicts', () => {
+    expect(combineCommunityRules([
+      { minimumPrice: 5n * 10n ** 15n, minimumTotalSupply: 2, maximumTotalSupply: 100, maximumSplitPercent: 500_000_000 },
+      { minimumPrice: 10n ** 16n, minimumTotalSupply: 5, maximumTotalSupply: 50, maximumSplitPercent: 250_000_000 },
+    ])).toEqual({
+      minimumPrice: 10n ** 16n,
+      minimumTotalSupply: 5,
+      maximumTotalSupply: 50,
+      maximumSplitPercent: 250_000_000,
+      supplyConflict: false,
+    })
+
+    expect(combineCommunityRules([
+      { minimumPrice: 0n, minimumTotalSupply: 20, maximumTotalSupply: 100, maximumSplitPercent: 500_000_000 },
+      { minimumPrice: 0n, minimumTotalSupply: 1, maximumTotalSupply: 10, maximumSplitPercent: 500_000_000 },
+    ]).supplyConflict).toBe(true)
+  })
+
+  it('measures forwarded post gas with forwarder balance override and floors at 750k', async () => {
+    const measured = {
+      estimateGas: async (req: { stateOverride?: { balance?: bigint }[] }) => {
+        expect(req.stateOverride?.[0]?.balance).toBeGreaterThan(0n)
+        return 700_000n
+      },
+    } as unknown as PublicClient
+    expect(await estimatePostForwardGas(measured, { chainId: 8453, poster, data: '0x1234', value: 10n ** 16n })).toBe(1_010_000n)
+
+    const low = { estimateGas: async () => 200_000n } as unknown as PublicClient
+    expect(await estimatePostForwardGas(low, { chainId: 8453, poster, data: '0x1234', value: 10n ** 16n })).toBe(750_000n)
   })
 })

@@ -19,6 +19,8 @@ import {
   isAddressEqual,
   isHash,
   keccak256,
+  maxUint256,
+  numberToHex,
   stringToHex,
   type Abi,
   type Address,
@@ -920,13 +922,35 @@ async function verifyForwardedEntries(entries: RelayrEntry[], account: Address, 
         !await client.readContract({ address: entry.target, abi: erc2771ForwarderAbi, functionName: 'verify', args: [request] })) {
       throw new Error('The relay authorization or trusted forwarder changed. Review the original action again.')
     }
-    await simulateStateChangingTransaction(client, {
-      from: account,
-      to: entry.target,
-      data: entry.data,
-      value: request.value,
-      gas: request.gas + request.gas / 63n + 100_000n,
-    })
+    const simGas = request.gas + request.gas / 63n + 100_000n
+    if (request.value > 0n) {
+      // Relayr supplies call value on destination chains, where the signer may hold 0 native balance.
+      const simResult = await client.request({
+        method: 'eth_call',
+        params: [
+          {
+            from: account,
+            to: entry.target,
+            data: entry.data,
+            value: numberToHex(request.value),
+            gas: numberToHex(simGas),
+          },
+          'latest',
+          { [account]: { balance: numberToHex(maxUint256) } },
+        ],
+      })
+      if (typeof simResult !== 'string' || !/^0x(?:[0-9a-f]{2})*$/iu.test(simResult) || (simResult.length - 2) / 2 > 4_096) {
+        throw new Error('Transaction simulation returned malformed or oversized data.')
+      }
+    } else {
+      await simulateStateChangingTransaction(client, {
+        from: account,
+        to: entry.target,
+        data: entry.data,
+        value: request.value,
+        gas: simGas,
+      })
+    }
   }
 }
 
