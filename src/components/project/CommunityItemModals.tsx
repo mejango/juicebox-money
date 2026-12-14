@@ -220,7 +220,7 @@ export function PostCommunityItemModal({
   )
 
   return (
-    <ModalShell title="Add an item" subtitle={`You set the price, keep a share of each sale, and buy the first copy.`} footer={footer} onClose={onClose} busy={busy} maxWidth="max-w-lg">
+    <ModalShell title="Add an item" subtitle="Set the price and how much you keep of each sale. You must buy the first copy." footer={footer} onClose={onClose} busy={busy} maxWidth="max-w-lg">
       <div className="space-y-5">
         <label className="block">
           <span className="field-label">Picture</span>
