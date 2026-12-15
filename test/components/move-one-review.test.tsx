@@ -180,7 +180,7 @@ describe('moving tokens', () => {
     expect(host.ownerDocument.body.textContent).toContain('The transaction reverted.')
 
     // Retry is the one way on.
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Retry')!.click())
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Try again')!.click())
     for (let attempt = 0; attempt < 20; attempt++) await tick()
     expect(m.runs.map(names).slice(0, 2)).toEqual([['approve', 'prepare'], ['approve', 'prepare']])
   })

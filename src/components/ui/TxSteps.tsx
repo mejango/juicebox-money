@@ -1,4 +1,4 @@
-import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
+import { RELAYR_SIGNING_INTRO } from '@/lib/tx-lines'
 import { CheckIcon } from './CheckIcon'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrStepProgress } from '@/lib/relayr'

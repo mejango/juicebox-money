@@ -333,7 +333,7 @@ describe('one confirmation per action', () => {
 
     expect(wallet.writes().map(write => write.functionName)).toEqual(['approve'])
     expect(document.querySelector('[aria-current="step"]')?.textContent).not.toContain('Approve')
-    const again = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Try again')
+    const again = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].findLast(item => item.textContent === 'Try again')
     expect(again).toBeDefined()
     expect(document.querySelector('[data-tx-confirm]')?.textContent).toContain(REVIEW_STOPPED_LINE)
 
@@ -414,7 +414,7 @@ describe('one confirmation per action', () => {
     expect(document.body.textContent).toContain(REVIEW_CLOSED_LINE)
     expect(wallet.writes()).toEqual([])
 
-    const retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Retry')
+    const retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Try again')
     expect(retry).toBeDefined()
     await act(async () => retry!.click())
     const dialogs = await confirmEveryReview(() => wallet.writeContract.mock.calls.length >= 2 && !wallet.awaits(sentHash(2)), { each: mine })
@@ -437,7 +437,7 @@ describe('one confirmation per action', () => {
 
     expect(wallet.writes().map(write => write.functionName)).toEqual(['setPermissionsFor'])
     expect(document.querySelector('[aria-current="step"]')?.textContent).toContain('Open the loan')
-    const retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Retry')
+    const retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Try again')
     expect(retry).toBeDefined()
 
     // Retrying sends the borrow alone: the chain now shows the confirmed permission, which is never asked for again.
@@ -472,7 +472,7 @@ describe('one confirmation per action', () => {
     await act(async () => button('Repay').click())
     await confirmEveryReview(() => wallet.walletClient.sendTransaction.mock.results.length >= 2, { each: mine })
     let retry: HTMLButtonElement | undefined
-    for (let attempt = 0; attempt < 100 && !(retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Retry')); attempt++) {
+    for (let attempt = 0; attempt < 100 && !(retry = [...document.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] button')].find(item => item.textContent === 'Try again')); attempt++) {
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
     }
     expect(document.querySelector('[data-tx-confirm]')?.textContent).toContain(REVIEW_STOPPED_LINE)

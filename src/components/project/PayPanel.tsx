@@ -115,6 +115,7 @@ import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, re
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 import { memoWithMedia } from '@/lib/memo-media'
 import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
+import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
   loading: () => <p role="status" className="text-sm text-smoke-600">Preparing your review…</p>,
@@ -1215,7 +1216,7 @@ export function PayPanel({
     const activePhase = tx.phase;
     if (activePhase === "simulating") patchSequence({ status: "Checking the reviewed wallet action…" });
     else if (activePhase === "signing") patchSequence({ status: "Confirm this action in your wallet." });
-    else if (activePhase === "receipt") patchSequence({ status: "Submitted. Confirming onchain…" });
+    else if (activePhase === "receipt") patchSequence({ status: `Submitted. ${RECEIPT_PENDING_LINE}` });
   }, [sequenceOpen, tx.phase]);
 
   const preparePaymentSequence = (): PaymentSequenceAction[] => {
@@ -1821,7 +1822,7 @@ export function PayPanel({
     return <div className="space-y-2 text-sm text-smoke-600">
       <p>Could not read Defifa NFT tiers.</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-secondary px-4 py-2" onClick={() => void inventory.refetch()}>Retry</button>
+        <button type="button" className="btn-secondary px-4 py-2" onClick={() => void inventory.refetch()}>Try again</button>
         {addBalanceAction}
       </div>
     </div>;
@@ -1857,7 +1858,7 @@ export function PayPanel({
         onClick={() => void authority.refetch()}
         className="font-medium underline underline-offset-2 disabled:opacity-60"
       >
-        Retry
+        Try again
       </button>
     </p>
   ) : nftStatus === "inactive" ? (
@@ -2255,7 +2256,7 @@ export function PayPanel({
                 onClick={retryQuote}
                 className="font-medium underline underline-offset-2"
               >
-                Retry
+                Try again
               </button>
             </>
           )}
@@ -2404,7 +2405,7 @@ export function PayPanel({
             onClick={retryPayDetails}
             className="font-medium underline underline-offset-2"
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : null}
@@ -2455,7 +2456,7 @@ export function PayPanel({
         <div className="mt-3 flex items-start justify-between gap-3">
           <p className="text-sm text-smoke-700">
             {sequenceSafeHeld ?? sequenceSafeNotice ??
-              (sequenceSafeLost ? SAFE_PROPOSAL_UNCONFIRMED : "Submitted. Confirming onchain…")}
+              (sequenceSafeLost ? SAFE_PROPOSAL_UNCONFIRMED : `Submitted. ${RECEIPT_PENDING_LINE}`)}
           </p>
           {sequenceSafeReleasable ? (
             <button

@@ -14,7 +14,7 @@ export function PayNoticeNote({ view, retry }: { view: PayNoticeView; retry: () 
       <p className="text-xs text-smoke-500">
         The project’s notice could not be loaded.{' '}
         <button type="button" onClick={retry} className="underline underline-offset-2 hover:text-ink">
-          Retry
+          Try again
         </button>
       </p>
     )

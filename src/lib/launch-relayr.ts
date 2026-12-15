@@ -82,6 +82,7 @@ import { publicClient } from '@/lib/wallet-core'
 import { chainName } from '@/lib/urn'
 import { withForwarderAuthorizationLock } from '@/lib/forwarder-authorization'
 import { FlowError } from '@/lib/errors'
+import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
 import {
   bundleLaunchMultisigs,
   checkLaunchMultisigs,
@@ -808,7 +809,7 @@ export async function runRelayrLaunch({ session, account, onStatus, onProgress }
           sending = false
           advanceRelayrLaunch(journal!, { type: 'sent', payments })
           await persist()
-          onProgress(`Payment submitted on ${chainName(paymentChainId)}. Confirming onchain…`)
+          onProgress(`Payment submitted on ${chainName(paymentChainId)}. ${RECEIPT_PENDING_LINE}`)
         },
         onConfirming: onProgress,
       }))

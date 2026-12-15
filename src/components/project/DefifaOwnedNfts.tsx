@@ -21,7 +21,8 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { DEFIFA_HOLDINGS_QUERY_PREFIX, SHOP_721_QUERY_PREFIX, type Shop } from '@/hooks/useShop721'
 import { clearDefifaWriteRecovery, readDefifaWriteRecovery, runRecoverableDefifaWrite, DEFIFA_RECOVERY_QUERY_PREFIX } from '@/lib/defifa-write-recovery'
-import { etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 
 type CashOut = Awaited<ReturnType<typeof prepareDefifaCashOut>>
 type Transfer = Awaited<ReturnType<typeof prepareDefifaTransfer>>
@@ -276,7 +277,7 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
   return <DefifaRecovery chainId={chainId} projectId={projectId} account={address} hook={shop.hook} actions={['cash-out', 'transfer']} active={!!plan}><div className="card mt-5 space-y-4 p-5">
     <span className="field-label">Your Defifa NFTs</span>
     {!address ? <><p className="text-sm">Sign in to see and manage your NFTs.</p><button type="button" onClick={openSignIn} className="btn-primary px-4 py-2">Connect wallet</button></> : <>
-      {holdings.isLoading ? <p role="status" className="text-sm">Checking NFT ownership…</p> : holdings.isError ? <div role="alert" className="text-sm">{message(holdings.error)} <button type="button" className="font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-40" onClick={() => void holdings.refetch()} disabled={busy}>Retry</button></div> : holdings.data ? <>
+      {holdings.isLoading ? <p role="status" className="text-sm">Checking NFT ownership…</p> : holdings.isError ? <div role="alert" className="text-sm">{message(holdings.error)} <button type="button" className="font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-40" onClick={() => void holdings.refetch()} disabled={busy}>Try again</button></div> : holdings.data ? <>
         <p className="text-sm">{empty ? 'You do not own any NFTs from this collection.' : `${holdings.data.totalOwned.toString()} NFTs owned. ${holdings.data.complete ? 'Ownership scan complete.' : 'Partial ownership scan. Load more candidates to find remaining NFTs.'}`}</p>
         {!empty ? <div className="flex max-h-64 flex-wrap gap-3 overflow-y-auto">
           {holdings.data.tokens.map(token => <label key={token.tokenId.toString()} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || !!plan} checked={selected.has(token.tokenId.toString())} onChange={() => setSelected(previous => {
@@ -301,8 +302,8 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
     </>}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
     {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => void verifyReceipt()}>Retry receipt verification</button> : null}
-    {tx.hash ? <a className="block text-sm underline" href={etherscanTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
-    {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={etherscanTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
+    {tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
+    {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
     {plan ? <TxProgress open receiptPending={tx.receiptPending || (proof === 'checking' && !!tx.receipt)} title={plan.kind === 'cash-out' ? 'Cash out Defifa NFTs' : 'Transfer Defifa NFT'} rows={[
       { label: 'Account', value: plan.account, mono: true }, { label: 'NFTs', value: plan.tokenIds.map(String).join(', ') },
       { label: 'Recipient', value: plan.recipient, mono: true },

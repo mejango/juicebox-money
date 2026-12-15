@@ -36,10 +36,10 @@ import { TxError } from '@/components/ui/TxError'
 import { reviewedCall, useReviewedAction } from '@/hooks/useReviewedAction'
 import { useWallet } from '@/hooks/useWallet'
 import {
-  etherscanTxUrl,
   formatTokenAmount,
   truncateAddress,
 } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { minimumDropNotice } from '@/lib/cashOut'
 import { invalidatePreparationQueries, preparationStaleTime } from '@/lib/preparation-query'
 import { chainName } from '@/lib/urn'
@@ -442,7 +442,7 @@ export function RedeemShopItemsModal({
     namesChainId !== undefined && selectedChainId !== namesChainId && localTiers.has(tierId)
       ? `Item #${tierId}`
       : names[tierId] ?? `Item #${tierId}`
-  const txUrl = tx.hash ? etherscanTxUrl(selectedChainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(selectedChainId, tx.hash) : null
   const itemsSummary = groups
     .map(([tierId, items]) => [
       tierId,
@@ -616,7 +616,7 @@ export function RedeemShopItemsModal({
             if (tx.phase !== 'done') tx.dismiss()
           }}
           start={() => void redeem()}
-          next={tx.stopped ? { label: 'Retry', onClick: () => void redeem() } : null}
+          next={tx.stopped ? { label: 'Try again', onClick: () => void redeem() } : null}
         />
       ) : null}
     </ModalShell>

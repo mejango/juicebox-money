@@ -1270,7 +1270,7 @@ export function ProjectHandleCard({
                 if (alreadyVerified) setEditing(false)
               }}
               start={() => void saveHandle()}
-              next={!dialogLocked && !alreadyVerified ? { label: error ? 'Retry' : 'Review again', onClick: () => void saveHandle(), disabled: setupDisabled || discard.active } : null}
+              next={!dialogLocked && !alreadyVerified ? { label: error ? 'Try again' : 'Review again', onClick: () => void saveHandle(), disabled: setupDisabled || discard.active } : null}
             >
               {discard.element}
               {pendingSafeUrl ? (

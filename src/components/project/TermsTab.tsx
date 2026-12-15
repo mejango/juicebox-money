@@ -85,7 +85,7 @@ export function TermsTab({
         <span className="field-label">Terms</span>
         <p className="mt-2 text-sm text-smoke-700">
           {isError ? 'Couldn’t read stages right now.' : 'No stages found onchain.'}
-          {isError ? <button className="ml-2 underline" onClick={() => void refetch()}>Retry</button> : null}
+          {isError ? <button className="ml-2 underline" onClick={() => void refetch()}>Try again</button> : null}
         </p>
       </div>
     )

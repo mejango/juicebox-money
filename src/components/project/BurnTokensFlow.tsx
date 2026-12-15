@@ -269,7 +269,7 @@ export function BurnTokensFlow({
           }
           error={error ?? tx.error}
           start={() => void burn()}
-          next={(tx.stopped || !!error) && !sending ? { label: 'Retry', onClick: () => void burn() } : null}
+          next={(tx.stopped || !!error) && !sending ? { label: 'Try again', onClick: () => void burn() } : null}
         />
       ) : null}
     </div>

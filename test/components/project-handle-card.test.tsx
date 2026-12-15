@@ -476,7 +476,7 @@ describe('ProjectHandleCard', () => {
       await flushQueries()
     }
     expect(textOf(confirmDialog(renderer)).match(/may already have run/g)).toHaveLength(1)
-    const confirm = renderer.root.findAllByType('button').find(button => textOf(button) === 'Retry' || textOf(button) === action)
+    const confirm = renderer.root.findAllByType('button').find(button => textOf(button) === 'Try again' || textOf(button) === action)
     expect(confirm?.props.disabled).toBe(true)
     mocks.discard.mockResolvedValue(undefined)
     await act(async () => { await renderer.root.findAllByType('button').find(button => textOf(button) === 'Discard')!.props.onClick() })

@@ -27,7 +27,6 @@ import {
 import {
   LIQUIDITY_BATCH_PROPOSED,
   liquidityBatchApplies,
-  liquidityBatchIntro,
   proposeLiquidityBatch,
 } from '@/lib/liquidity-safe-batch'
 import { isSafeConnection, swapDeadline } from '@/lib/safe-connector'
@@ -35,6 +34,7 @@ import {
   buildModifyLiquiditiesRequest,
 } from '@/lib/transaction-builders'
 import { wagmiConfig } from '@/providers/Providers'
+import { SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
 import { chainName } from '@/lib/urn'
 import { buildPlan, liquidityStepCalls, type Step } from './AddLiquidityFlow'
 import { formatPrice } from './chartUtils'
@@ -477,7 +477,7 @@ export function MarketEditPanel({
       activeIndex={run.running || stopped ? run.index : -1}
       stepsIntro={
         reviewed && liquidityBatchApplies(reviewed.steps)
-          ? liquidityBatchIntro(reviewed.steps.length)
+          ? SAFE_ONE_PROPOSAL_INTRO
           : undefined
       }
       busy={busy}
@@ -487,7 +487,7 @@ export function MarketEditPanel({
       onClose={back}
       start={startRun}
       next={stopped ? { label: `Retry step ${run.index + 1} of ${reviewed?.steps.length ?? 0}`, onClick: resume }
-        : batchError && !run.running ? { label: 'Retry', onClick: startRun } : null}
+        : batchError && !run.running ? { label: 'Try again', onClick: startRun } : null}
     >
       {reviewed &&
       balances.data &&

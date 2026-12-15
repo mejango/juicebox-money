@@ -72,7 +72,7 @@ async function mount(isRevnet = false) {
 }
 const addButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Add one Work Station"]')!
 const removeButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Remove one Work Station"]')!
-const retry = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Retry')
+const retry = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Try again')
 const UNAVAILABLE = `NFT purchases are unavailable on ${chainName(1)}.`
 
 beforeEach(() => {

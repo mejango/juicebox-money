@@ -612,7 +612,7 @@ describe('cash out write flow', () => {
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => { renderer = TestRenderer.create(createElement(CashOutPanel, { chainId: 1, projectId: 42 })) })
     expect(renderedText(renderer.root)).toContain('Quote unavailable')
-    await act(async () => buttonWith(renderer, 'Retry').props.onClick())
+    await act(async () => buttonWith(renderer, 'Try again').props.onClick())
     expect(mocks.retrySetup).toHaveBeenCalledOnce()
     expect(mocks.send).not.toHaveBeenCalled()
   })

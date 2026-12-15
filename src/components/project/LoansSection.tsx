@@ -29,7 +29,6 @@ import { contextRows, TxProgress } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import { SkeletonTable } from '@/components/ui/Skeleton'
 import {
-  etherscanTxUrl,
   formatDate,
   formatTokenAmount,
   truncateAddress,
@@ -40,7 +39,7 @@ import { PERSIST } from '@/lib/query-persist'
 import { accountingContextsQuery } from '@/lib/project-display-queries'
 import { projectTokenQuery } from '@/lib/project-token-query'
 import { Revalidating } from '@/components/ui/Revalidating'
-import { explorerTokenUrl } from '@/lib/chainDisplay'
+import { explorerTokenUrl, explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
 import { ConceptTerm } from '@/components/project/ConceptTerm'
 import { PROTOCOL_CONCEPTS } from '@/lib/protocol-concepts'
@@ -384,7 +383,7 @@ function RepayFlow({
   const approvalOnly = (tx.phase === 'done' && !repaySent) || tx.settledStep != null
 
   const repayTxUrl = repaid && tx.hash
-    ? etherscanTxUrl(chainId, tx.hash)
+    ? explorerTxUrl(chainId, tx.hash)
     : null
 
   useEffect(() => {
@@ -579,7 +578,7 @@ function RepayFlow({
       error={error}
       onClose={closeDialog}
       start={() => void handleConfirm()}
-      next={(!!error || approvalOnly) && !busy ? { label: approvalOnly ? 'Continue' : 'Retry', onClick: () => void handleConfirm() } : null}
+      next={(!!error || approvalOnly) && !busy ? { label: approvalOnly ? 'Continue' : 'Try again', onClick: () => void handleConfirm() } : null}
     >
       <p className="text-xs leading-relaxed text-smoke-700">
         The limit covers the amount borrowed plus the current repayment cost in {plan?.meta.symbol ?? 'the loan token'},

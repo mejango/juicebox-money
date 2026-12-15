@@ -432,7 +432,7 @@ describe('a liquidity batch whose review was closed', () => {
     await review('Add liquidity')
     await settle()
     expect(batch.propose).toHaveBeenCalledTimes(1)
-    expect(action().textContent).toBe('Retry')
+    expect(action().textContent).toBe('Try again')
     await confirm()
     await settle()
     expect(batch.propose).toHaveBeenCalledTimes(2)

@@ -36,7 +36,7 @@ import { AddressLabel } from "@/components/ui/AddressLabel";
 import { ProjectLink } from "@/components/ProjectLink";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useWallet } from "@/hooks/useWallet";
-import { byChainOrder } from "@/lib/chainDisplay";
+import { byChainOrder, explorerTxUrl } from "@/lib/chainDisplay";
 import { friendlyError } from "@/lib/errors";
 import { captureWalletContext } from "@/lib/wallet-context";
 import { revertedReceipt } from "@/lib/reviewed-call";
@@ -53,7 +53,7 @@ import {
   useSafeConnection,
   waitForSafeExecutionHash,
 } from "@/lib/safe-connector";
-import { etherscanTxUrl, exactUnits, formatDateTime, formatTokenAmount, ipfsUrl } from "@/lib/format";
+import { exactUnits, formatDateTime, formatTokenAmount, ipfsUrl } from "@/lib/format";
 import { pinnedItemMedia } from "@/lib/store-items";
 import { cidV0ToBytes32 } from "@bananapus/nana-sdk-core";
 import { randomSalt } from "@/lib/manage";
@@ -163,7 +163,7 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
-import { RELAYR_SIGNING_INTRO } from "@/lib/relayr-lines";
+import { RECEIPT_PENDING_LINE, RELAYR_SIGNING_INTRO } from "@/lib/tx-lines";
 import {
   feedReachabilityBlock,
   probeFeedReachability,
@@ -2793,7 +2793,7 @@ export function CreateForm() {
           : s.phase === "confirming"
             ? s.safeProposalHash
               ? `Safe proposal ${s.safeProposalHash} — co-sign and execute it in your Safe`
-              : "Confirming onchain…"
+              : RECEIPT_PENDING_LINE
             : s.phase === "uncertain"
               ? "Submitted; confirmation is unavailable. Do not submit again."
               : s.phase === "done"
@@ -2825,7 +2825,7 @@ export function CreateForm() {
   const launchTxLinks = selected.flatMap((id) => {
     const s = statuses[id];
     const url =
-      s?.txHash && !s.safeProposalHash ? etherscanTxUrl(id, s.txHash) : null;
+      s?.txHash && !s.safeProposalHash ? explorerTxUrl(id, s.txHash) : null;
     return url ? [{ chainId: id, txHash: s!.txHash!, url }] : [];
   });
   const launchLocked = phase === "pinning" || phase === "launching";
@@ -2834,7 +2834,7 @@ export function CreateForm() {
     ? canAbandonRelayrLaunch(activeLaunchSession)
     : canAbandonDirectLaunch(activeLaunchSession));
   const recoveryAction = usesRelayr
-    ? journal?.abandonable ? "Retry launch" : journal?.published ? "Check again" : "Resume launch"
+    ? journal?.abandonable ? "Try again" : journal?.published ? "Check again" : "Resume"
     : stalledChain?.phase === "uncertain" ? "Check again" : "Try again";
   const launchCancellation = (
     <>
@@ -3369,7 +3369,7 @@ export function CreateForm() {
                   onClick={() => setFeedRetry((n) => n + 1)}
                   className="mt-1 font-medium underline underline-offset-2"
                 >
-                  Retry
+                  Try again
                 </button>
               ) : null}
             </div>

@@ -19,7 +19,6 @@ vi.mock('@/lib/safe-batch-connector', () => ({
 import {
   liquidityBatchApplies,
   liquidityBatchCalls,
-  liquidityBatchIntro,
   proposeLiquidityBatch,
   type LiquidityStep,
 } from '@/lib/liquidity-safe-batch'
@@ -56,9 +55,6 @@ describe('liquidity as one Safe batch', () => {
     expect(liquidityBatchApplies([steps[2]])).toBe(false)
     mocks.isSafeConnection.mockReturnValue(false)
     expect(liquidityBatchApplies(steps)).toBe(false)
-    expect(liquidityBatchIntro(3)).toBe(
-      'Goes to your Safe as one batch of 3 calls: approved once, executed together.',
-    )
   })
 
   it('proposes the ERC-20 approve, Permit2 approve and the dependent mint as one batch', async () => {

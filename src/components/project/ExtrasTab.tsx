@@ -356,7 +356,7 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                   <span className="break-all">Bundle {session.quote.bundle_uuid}</span>
                 </details> : null}
                 {!complete ? <button type="button" disabled={busy} onClick={() => void run(session)} className="btn-primary mt-4 min-h-[44px] px-5 text-sm">
-                  {busy ? 'Checking deployments…' : session.phase === 'quoted' || session.phase === 'reviewed' ? 'Continue saved deployment' : 'Check deployment status'}
+                  {busy ? 'Checking deployments…' : session.phase === 'quoted' || session.phase === 'reviewed' ? 'Resume' : 'Check deployment status'}
                 </button> : null}
               </>
             ) : (
@@ -409,7 +409,7 @@ function PayerAddressCard({ chainId, projectId, chains }: {
         activeIndex={busy ? 0 : -1} busy={busy} complete={false}
         error={flowError} onClose={() => { if (!busy) setReview(null) }}
         start={() => void run(review)}
-        next={!!flowError && !busy ? { label: 'Retry', onClick: () => void run(review) } : null}>
+        next={!!flowError && !busy ? { label: 'Try again', onClick: () => void run(review) } : null}>
         <p className="text-xs text-smoke-700">{review.calls[0].owner === zeroAddress ? 'These settings can never be changed.' : `${truncateAddress(review.calls[0].owner)} can change these settings later.`}</p>
       </TxProgress> : null}
       <PayerAddressList rows={payerRows} isLoading={payersLoading} isError={payersError} isFetching={payersFetching} />

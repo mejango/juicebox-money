@@ -7,7 +7,7 @@ import { zeroAddress, type Abi, type AbiFunction, type Hex } from 'viem'
 import { useSafeBatch } from '@/components/project/SafeBatchProvider'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
-import { RECEIPT_PENDING_LINE } from './PaymentProcessingArtwork'
+import { RECEIPT_PENDING_LINE, SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { withFailedStep } from '@/components/ui/TxSteps'
 import { clientFor, readAuthorityOf } from '@/lib/authority'
@@ -329,7 +329,7 @@ export function SafeBatchDialog({
           ? undefined
           : onchainApproval
             ? `${chainName(chainId)} has no Safe transaction service, so your wallet will send one transaction: an onchain approval of the whole batch as one Safe transaction. It executes once enough owners have approved.`
-            : 'Your wallet will ask for one action: the whole batch is one Safe proposal.'
+            : SAFE_ONE_PROPOSAL_INTRO
       }
       preparing={preparing}
       status={preparing ? 'Checking the authority and route…' : receiptPending ? RECEIPT_PENDING_LINE : status}

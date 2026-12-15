@@ -45,7 +45,7 @@ it('says the read failed, with a retry, when a project that may accept a token i
   await render()
   expect(host.textContent).not.toContain(REFUSAL)
   expect(host.textContent).toContain(UNREADABLE)
-  await act(async () => [...host.querySelectorAll('button')].find(item => item.textContent === 'Retry')!.click())
+  await act(async () => [...host.querySelectorAll('button')].find(item => item.textContent === 'Try again')!.click())
   expect(refetch).toHaveBeenCalled()
 })
 

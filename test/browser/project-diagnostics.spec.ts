@@ -36,7 +36,7 @@ for (const width of [390, 1280]) {
     expect(reads).toEqual([])
     const failed = page.getByRole('region', { name: 'Unavailable project', exact: true })
     await expect(failed).toContainText('Some project details are unavailable')
-    await expect(failed.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+    await expect(failed.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Missing project record' })).toContainText('no project record')
     await expect(page.locator('[data-diagnostics-ready]')).not.toContainText(/catching up|just launched|finished indexing/)
 

@@ -287,11 +287,14 @@ function button(label: string, required = true): HTMLButtonElement {
   return found!
 }
 
+// The dialog's own button: the form may show a read's Try again link at the same time.
+const dialogButton = (label: string) => [...host.querySelectorAll('[data-tx-confirm] > button')].find(item => item.textContent === label)
+
 async function click(label: string) {
   await act(async () => button(label).click())
 }
 
-const followUp = () => [...host.querySelectorAll('button')].find(item => ['Try again', 'Continue'].includes(item.textContent ?? '') && !item.disabled)
+const followUp = () => [...host.querySelectorAll<HTMLButtonElement>('[data-tx-confirm] > button')].find(item => ['Try again', 'Continue'].includes(item.textContent ?? '') && !item.disabled)
 
 /** Confirm (or cancel) the payment's review, as the payer does: the one confirmation. After an ended run, Try again opens it. */
 async function confirmReview(confirmed = true) {
@@ -480,10 +483,10 @@ describe('a payment prepareUserPay prepares', () => {
     await typeAmount('1')
     await waitUntil(() => host.textContent?.includes(PAY_SWAP_QUOTE_FAILED_MESSAGE) ?? false)
     const line = [...host.querySelectorAll('p')].find(p => p.textContent?.includes(PAY_SWAP_QUOTE_FAILED_MESSAGE))
-    expect(line?.textContent).toBe(`${PAY_SWAP_QUOTE_FAILED_MESSAGE} Retry`)
+    expect(line?.textContent).toBe(`${PAY_SWAP_QUOTE_FAILED_MESSAGE} Try again`)
     expect(host.textContent).not.toContain("Couldn't verify what this payment returns")
     expect(button('Pay').disabled).toBe(true)
-    await click('Retry')
+    await click('Try again')
     await waitUntil(() => vi.mocked(m.prepareUserPay).mock.calls.length > 1)
     expect(wallet.writeContract).not.toHaveBeenCalled()
   })
@@ -634,9 +637,12 @@ describe('a reviewed payment whose form changes before the wallet', () => {
   const PAYMENT_CHANGED = 'This payment changed during review. Close it and pay again to review the new one.'
   const changes: [string, () => Promise<void>][] = [
     ['its preparation fails to refresh', async () => {
+      // The failed preparation adds its own Try again beside any a read already shows.
+      const offers = () => [...host.querySelectorAll('button')].filter(item => item.textContent === 'Try again').length
+      const before = offers()
       m.prepareUserPay = vi.fn(async () => { throw new Error('hookOf unreadable') })
       await act(async () => { await prepareQueries.invalidateQueries().catch(() => {}) })
-      await waitUntil(() => host.textContent?.includes('Try again') ?? false)
+      await waitUntil(() => offers() > before)
     }],
     ['its terminal entry changes', async () => {
       m.queries.paySurface = surfaceWith({ contexts: [{ ...contextFor('native'), terminal: TERMINAL_2 }], terminals: [TERMINAL, TERMINAL_2] })
@@ -1560,7 +1566,7 @@ describe('native market payment guard', () => {
     expect(host.textContent).toContain("Couldn't load this project's payment details.")
     expect(host.textContent).not.toContain('NFT protocol')
     expect(button('Pay').disabled).toBe(true)
-    await act(async () => button('Retry').click())
+    await act(async () => button('Try again').click())
     expect(refetch).toHaveBeenCalled()
     expect(wallet.writeContract).not.toHaveBeenCalled()
   })
@@ -1572,7 +1578,7 @@ describe('native market payment guard', () => {
     expect(host.textContent).toContain("Couldn't load this project's payment details.")
     expect(host.textContent).not.toContain('accepted tokens')
     expect(button('Pay').disabled).toBe(true)
-    await act(async () => button('Retry').click())
+    await act(async () => button('Try again').click())
     expect(refetch).toHaveBeenCalled()
     m.queries.paySurface = { data: undefined, isError: true, isFetching: true, refetch }
     await act(async () => { root.render(<PayPanel chainId={1} projectId={42} projectName="Project" isRevnet={false} chains={[[1, 42]]} />) })
@@ -2319,7 +2325,7 @@ describe('NFT purchases and the active collection', () => {
     expect(host.textContent).toContain('Your previous payment was confirmed.')
     expect(host.querySelector('[data-status] a')?.getAttribute('href')).toContain(hash)
     expect(host.textContent).not.toContain(HELD_SEND_AGAIN_LABEL)
-    expect(button('Try again', false)).toBeUndefined()
+    expect(dialogButton('Try again')).toBeUndefined()
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
     expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
     return { held, amount }
@@ -2353,7 +2359,7 @@ describe('NFT purchases and the active collection', () => {
     await waitUntil(() => !!button('Start a new payment', false))
     expect(wallet.writeContract).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('Your previous payment was confirmed.')
-    expect(button('Try again', false)).toBeUndefined()
+    expect(dialogButton('Try again')).toBeUndefined()
     expect(held.unacknowledgedSuccess()?.hash).toBe(hash)
   })
 
@@ -3046,7 +3052,7 @@ describe('NFT purchases and the active collection', () => {
     expect(host.textContent).toContain(`Couldn't check whether NFT purchases are available on ${chainName(1)}.`)
     expect(host.textContent).not.toContain(UNAVAILABLE)
     expect(cardButtons().every(item => item.disabled)).toBe(true)
-    await click('Retry')
+    await click('Try again')
     expect(refetch).toHaveBeenCalled()
     await typeAmount('1')
     await waitUntil(() => button('Pay', false)?.disabled === false)

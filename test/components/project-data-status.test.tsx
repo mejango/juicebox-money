@@ -47,7 +47,7 @@ describe('project data status and deployment checks', () => {
     await act(async () => { tree = TestRenderer.create(<ProjectError error={new Error('Unavailable')} retry={retry} />) })
     expect(text(tree!.root)).toContain('existence and configuration are unconfirmed')
     expect(text(tree!.root)).not.toMatch(/not found|exists onchain/)
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     expect(retry).toHaveBeenCalledOnce()
     expect(button('Check deployment')).toBeDefined()
     expect(fetch).not.toHaveBeenCalled()
@@ -73,7 +73,7 @@ describe('project data status and deployment checks', () => {
   it.each(['not-indexed', 'indexer-error', 'partial'] as const)('shows truthful %s copy and retries server and client data', async notice => {
     await render({ deployments, notice })
     expect(text(tree!.root)).not.toMatch(/catching up|just launched|finished indexing/)
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     expect(mocks.invalidate).toHaveBeenCalledOnce()
     expect(mocks.refreshDisplay.mock.calls).toEqual([[84532, 45, 'known-group'], [1, 9, undefined]])
     expect(mocks.refresh).toHaveBeenCalledOnce()

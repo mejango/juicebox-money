@@ -49,10 +49,10 @@ import type { BridgeMovement } from '@/lib/suckers-queries'
 import { buildClaim } from '@/lib/sucker-claims'
 import { addrOf } from '@/lib/contracts'
 import {
-  etherscanTxUrl,
   formatTokenAmount,
   timeAgo,
 } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { isKnownController } from '@/lib/manage'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
@@ -633,7 +633,7 @@ function MovementGroup({
   const busy = checking || tx.busy
 
   const pending = group.rows.filter(r => r.status === 'pending')
-  const txUrl = tx.hash ? etherscanTxUrl(group.sourceChainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(group.sourceChainId, tx.hash) : null
 
   const openConfirm = () => {
     if (busy) return
@@ -784,25 +784,6 @@ function MovementGroup({
         </div>
       ) : null}
 
-      {tx.phase === 'done' ? (
-        <p className="mt-2 text-xs text-smoke-900">
-          Sent to {chainName(group.destChainId)}.
-          {txUrl ? (
-            <>
-              {' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-bluebs-600 underline underline-offset-2"
-              >
-                View transaction
-              </a>
-            </>
-          ) : null}
-        </p>
-      ) : null}
-
       {!open ? (
         <TxError
           error={flowError ?? tx.error}
@@ -839,7 +820,7 @@ function MovementGroup({
         }
         error={flowError ?? tx.error}
         start={() => void execute()}
-        next={tx.stopped ? { label: 'Retry', onClick: () => void execute() } : null}
+        next={tx.stopped ? { label: 'Try again', onClick: () => void execute() } : null}
       />
     </div>
   )
@@ -867,7 +848,7 @@ function ClaimButton({
   const [flowError, setFlowError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const busy = building || tx.busy
-  const txUrl = tx.hash ? etherscanTxUrl(m.destChainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(m.destChainId, tx.hash) : null
 
   const openConfirm = () => {
     if (busy) return
@@ -934,24 +915,6 @@ function ClaimButton({
               idle: `Claim on ${chainName(m.destChainId)}`,
             })}
       </button>
-      {tx.phase === 'done' ? (
-        <span className="mt-1 text-right text-[11px] text-smoke-900">
-          Claimed.
-          {txUrl ? (
-            <>
-              {' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-bluebs-600 underline underline-offset-2"
-              >
-                View transaction
-              </a>
-            </>
-          ) : null}
-        </span>
-      ) : null}
       {!open ? (
         <TxError
           error={flowError ?? tx.error}
@@ -987,7 +950,7 @@ function ClaimButton({
         }
         error={flowError ?? tx.error}
         start={() => void claim()}
-        next={tx.stopped ? { label: 'Retry', onClick: () => void claim() } : null}
+        next={tx.stopped ? { label: 'Try again', onClick: () => void claim() } : null}
       />
     </span>
   )

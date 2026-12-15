@@ -386,7 +386,7 @@ export function AuthorityOverview({
                     <div className="mt-3 text-sm">
                       <p className="text-red-700">{group.error}</p>
                       <button type="button" className="btn-secondary mt-2 min-h-[36px] px-3 text-xs" onClick={() => retryRows(group.rows)}>
-                        Retry
+                        Try again
                       </button>
                     </div>
                   ) : null}
@@ -912,7 +912,7 @@ function PermissionsAcrossChains({
         <p className="mt-4 text-sm text-smoke-700">Permissions are unavailable on chains where the owner could not be verified.</p>
       ) : null}
       {query.isError ? (
-        <p className="mt-4 text-sm text-smoke-700">Couldn’t load permissions. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p>
+        <p className="mt-4 text-sm text-smoke-700">Couldn’t load permissions. <button type="button" className="underline" onClick={() => void query.refetch()}>Try again</button></p>
       ) : query.isLoading || (grants.length === 0 && ownerRows.some((row) => !row.authority && row.checking)) ? (
         <ActionRowsSkeleton rows={4} label="Loading permissions" />
       ) : grants.length === 0 && ownerRows.every((row) => row.authority) ? (

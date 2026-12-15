@@ -217,7 +217,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         {!isConnected
           ? 'Sign in to continue'
           : started
-            ? 'Continue saved update'
+            ? 'Resume'
             : selected.length > 1
               ? `${copy.button} on ${selected.length} chains`
               : copy.button}
@@ -387,7 +387,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
           cancelLabel={started ? 'Close' : 'Cancel'}
           onClose={batch || phase === 'done' ? onClose : () => setPlan(null)}
           start={() => void handleSubmit()}
-          next={!busy && !!message && phase !== 'done' ? { label: started ? 'Continue saved update' : 'Try again', onClick: () => void handleSubmit(), disabled: discard.active } : null}
+          next={!busy && !!message && phase !== 'done' ? { label: started ? 'Resume' : 'Try again', onClick: () => void handleSubmit(), disabled: discard.active } : null}
         >
           <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}

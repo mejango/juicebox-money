@@ -155,7 +155,7 @@ for (const state of ['partially signed', 'published', 'funding recovery', 'past 
     await expect(signed.first()).toContainText('Authorize launch on Ethereum')
     await expect(signed.first()).toContainText('Signed')
     await expect(dialog.locator('li[aria-current="step"]')).toHaveCount(0)
-    const action = state === 'partially signed' ? 'Resume launch' : state === 'expiry verified' ? 'Retry launch' : 'Check again'
+    const action = state === 'partially signed' ? 'Resume' : state === 'expiry verified' ? 'Try again' : 'Check again'
     await expect(dialog.getByRole('button', { name: action, exact: true })).toBeVisible()
     if (state === 'past deadline' || state === 'published') {
       await expect(dialog.getByText(/Signature deadline:/)).toBeVisible()

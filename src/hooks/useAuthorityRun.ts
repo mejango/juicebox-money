@@ -1,6 +1,6 @@
 'use client'
 
-import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
+import { RELAYR_SIGNING_INTRO } from '@/lib/tx-lines'
 import { useCallback, useState } from 'react'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
@@ -108,7 +108,7 @@ export function useAuthorityRun<P extends { calls: AuthorityCall[] }>(
       busy: state.status === 'running',
       complete: state.status === 'done',
       next: state.status === 'failed'
-        ? { label: 'Retry', onClick: start, disabled: !retryable || discard.active }
+        ? { label: 'Try again', onClick: start, disabled: !retryable || discard.active }
         : null,
     }),
   }

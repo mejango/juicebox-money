@@ -558,10 +558,10 @@ function YourChainRow({
         </span>
         {failed.length > 0 ? (
           <button type="button" className="mt-1 text-xs underline underline-offset-2"
-            aria-label={`Retry unavailable reads on ${chainName(chainId)}`}
+            aria-label={`Try again: unavailable reads on ${chainName(chainId)}`}
             disabled={failed.some(read => read.isFetching)}
             onClick={() => { for (const read of failed) void read.refetch() }}>
-            Retry
+            Try again
           </button>
         ) : null}
       </td>
@@ -585,9 +585,9 @@ function YourChainRow({
         <div className="text-smoke-500">
           <span title="The payment contract could not provide a cash-out quote for this account.">Quote unavailable</span>
           <button type="button" className="ml-2 text-xs underline underline-offset-2"
-            aria-label={`Retry cash-out quote on ${chainName(chainId)}`} disabled={terminal.isFetching || cashOut.isFetching}
+            aria-label={`Try again: cash-out quote on ${chainName(chainId)}`} disabled={terminal.isFetching || cashOut.isFetching}
             onClick={() => void (terminal.isError ? terminal.refetch() : cashOut.refetch())}>
-            Retry
+            Try again
           </button>
         </div>
       ) : availability.isFetching && availability.data === undefined ? loading : estimate(cashOut)}</td>

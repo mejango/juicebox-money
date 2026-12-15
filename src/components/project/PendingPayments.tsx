@@ -220,7 +220,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
   if (!rows.length && !recovery && !open) {
     // ponytail: nothing to show while the check runs; most projects have no pending payments.
     if (pending.isPending) return null
-    return pending.error || error ? <p className="mb-5 text-sm text-smoke-500" role="status">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void pending.refetch()}>Retry</button></p> : null
+    return pending.error || error ? <p className="mb-5 text-sm text-smoke-500" role="status">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void pending.refetch()}>Try again</button></p> : null
   }
   const reviewedRows: TxConfirmRow[] = (calls ?? []).flatMap(call => {
     const reviewed = call.context as ReviewedPayment
@@ -245,9 +245,9 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       {status && !open ? <p className="mt-2 text-sm text-smoke-500" role="status"><LoadingText text={transactionMessage(status)} /></p> : null}
       <p className="mt-2 text-sm text-smoke-500" role="status"><LoadingText text={pending.isPending ? 'Loading pending payments…' : pending.error ? 'Payment count unavailable.' : checking ? verification.error ? 'Payment status unavailable.' : 'Checking payments…' : `${available.length} ${available.length === 1 ? 'payment' : 'payments'} ready to retry`} /></p>
       {recovery || rows.length > 1 ? <button type="button" className="btn-secondary mt-3 min-h-[40px] px-3 text-sm" disabled={busy || (!recovery && (unreadable || checking || !available.length))} onClick={() => begin(available)}>
-        {recovery ? 'Resume saved batch' : 'Retry all'}
+        {recovery ? 'Resume' : 'Retry all'}
       </button> : null}
-      {pending.error ? <p className="mt-2 text-sm text-red-600">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Retry</button></p> : null}
+      {pending.error ? <p className="mt-2 text-sm text-red-600">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
       {unreadable ? <p className="mt-2 text-sm text-red-600">Some payments could not be checked. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Retry checks</button></p> : null}
       <ul className="mt-3 divide-y divide-smoke-200">
         {rows.map(item => <li key={pendingPaymentId(item.payment)} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -258,7 +258,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
             {item.error ? <p className="mt-1 text-red-600">{transactionMessage(item.error)}</p> : item.review && !item.review.ready ? <p className="mt-1 text-smoke-500">Available {new Date(Number(item.review.readyAt) * 1_000).toLocaleString()}</p> : null}
           </div>
           <button type="button" className="min-h-8 text-xs font-medium text-bluebs-700 underline underline-offset-2 hover:text-bluebs-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 disabled:opacity-50" disabled={busy || !item.review?.ready} onClick={() => item.review && begin([item.review])}>
-            Retry
+            Try again
           </button>
         </li>)}
       </ul>
@@ -275,7 +275,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       onCancel={activity === 'quoting' ? () => { cancelQuote.current?.abort(); setActivity('idle'); setStatus('Cancelled. Nothing was paid.') } : undefined}
       onClose={() => { if (!busy) { setOpen(false); discard.reset() } }}
       start={!needsReview && calls?.length ? () => void submit() : undefined}
-      next={!complete && !busy ? { label: savedSelection ? 'Resume saved batch' : 'Retry', onClick: () => void submit(), disabled: needsReview || !calls?.length || discard.active } : null}>
+      next={!complete && !busy ? { label: savedSelection ? 'Resume' : 'Try again', onClick: () => void submit(), disabled: needsReview || !calls?.length || discard.active } : null}>
       {needsReview && !complete && !busy ? <button type="button" className="btn-secondary min-h-[40px] px-3 text-sm" onClick={() => { setOpen(false); discard.reset(); begin(available) }}>Review again</button> : null}
       <ProjectBatchTransactions active={!!batchRun.progress} batch={complete ? batchRun.finished : savedSelection} />
       {discard.element}

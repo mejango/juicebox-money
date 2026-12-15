@@ -68,10 +68,10 @@ import { relayrDestinationHash, relayrRecordChain, relayrSupportsChain, relayrSu
 import {
   billionthsToPct,
   cashOutTaxValue,
-  etherscanTxUrl,
   formatDuration,
   toLocalDateTimeInput,
 } from "@/lib/format";
+import { explorerTxUrl } from "@/lib/chainDisplay";
 import { AddButton, OptionRow, TaxValueInput } from "@/components/create/ui";
 import { safeAccountQueryOptions } from "@/lib/safe-account-query";
 import { invalidateConfirmedPreparation, invalidateProjectPreparation } from "@/lib/preparation-query";
@@ -528,6 +528,7 @@ export function QueueRulesetFlow({
         data={data}
         chains={chains}
         onPending={() => void refreshRecovery()}
+        onDone={() => setOpen(false)}
       />
     );
   }
@@ -900,7 +901,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
       {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? "Checking saved update…" : "Resume ruleset update"}
+        {busy ? "Checking saved update…" : "Resume"}
       </button>
     </div>;
   }
@@ -911,7 +912,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? "Checking saved update…" : journal.result ? "Verify queued rules" : session ? "Resume ruleset update" : "Review again"}
+        {busy ? "Checking saved update…" : journal.result ? "Verify queued rules" : session ? "Resume" : "Review again"}
       </button>
       {session || journal.result ? null : <button className="btn-secondary min-h-[44px] px-5 text-sm" disabled={busy}
         onClick={() => { clearQueueJournal(journal); onDiscard(); }}>Edit rules</button>}
@@ -1161,6 +1162,7 @@ function RulesetEditor(props: {
   data: PrefillData;
   chains: readonly (readonly [number, number])[];
   onPending: () => void;
+  onDone: () => void;
 }) {
   const [action, setAction] = useState<QueueAction>(
     props.data.plan.defaultAction,
@@ -1198,6 +1200,7 @@ function RulesetEditorForm({
   onActionChange,
   chains,
   onPending,
+  onDone,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -1207,6 +1210,7 @@ function RulesetEditorForm({
   onActionChange: (action: QueueAction) => void;
   chains: readonly (readonly [number, number])[];
   onPending: () => void;
+  onDone: () => void;
 }) {
   const { isConnected, address, openSignIn } = useWallet();
   const queryClient = useQueryClient();
@@ -1290,7 +1294,7 @@ function RulesetEditorForm({
     setFlowError(null);
   };
 
-  const txUrl = txHash ? etherscanTxUrl(chainId, txHash) : null;
+  const txUrl = txHash ? explorerTxUrl(chainId, txHash) : null;
 
   // Which rows changed (old → new), for the confirm diff.
   const changes = useMemo(() => diffRows(baseline, state), [baseline, state]);
@@ -1515,28 +1519,6 @@ function RulesetEditorForm({
         ]),
       ]
     : [];
-
-  if (success && !review) {
-    return (
-      <div>
-        <p className="text-sm font-medium text-ink">
-          {status ?? queueSuccessCopy(action, mustStartAtOrAfter)}
-        </p>
-        <div className="mt-2 flex gap-3 text-sm font-semibold">
-          {txUrl ? (
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -1795,10 +1777,12 @@ function RulesetEditorForm({
           error={flowError}
           busy={busy}
           complete={success}
+          receiptUrl={txUrl}
           start={() => void handleConfirm()}
-          next={flowError ? { label: 'Retry', onClick: () => void handleConfirm() } : null}
+          next={flowError ? { label: 'Try again', onClick: () => void handleConfirm() } : null}
           onClose={() => {
             if (busy) return;
+            if (success) { onDone(); return; }
             setReview(null);
             setFlowError(null);
           }}

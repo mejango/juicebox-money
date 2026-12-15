@@ -16,7 +16,7 @@ import {
   getV6SuckerPairs,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery } from '@tanstack/react-query'
-import { byChainOrder } from '@/lib/chainDisplay'
+import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { recoveringRead } from '@/lib/read-recovery'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -44,7 +44,7 @@ import { reviewedCall, useReviewedAction } from '@/hooks/useReviewedAction'
 import { useStepRun, type StepRunAction } from '@/hooks/useStepRun'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
 import { useWallet } from '@/hooks/useWallet'
-import { etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount } from '@/lib/format'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
 import { approvalIntent, bridgeIntent } from '@bananapus/nana-sdk-core/review'
@@ -220,7 +220,7 @@ export function MoveCard({
           {srcFailed && !src ? (
             <p role="alert" className="text-xs text-smoke-700">
               Couldn&apos;t read this project&apos;s linked chains.{' '}
-              <button type="button" className="underline" onClick={() => void retrySrc()}>Retry</button>
+              <button type="button" className="underline" onClick={() => void retrySrc()}>Try again</button>
             </p>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
@@ -385,8 +385,8 @@ function MoveFlow({
 
   const busy = checking || run.running || tx.busy
 
-  const txUrl = tx.hash ? etherscanTxUrl(from, tx.hash) : null
-  const sentUrl = sentHash ? etherscanTxUrl(from, sentHash) : null
+  const txUrl = tx.hash ? explorerTxUrl(from, tx.hash) : null
+  const sentUrl = sentHash ? explorerTxUrl(from, sentHash) : null
 
   // The send lands, or a Safe runs it after its run ended.
   useEffect(() => {
@@ -694,7 +694,7 @@ function MoveFlow({
     : []
 
   const stepRun = step === 'prepare' ? () => void sendPrepare() : () => void sendToRemote()
-  const stepIdle = step === 'prepare' ? 'Retry' : `Send to ${chainName(to)}`
+  const stepIdle = step === 'prepare' ? 'Try again' : `Send to ${chainName(to)}`
   const activeIndex = step === 'prepare' ? (run.steps ? run.index : 0) : steps.length - 1
 
   return (
@@ -720,7 +720,7 @@ function MoveFlow({
               onClick={() => setOpen(true)}
               className="btn-primary min-h-[44px] px-5 text-sm"
             >
-              Resume move
+              Resume
             </button>
           </div>
         </div>

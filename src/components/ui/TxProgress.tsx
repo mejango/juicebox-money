@@ -12,7 +12,8 @@ import {
 } from '@/components/ui/ModalShell'
 import { TxSteps, type TxStep } from '@/components/ui/TxSteps'
 import { showsRelayrPayment } from '@/components/ui/RelayrPaymentProgress'
-import { PaymentProcessingArtwork, RECEIPT_PENDING_LINE } from '@/components/project/PaymentProcessingArtwork'
+import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessingArtwork'
+import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
 import { LoadingText } from '@/components/ui/LoadingText'
 import { ReviewOpenContext } from '@/components/ui/reviewOpen'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -282,12 +283,12 @@ function TxConfirmRowItem({ row }: { row: TxConfirmRow }) {
   )
 }
 
-/** "Submitted. Confirming onchain…": what happened on its own line, what is happening below it. */
+/** "Submitted. Waiting for onchain confirmation…": what happened on its own line, what is happening below it. */
 function StatusLines({ text, active }: { text: string; active: boolean }) {
-  const split = /^(.+\.)\s+(Confirming onchain…)$/.exec(text)
+  const split = text.endsWith(`. ${RECEIPT_PENDING_LINE}`) ? [text.slice(0, -RECEIPT_PENDING_LINE.length - 1), RECEIPT_PENDING_LINE] : null
   if (!split) return <LoadingText text={text} active={active} />
   return <>
-    <span className="block">{split[1]}</span>
-    <span className="mt-1 block"><LoadingText text={split[2]} active={active} /></span>
+    <span className="block">{split[0]}</span>
+    <span className="mt-1 block"><LoadingText text={split[1]} active={active} /></span>
   </>
 }

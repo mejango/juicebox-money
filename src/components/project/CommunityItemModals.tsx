@@ -57,6 +57,7 @@ import { draftSplitRecipient } from '@/lib/split-recipient'
 import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { chainName } from '@/lib/urn'
+import { SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
 import { captureWalletContext } from '@/lib/wallet-context'
 import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
 
@@ -1009,7 +1010,7 @@ export function PostCommunityItemModal({
           activeIndex={busy ? 0 : -1}
           start={() => void handleConfirm()}
           next={!busy && !settled && (multiChain ? batchPhase === 'failed' || !!failure : (tx.error || failure))
-            ? { label: pendingSaved ? 'Continue' : 'Try again', onClick: () => void handleConfirm() }
+            ? { label: pendingSaved ? 'Resume' : 'Try again', onClick: () => void handleConfirm() }
             : null}
           busy={busy}
           complete={settled}
@@ -1662,7 +1663,7 @@ export function CommunitySettingsModal({
         <TxProgress
           receiptPending={usingBatch ? batchRun.txProgress.receiptPending : tx.receiptPending}
           relayrProgress={usingBatch ? batchRun.txProgress.relayrProgress : undefined}
-          stepsIntro={usingBatch ? batchRun.txProgress.stepsIntro : (tx.isSafe && (runPlan?.steps.length ?? 0) > 1 ? 'Your wallet will ask for one action: both steps are one Safe proposal.' : undefined)}
+          stepsIntro={usingBatch ? batchRun.txProgress.stepsIntro : (tx.isSafe && (runPlan?.steps.length ?? 0) > 1 ? SAFE_ONE_PROPOSAL_INTRO : undefined)}
           open
           title={usingBatch
             ? (batchPhase === 'done'
@@ -1675,7 +1676,7 @@ export function CommunitySettingsModal({
           steps={runPlan?.steps ?? (pendingSaved?.calls.map(call => ({ title: call.label ?? '' })) ?? [])}
           activeIndex={busy ? (usingBatch ? 0 : tx.step) : -1}
           next={usingBatch && !busy && !settled && (batchPhase === 'failed' || !!failure) && pendingSaved
-            ? { label: 'Continue', onClick: () => void resumeSavedBatch() }
+            ? { label: 'Resume', onClick: () => void resumeSavedBatch() }
             : null}
           busy={busy}
           awaitsReview={usingBatch && busy && !resumingBatch}

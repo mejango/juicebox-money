@@ -201,7 +201,7 @@ describe('native owned NFT actions', () => {
   it('shows ownership failures with retry and permits verified manual selection', async () => {
     m.holdings.mockRejectedValueOnce(new Error('Ownership RPC unavailable'))
     await click('Refresh ownership'); expect(text(renderer.root)).toContain('Ownership RPC unavailable')
-    await click('Retry'); expect(text(renderer.root)).toContain('Partial ownership scan')
+    await click('Try again'); expect(text(renderer.root)).toContain('Partial ownership scan')
     await manual(); await click('Cash out Defifa NFTs'); expect(m.cash).toHaveBeenCalledTimes(2)
   })
   it('reports SDK transfer-pause failure without wallet submission', async () => {

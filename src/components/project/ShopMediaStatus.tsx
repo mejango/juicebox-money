@@ -16,7 +16,7 @@ export function ShopReadFailed({ message, fetching, retry }: { message: string; 
   return <p role="status" className="text-sm leading-relaxed text-smoke-700">
     {message}{' '}
     <button type="button" disabled={fetching} onClick={() => { void retry() }} className="text-bluebs-600 underline underline-offset-2 disabled:opacity-50">
-      {fetching ? 'Retrying…' : 'Retry'}
+      {fetching ? 'Retrying…' : 'Try again'}
     </button>
   </p>
 }

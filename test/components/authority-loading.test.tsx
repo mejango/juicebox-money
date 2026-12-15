@@ -160,7 +160,7 @@ describe('progressive project authority loading', () => {
     else mocks.identity.mockRejectedValueOnce(new Error('Identity RPC unavailable'))
     await render()
     const retry = await vi.waitFor(() => {
-      const button = [...account().querySelectorAll('button')].find(item => /Retry/.test(item.textContent ?? ''))
+      const button = [...account().querySelectorAll('button')].find(item => /Try again/.test(item.textContent ?? ''))
       expect(button).toBeDefined()
       return button!
     })
@@ -193,7 +193,7 @@ describe('progressive project authority loading', () => {
     await render()
     const retry = await vi.waitFor(() => {
       expect(account().textContent).toContain('Could not read project control')
-      const button = [...account().querySelectorAll('button')].find(item => item.textContent === 'Retry')
+      const button = [...account().querySelectorAll('button')].find(item => item.textContent === 'Try again')
       expect(button).toBeDefined()
       return button!
     })

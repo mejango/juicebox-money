@@ -36,9 +36,9 @@ describe('progress waits behind the review', () => {
   })
 
   it('keeps the submitted payment status and hides instructions to send it', async () => {
-    await draw(null, { hideSteps: true, receiptPending: true, status: 'Submitted. Confirming onchain…' })
+    await draw(null, { hideSteps: true, receiptPending: true, status: 'Submitted. Waiting for onchain confirmation…' })
     expect(host.querySelector('picture')?.nextElementSibling?.getAttribute('role')).toBe('status')
-    expect(text()).toContain('Confirming onchain')
+    expect(text()).toContain('Waiting for onchain confirmation')
     expect(text()).not.toContain('Your wallet will ask')
     expect(text()).not.toContain('Execute the payment')
   })

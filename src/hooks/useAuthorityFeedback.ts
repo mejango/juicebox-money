@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { hasUnexecutedSafeCall, type AuthorityProgress, type AuthorityResult } from '@/lib/authority'
-import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
+import { RELAYR_SIGNING_INTRO } from '@/lib/tx-lines'
 import type { RelayrStepProgress } from '@/lib/relayr'
 
 /** Journaled editors keep their own preparation and recovery around an authority run. */

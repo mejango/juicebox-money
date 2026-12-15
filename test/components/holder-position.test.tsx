@@ -90,10 +90,10 @@ afterEach(async () => {
 it('retains the Base holding and LP when its full-balance cash-out preview reverts, and retries the failed estimate', async () => {
   fixture.quote.mockRejectedValue(new Error('arithmetic overflow'))
   await mount(100n * unit)
-  await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', 'Quote unavailableRetry', '—', '1 position']))
+  await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', 'Quote unavailableTry again', '—', '1 position']))
   expect(fixture.quote).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ holder: fixture.holder, cashOutCount: 100n * unit }))
   fixture.quote.mockResolvedValue({ expectedReturn: unit })
-  const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Retry cash-out quote on Base"]')!
+  const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Try again: cash-out quote on Base"]')!
   await act(async () => retry.click())
   await settled(() => expect(cells()).toEqual(['Base', '100 GLAMSTERDAMNED0 credits | 100 ERC-20', '~1 ETH', '—', '1 position']))
   expect(fixture.loan).not.toHaveBeenCalled()
@@ -125,12 +125,12 @@ it('keeps the independent cash-out quote when a revnet loan read fails', async (
   fixture.quote.mockResolvedValue({ expectedReturn: unit })
   fixture.loan.mockRejectedValue(new Error('loan unavailable'))
   await mount(100n * unit, true)
-  await settled(() => expect(cells()).toEqual(['BaseRetry', '100 GLAMSTERDAMNED100 ERC-20', '~1 ETH', 'Unavailable', '1 position']))
+  await settled(() => expect(cells()).toEqual(['BaseTry again', '100 GLAMSTERDAMNED100 ERC-20', '~1 ETH', 'Unavailable', '1 position']))
 })
 
 it('shows verified credits and ERC-20s when the total fails, without quoting a guessed balance', async () => {
   await mount(100n * unit, false, true)
-  await settled(() => expect(cells()).toEqual(['BaseRetry', 'Unavailable0 credits | 100 ERC-20', 'Unavailable', '—', '1 position']))
+  await settled(() => expect(cells()).toEqual(['BaseTry again', 'Unavailable0 credits | 100 ERC-20', 'Unavailable', '—', '1 position']))
   expect(fixture.quote).not.toHaveBeenCalled()
   expect(fixture.loan).not.toHaveBeenCalled()
 })
