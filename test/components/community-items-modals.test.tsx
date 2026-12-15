@@ -35,8 +35,10 @@ const mocks = vi.hoisted(() => ({
   pinJson: vi.fn(),
   readPostedTierId: vi.fn(),
   resolveCommunityPostChains: vi.fn(),
+  resolveCommunitySettingsChains: vi.fn(),
   estimatePostForwardGas: vi.fn(),
   batchRun: vi.fn(),
+  readActiveNftHook: vi.fn(),
 }))
 
 vi.mock('wagmi', async original => ({
@@ -77,6 +79,7 @@ vi.mock('@/components/project/ProjectBatchFeedback', () => ({
     txProgress: { receiptPending: false, relayrProgress: undefined, stepsIntro: undefined },
   }),
 }))
+vi.mock('@/lib/nft-checkout-authority', () => ({ readActiveNftHook: mocks.readActiveNftHook }))
 vi.mock('@/lib/community-items-calls', async original => {
   const actual = await original<typeof import('@/lib/community-items-calls')>()
   return {
@@ -86,6 +89,7 @@ vi.mock('@/lib/community-items-calls', async original => {
     quotePost: mocks.quotePost,
     readPostedTierId: mocks.readPostedTierId,
     resolveCommunityPostChains: mocks.resolveCommunityPostChains,
+    resolveCommunitySettingsChains: mocks.resolveCommunitySettingsChains,
     estimatePostForwardGas: mocks.estimatePostForwardGas,
   }
 })
@@ -142,8 +146,10 @@ beforeEach(() => {
   mocks.pinJson.mockReset().mockResolvedValue({ cid: 'QmYjtig7VJQ6XsnUjqqJvj7QaMcCAwtrgNdahSiFofrE7o' })
   mocks.readPostedTierId.mockReset().mockResolvedValue(0n)
   mocks.resolveCommunityPostChains.mockReset().mockImplementation(async (_chains: unknown, current: unknown) => ({ targets: [current], unavailable: [] }))
+  mocks.resolveCommunitySettingsChains.mockReset().mockImplementation(async (_chains: unknown, current: unknown) => ({ targets: [current], unavailable: [] }))
   mocks.estimatePostForwardGas.mockReset().mockResolvedValue(900_000n)
   mocks.batchRun.mockReset().mockResolvedValue({ status: 'complete', calls: [], completedIds: [], rounds: [], submissions: {}, relayrRounds: [] })
+  mocks.readActiveNftHook.mockReset()
 })
 
 afterEach(async () => {
@@ -563,16 +569,145 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
     await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
 
     const batchArg = mocks.batchRun.mock.calls[0][0] as {
-      calls: { chainId: number; args: [Address, readonly { splitPercent: number; splits: readonly { percent: number; projectId: bigint; beneficiary: Address; lockedUntil: number }[] }[]] }[]
+      calls: { chainId: number; args: [Address, readonly { totalSupply: number; splitPercent: number; splits: readonly { percent: number; projectId: bigint; beneficiary: Address; lockedUntil: number }[] }[]] }[]
     }
     expect(batchArg.calls).toHaveLength(2)
     const ethPost = batchArg.calls.find(c => c.chainId === 1)!.args[1][0]
     const basePost = batchArg.calls.find(c => c.chainId === 8453)!.args[1][0]
+    expect(ethPost.totalSupply).toBe(100)
+    expect(basePost.totalSupply).toBe(100)
     expect(ethPost.splitPercent).toBe(250_000_000)
     expect(ethPost.splits).toHaveLength(1)
     expect(ethPost.splits[0]).toMatchObject({ percent: 1_000_000_000, projectId: 1n, beneficiary, lockedUntil: 2 ** 48 - 1 })
     expect(basePost.splitPercent).toBe(250_000_000)
     expect(basePost.splits[0]).toMatchObject({ percent: 1_000_000_000, projectId: 77n, beneficiary, lockedUntil: 2 ** 48 - 1 })
+  })
+
+  it('defaults to unlimited supply when allowed and reveals quantity input only when Limited supply is checked', async () => {
+    const openStatus: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: true,
+      configured: true,
+      open: true,
+      minimumPrice: 1n,
+      minimumTotalSupply: 1,
+      maximumTotalSupply: 0,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: false,
+      viewerCanGrant: false,
+    }
+    mocks.readCommunityStatus.mockResolvedValue(openStatus)
+    mocks.quotePost.mockResolvedValue({
+      price: 5_000_000_000_000_000n,
+      fee: 250_000_000_000_000n,
+      value: 5_250_000_000_000_000n,
+    })
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <PostCommunityItemModal shop={SHOP} status={openStatus} preventOverspending={false} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+
+    const checkbox = host.querySelector<HTMLButtonElement>('button[role="checkbox"]')!
+    expect(checkbox.getAttribute('aria-checked')).toBe('false')
+    expect(host.querySelector('input[aria-label="Quantity"]')).toBeNull()
+
+    // Checking reveals quantity input; unchecking hides it again.
+    await act(async () => { checkbox.click() })
+    expect(checkbox.getAttribute('aria-checked')).toBe('true')
+    const qtyInput = host.querySelector<HTMLInputElement>('input[aria-label="Quantity"]')!
+    expect(qtyInput).not.toBeNull()
+    await act(async () => { checkbox.click() })
+    expect(host.querySelector('input[aria-label="Quantity"]')).toBeNull()
+
+    // Review with unchecked Limited supply shows Unlimited.
+    const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['png'], 'art.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [file], configurable: true })
+    await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })) })
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[aria-label="Item name"]')!, 'Open Edition')
+      setInputValue(host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '0.005')
+    })
+    const reviewBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Review')!
+    await act(async () => { reviewBtn.click() })
+    await vi.waitFor(() => expect(host.textContent).toContain('Unlimited'))
+  })
+
+  it('submits omnichain CommunitySettingsModal updates across selected chains', async () => {
+    const ethStatus: CommunityStatus = {
+      owner: OWNER,
+      publisherAllowed: true,
+      configured: true,
+      open: true,
+      minimumPrice: 1n,
+      minimumTotalSupply: 1,
+      maximumTotalSupply: 0,
+      maximumSplitPercent: 500_000_000,
+      viewerCanConfigure: true,
+      viewerCanGrant: true,
+    }
+    const baseHook = '0x8888888888888888888888888888888888888888' as Address
+    const baseStatus: CommunityStatus = { ...ethStatus, publisherAllowed: false, configured: false, open: false }
+    mocks.resolveCommunitySettingsChains.mockResolvedValue({
+      targets: [
+        { chainId: 1, projectId: 13, hook: HOOK, pricing: SHOP.pricing, status: ethStatus },
+        { chainId: 8453, projectId: 13, hook: baseHook, pricing: SHOP.pricing, status: baseStatus },
+      ],
+      unavailable: [],
+    })
+    mocks.readCommunityStatus.mockImplementation(async (_client: unknown, args: { chainId: number }) =>
+      args.chainId === 8453 ? baseStatus : ethStatus,
+    )
+    mocks.readActiveNftHook.mockImplementation(async (_client: unknown, args: { chainId: number }) =>
+      args.chainId === 8453 ? baseHook : HOOK,
+    )
+    mocks.buildPublisherGrantRequest.mockResolvedValue({
+      expectedBitmap: 0n,
+      chainId: 8453,
+      address: '0x2222222222222222222222222222222222222222' as Address,
+      abi: [{ type: 'function', name: 'setPermissionsFor', inputs: [], outputs: [], stateMutability: 'nonpayable' }],
+      functionName: 'setPermissionsFor',
+      args: [],
+    })
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <QueryClientProvider client={queries}>
+          <CommunitySettingsModal
+            shop={SHOP}
+            status={ethStatus}
+            isRevnet={false}
+            chains={[[1, 13], [8453, 13]]}
+            onClose={() => {}}
+          />
+        </QueryClientProvider>,
+      )
+    })
+
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('Not open yet on Base.')
+    })
+    const saveBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Save and turn on')!
+    await act(async () => { saveBtn.click() })
+    await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
+
+    const batchArg = mocks.batchRun.mock.calls[0][0] as {
+      action: string
+      calls: { id: string; chainId: number; context: Record<string, unknown> }[]
+      reverify: (call: unknown) => Promise<void>
+    }
+    expect(batchArg.action).toBe('community-settings')
+    // A hook replaced after review refuses the saved call instead of updating the retired shop.
+    mocks.readActiveNftHook.mockResolvedValue('0x9999999999999999999999999999999999999999')
+    await expect(batchArg.reverify(batchArg.calls[0])).rejects.toThrow('changed')
+    // Ethereum needs criteria only; Base needs grant + criteria.
+    expect(batchArg.calls.map(c => c.id)).toEqual(['criteria:1:13', 'grant:8453:13', 'criteria:8453:13'])
   })
 })
 

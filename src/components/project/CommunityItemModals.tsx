@@ -8,6 +8,7 @@ import { encodeFunctionData, formatUnits, isAddressEqual, type Address, type Hex
 import { useConfig } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { SplitsEditor, newDraftSplit, shopSplitOk, type DraftSplit } from '@/components/create/SplitsEditor'
+import { CheckMark } from '@/components/create/ui'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { ModalShell } from '@/components/ui/ModalShell'
@@ -33,22 +34,28 @@ import {
   quotePost,
   readCommunityStatus,
   readPostedTierId,
+  readPublisherPermissionBitmap,
   resolveCommunityPostChains,
+  resolveCommunitySettingsChains,
   splitProjectTerminalProblem,
   type CommunityPostChainUnavailable,
   type CommunityPostSplit,
   type CommunityPostTarget,
+  type CommunitySettingsChainUnavailable,
+  type CommunitySettingsTarget,
   type PostQuote,
 } from '@/lib/community-items-calls'
 import { shortError } from '@/lib/errors'
 import { exactUnits, formatTokenAmount, truncateAddress } from '@/lib/format'
 import { jbCenterIpfs } from '@/lib/jbcenter-ipfs'
 import { splitShares } from '@/lib/launch'
+import { readActiveNftHook } from '@/lib/nft-checkout-authority'
 import { loadProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 import { isSafeConnection } from '@/lib/safe-connector'
 import { splitHookProblem } from '@/lib/split-hook-check'
 import { draftSplitRecipient } from '@/lib/split-recipient'
 import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
+import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { chainName } from '@/lib/urn'
 import { captureWalletContext } from '@/lib/wallet-context'
 import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
@@ -56,15 +63,6 @@ import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
 type SupportedChainId = (typeof SUPPORTED_CHAINS)[number]['id']
 type Pricing = { currency: number; decimals: number; symbol: string }
 type ShopRef = { chainId: JBChainId; projectId: number; hook: Address; pricing: Pricing }
-
-function useChainClient(chainId: JBChainId) {
-  const config = useConfig()
-  return { config, client: () => {
-    const client = getPublicClient(config, { chainId: chainId as SupportedChainId }) as PublicClient | undefined
-    if (!client) throw new ReviewLineError(`${chainName(chainId)} is unavailable.`)
-    return client
-  } }
-}
 
 function useRefreshShop() {
   const queryClient = useQueryClient()
@@ -257,7 +255,15 @@ export function PostCommunityItemModal({
   const [price, setPrice] = useState('')
   const minSupply = rules.minimumTotalSupply
   const maxSupply = rules.maximumTotalSupply
-  const [supply, setSupply] = useState(String(maxSupply > 0 ? Math.max(minSupply, Math.min(10, maxSupply)) : Math.max(10, minSupply)))
+  const unlimitedAllowed = maxSupply === 0 || maxSupply >= TIER_UNLIMITED_SUPPLY
+  const [limitedSupply, setLimitedSupply] = useState(!unlimitedAllowed)
+  const [supply, setSupply] = useState(
+    String(
+      maxSupply > 0 && maxSupply < TIER_UNLIMITED_SUPPLY
+        ? Math.max(minSupply, Math.min(100, maxSupply))
+        : Math.max(100, minSupply),
+    ),
+  )
   const [splits, setSplits] = useState<DraftSplit[]>([])
   const [review, setReview] = useState<PostReview | null>(null)
   const [checking, setChecking] = useState(false)
@@ -275,6 +281,10 @@ export function PostCommunityItemModal({
   const maxShare = rules.maximumSplitPercent / 1e7
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+
+  useEffect(() => {
+    if (!unlimitedAllowed) setLimitedSupply(true)
+  }, [unlimitedAllowed])
 
   // Safe wallets post one chain at a time; reconcile selection if a Safe connects after picking peers.
   useEffect(() => {
@@ -343,8 +353,19 @@ export function PostCommunityItemModal({
     try { parsed = exactUnits(price.trim(), pricing.decimals) } catch { setMessage('Enter a price.'); return }
     if (parsed <= 0n || parsed >= 1n << 104n) { setMessage('Enter a price.'); return }
     if (parsed < rules.minimumPrice) { setMessage(`The price must be at least ${formatTokenAmount(rules.minimumPrice, pricing.decimals)} ${pricing.symbol}.`); return }
-    const count = Number(supply)
-    if (!Number.isSafeInteger(count) || count < 1 || count >= 1_000_000_000) { setMessage('Enter how many can be sold.'); return }
+    const isUnlimited = unlimitedAllowed && !limitedSupply
+    let count: number
+    if (isUnlimited) {
+      count = TIER_UNLIMITED_SUPPLY
+    } else {
+      const rawSupply = supply.trim()
+      if (!/^\d+$/.test(rawSupply)) { setMessage('Enter a whole number for supply.'); return }
+      count = Number(rawSupply)
+      if (!Number.isSafeInteger(count) || count < 1 || count >= TIER_UNLIMITED_SUPPLY) {
+        setMessage(`Limited supply must be between 1 and ${(TIER_UNLIMITED_SUPPLY - 1).toLocaleString()}.`)
+        return
+      }
+    }
     if (count < minSupply) { setMessage(`Supply must be at least ${minSupply}.`); return }
     if (maxSupply > 0 && count > maxSupply) { setMessage(`Supply can be at most ${maxSupply}.`); return }
     const chosenChainIds = chosenTargets.map(target => target.chainId)
@@ -534,7 +555,7 @@ export function PostCommunityItemModal({
         context: [
           { label: 'Item', value: name.trim(), strong: true },
           { label: 'Price', value: `${formatTokenAmount(review.price, pricing.decimals)} ${pricing.symbol}` },
-          { label: 'Supply', value: String(review.supply) },
+          { label: 'Supply', value: review.supply >= TIER_UNLIMITED_SUPPLY ? 'Unlimited' : String(review.supply) },
           { label: 'Sale splits', value: review.splitSummary },
           { label: 'You pay', value: postPaymentSummary(singleQuote), strong: true },
         ],
@@ -762,30 +783,53 @@ export function PostCommunityItemModal({
               disabled={busy}
               className="input-well min-h-[44px] w-full px-3.5 text-sm font-medium placeholder:font-normal disabled:opacity-60"
             />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="field-label">Price ({pricing.symbol})</span>
-                <input
-                  inputMode="decimal"
-                  value={price}
-                  placeholder={rules.minimumPrice > 1n ? formatTokenAmount(rules.minimumPrice, pricing.decimals) : '0.01'}
-                  onChange={event => { setPrice(event.target.value.slice(0, 32)); setMessage(null) }}
-                  disabled={busy}
-                  className={field}
-                />
-              </label>
-              <label className="block">
-                <span className="field-label">Supply</span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={supply}
-                  onChange={event => { setSupply(event.target.value.slice(0, 9)); setMessage(null) }}
-                  disabled={busy}
-                  className={field}
-                />
-              </label>
+            <label className="block">
+              <span className="field-label">Price ({pricing.symbol})</span>
+              <input
+                inputMode="decimal"
+                value={price}
+                placeholder={rules.minimumPrice > 1n ? formatTokenAmount(rules.minimumPrice, pricing.decimals) : '0.01'}
+                onChange={event => { setPrice(event.target.value.slice(0, 32)); setMessage(null) }}
+                disabled={busy}
+                className={field}
+              />
+            </label>
+            <div>
+              {unlimitedAllowed ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={limitedSupply}
+                  onClick={() => {
+                    setLimitedSupply(current => !current)
+                    setMessage(null)
+                  }}
+                  disabled={busy || !!review || !!pendingSaved}
+                  className="group flex min-h-[28px] items-center gap-2 text-left text-sm font-medium text-smoke-700 focus-visible:outline-none disabled:opacity-60"
+                >
+                  <CheckMark checked={limitedSupply} />
+                  Limited supply
+                </button>
+              ) : (
+                <span className="field-label">Limited supply (up to {maxSupply.toLocaleString()})</span>
+              )}
+              {limitedSupply || !unlimitedAllowed ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Quantity"
+                    placeholder="100"
+                    value={supply}
+                    onChange={event => { setSupply(event.target.value.slice(0, 10)); setMessage(null) }}
+                    disabled={busy}
+                    className="input-well min-h-[44px] !w-28 px-3.5 text-sm tabular-nums disabled:opacity-60"
+                  />
+                  {chosenTargets.length > 1 ? (
+                    <span className="text-xs text-smoke-700">on each chain</span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -940,6 +984,7 @@ export function PostCommunityItemModal({
             { label: 'Total (before relay fee)', value: exactEth(totalEthValue), strong: true },
           ] : [
             { label: 'Item', value: name.trim(), strong: true },
+            { label: 'Supply', value: review!.supply >= TIER_UNLIMITED_SUPPLY ? 'Unlimited' : String(review!.supply) },
             ...(review!.entries.length > 1
               ? [
                 { label: 'Chains', value: review!.entries.map(entry => chainName(entry.target.chainId)).join(', ') },
@@ -989,106 +1034,519 @@ export function PostCommunityItemModal({
   )
 }
 
+type SettingsCallContext = {
+  kind: 'grant' | 'open' | 'close'
+  hook: Address
+  owner: Address
+  expectedAccount: Address
+  isRevnet: boolean
+  expectedBitmap?: bigint
+  expectedMinSupply?: number
+  expectedMaxSupply?: number
+  grantIncluded?: boolean
+}
+
 /** The owner opens the community category to everyone, changes its rules, or closes it. */
 export function CommunitySettingsModal({
   shop,
   status,
   isRevnet,
+  chains,
   onClose,
 }: {
   shop: ShopRef
   status: CommunityStatus
   isRevnet: boolean
+  chains?: [number, number][]
   onClose: () => void
 }) {
   const { chainId, projectId, hook, pricing } = shop
-  const { config, client } = useChainClient(chainId)
+  const config = useConfig()
+  const clientForChain = (targetChainId: JBChainId) => {
+    const c = getPublicClient(config, { chainId: targetChainId as SupportedChainId }) as PublicClient | undefined
+    if (!c) throw new ReviewLineError(`${chainName(targetChainId)} is unavailable.`)
+    return c
+  }
   const refresh = useRefreshShop()
   const { isConnected, address, openSignIn } = useWallet()
   const tx = useReviewedAction(chainId)
-  const open = communityOpen(status)
+  const batchRun = useProjectBatchRun()
+  const [batch, setBatch] = useState<ProjectBatch | null>(null)
+  const [batchPhase, setBatchPhase] = useState<'idle' | 'writing' | 'failed' | 'done'>('idle')
+  const [batchMode, setBatchMode] = useState<'on' | 'off'>('on')
+  const [resumingBatch, setResumingBatch] = useState(false)
+  const [preparing, setPreparing] = useState(false)
   const [minimum, setMinimum] = useState(status.minimumPrice > 0n ? formatUnits(status.minimumPrice, pricing.decimals) : '')
   const [maxShare, setMaxShare] = useState(status.configured ? String(status.maximumSplitPercent / 1e7) : '50')
   const [runPlan, setRunPlan] = useState<{ mode: 'on' | 'off'; steps: { title: string }[] } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const busy = tx.busy
-  const settled = tx.settled
-  // Granting the publisher needs the hook owner or a ROOT operator; a revnet's owner contract cannot grant later.
-  const grantNeeded = !status.publisherAllowed
-  const grantBlocked = grantNeeded && (isRevnet || !address || !status.viewerCanGrant)
+  const [failure, setFailure] = useState<string | null>(null)
+  const discard = useRelayrDiscard(
+    () => { setMessage(null); setFailure(null) },
+    () => { setBatch(null); setBatchPhase('idle'); setRunPlan(null); setResumingBatch(false) },
+  )
+  const currentTarget = useMemo<CommunitySettingsTarget>(
+    () => ({ chainId, projectId, hook, pricing, status }),
+    [chainId, projectId, hook, pricing, status],
+  )
+  const safeConnected = isSafeConnection(wagmiConfig)
+  const linkedChainIds = useMemo(() => {
+    const ids = new Set<JBChainId>([chainId])
+    for (const [cid] of chains ?? []) ids.add(cid as JBChainId)
+    return [...ids].sort(byChainOrder)
+  }, [chains, chainId])
+  const linkedKey = useMemo(() => (chains ?? []).map(([cid, pid]) => `${cid}:${pid}`).join(','), [chains])
+  const hasPeerChains = linkedChainIds.length > 1
+  const { data: resolvedChains, isPending: loadingPeers } = useQuery({
+    queryKey: [COMMUNITY_STATUS_KEY, 'settings-targets', chainId, projectId, hook, linkedKey, isRevnet, address],
+    enabled: !safeConnected && hasPeerChains,
+    staleTime: 60_000,
+    queryFn: () => resolveCommunitySettingsChains(
+      chains ?? [],
+      currentTarget,
+      isRevnet,
+      address,
+      id => getPublicClient(config, { chainId: id as SupportedChainId }) as PublicClient | undefined,
+    ),
+  })
+  const availableTargets = useMemo(
+    () => (safeConnected ? [currentTarget] : (resolvedChains?.targets ?? [currentTarget])),
+    [safeConnected, resolvedChains, currentTarget],
+  )
+  const unavailableByChain = useMemo(() => {
+    const map = new Map<JBChainId, CommunitySettingsChainUnavailable['reason']>()
+    for (const entry of resolvedChains?.unavailable ?? []) map.set(entry.chainId, entry.reason)
+    return map
+  }, [resolvedChains])
+  const checkingPeers = !safeConnected && hasPeerChains && loadingPeers && !resolvedChains
+  const [selectedChains, setSelectedChains] = useState<JBChainId[]>([chainId])
+  const touchedChains = useRef(false)
+
+  // Safe Apps stay on their connected chain.
+  useEffect(() => {
+    if (safeConnected) setSelectedChains([chainId])
+  }, [safeConnected, chainId])
+
+  // Pre-select every manageable linked chain once peer discovery finishes, unless the user already edited the selection.
+  useEffect(() => {
+    if (safeConnected || !resolvedChains || touchedChains.current) return
+    setSelectedChains(resolvedChains.targets.map(target => target.chainId))
+  }, [safeConnected, resolvedChains])
+
+  const chosenTargets = useMemo(
+    () => availableTargets.filter(target => selectedChains.includes(target.chainId)),
+    [availableTargets, selectedChains],
+  )
+  const pendingSaved = batch?.status === 'pending' ? batch : null
+  const pendingMode: 'on' | 'off' = pendingSaved?.calls.some(
+    call => (call.context as SettingsCallContext | undefined)?.kind === 'close',
+  )
+    ? 'off'
+    : 'on'
+  const busy = preparing || tx.busy || batchPhase === 'writing'
+  const usingBatch = resumingBatch || batchPhase !== 'idle' || !!pendingSaved
+  const settled = usingBatch ? batchPhase === 'done' : tx.settled
+  const openTargets = useMemo(() => chosenTargets.filter(target => communityOpen(target.status)), [chosenTargets])
+  const closedSelectedNames = useMemo(
+    () => chosenTargets.filter(target => !communityOpen(target.status)).map(target => chainName(target.chainId)),
+    [chosenTargets],
+  )
+  const anySelectedOpen = openTargets.length > 0
+  const allSelectedOpen = chosenTargets.length > 0 && openTargets.length === chosenTargets.length
+
+  useEffect(() => {
+    if (runPlan || batch || busy) return
+    try {
+      const scanPairs: [number, number][] = [[chainId, projectId], ...(chains ?? [])]
+      for (const [cid, pid] of scanPairs) {
+        const saved = loadProjectBatch(projectBatchScope('community-settings', cid, pid))
+        if (saved?.status === 'pending') {
+          setBatch(saved)
+          return
+        }
+      }
+    } catch (error) {
+      setMessage(shortError(error, 'Could not read the saved community settings update.'))
+    }
+  }, [chainId, projectId, chains, runPlan, batch, busy])
+
+  const toggleChain = (targetChainId: JBChainId) => {
+    if (safeConnected || busy || runPlan || pendingSaved) return
+    touchedChains.current = true
+    setSelectedChains(current => {
+      if (current.includes(targetChainId)) {
+        return current.length === 1 ? current : current.filter(id => id !== targetChainId)
+      }
+      return [...current, targetChainId].sort(byChainOrder)
+    })
+    setMessage(null)
+  }
+
+  const allManageableSelected = !safeConnected && availableTargets.length > 1 && availableTargets.every(target => selectedChains.includes(target.chainId))
+  const toggleAllChains = () => {
+    if (safeConnected || busy || runPlan || pendingSaved) return
+    touchedChains.current = true
+    setSelectedChains(allManageableSelected ? [chainId] : availableTargets.map(target => target.chainId))
+    setMessage(null)
+  }
+
+  const reverifySettingsCall = async (call: ProjectBatchCall, account: Address) => {
+    const ctx = call.context as SettingsCallContext | undefined
+    if (!ctx || !isAddressEqual(ctx.expectedAccount, account)) {
+      throw new ReviewLineError('Reconnect the wallet that reviewed this update.')
+    }
+    const targetClient = clientForChain(call.chainId)
+    const [activeHook, live] = await Promise.all([
+      readActiveNftHook(targetClient, { chainId: call.chainId, projectId: call.projectId, isRevnet: ctx.isRevnet }),
+      readCommunityStatus(targetClient, {
+        chainId: call.chainId,
+        projectId: call.projectId,
+        hook: ctx.hook,
+        viewer: account,
+      }),
+    ])
+    if (!activeHook || !isAddressEqual(activeHook, ctx.hook)) {
+      throw new ReviewLineError(`The shop on ${chainName(call.chainId)} changed. Review again.`)
+    }
+    if (!isAddressEqual(live.owner, ctx.owner)) {
+      throw new ReviewLineError(`The shop on ${chainName(call.chainId)} changed owners. Review again.`)
+    }
+    if (ctx.kind === 'grant') {
+      if (!live.publisherAllowed && !live.viewerCanGrant) {
+        throw new ReviewLineError(`This wallet cannot grant Croptop access on ${chainName(call.chainId)}.`)
+      }
+      if (ctx.expectedBitmap !== undefined) {
+        const liveBitmap = await readPublisherPermissionBitmap(targetClient, {
+          chainId: call.chainId,
+          owner: ctx.owner,
+          projectId: call.projectId,
+        })
+        if (liveBitmap !== ctx.expectedBitmap) {
+          throw new ReviewLineError(`Croptop permissions changed on ${chainName(call.chainId)} since review. Review again.`)
+        }
+      }
+      return
+    }
+    if (!live.viewerCanConfigure) {
+      throw new ReviewLineError(`This wallet cannot manage community items on ${chainName(call.chainId)}.`)
+    }
+    if (
+      (ctx.expectedMinSupply !== undefined && live.minimumTotalSupply !== ctx.expectedMinSupply) ||
+      (ctx.expectedMaxSupply !== undefined && live.maximumTotalSupply !== ctx.expectedMaxSupply)
+    ) {
+      throw new ReviewLineError(`The shop supply rules changed on ${chainName(call.chainId)} since review. Review again.`)
+    }
+    if (ctx.kind === 'open' && !ctx.grantIncluded && !live.publisherAllowed) {
+      throw new ReviewLineError(`Croptop no longer has permission on ${chainName(call.chainId)}. Review again.`)
+    }
+  }
+
+  const resumeSavedBatch = async () => {
+    if (!pendingSaved || !address || busy) return
+    if (!isAddressEqual(pendingSaved.account, address)) {
+      setMessage('Reconnect the wallet that started this community settings update.')
+      return
+    }
+    setMessage(null)
+    setFailure(null)
+    discard.capture(null)
+    setBatchMode(pendingMode)
+    setResumingBatch(true)
+    setBatchPhase('writing')
+    try {
+      const result = await batchRun.run({
+        scope: pendingSaved.scope,
+        action: 'community-settings',
+        account: address,
+        calls: pendingSaved.calls,
+        expectedBatchId: pendingSaved.id,
+        title: pendingSaved.title,
+        reverify: call => reverifySettingsCall(call, address),
+        onProgress: progress => {
+          setMessage(progress.message)
+          const saved = loadProjectBatch(pendingSaved.scope)
+          if (saved) setBatch(saved)
+        },
+      })
+      setBatch(result)
+      await refresh()
+      setBatchPhase(result.status === 'complete' ? 'done' : 'failed')
+      setMessage(
+        result.status === 'complete'
+          ? 'Community settings updated on every reviewed chain.'
+          : 'This update is saved. Continue to check its original transactions and any unfinished chains.',
+      )
+    } catch (error) {
+      const detail = shortError(error, 'Could not continue the saved community settings update.')
+      try {
+        const saved = loadProjectBatch(pendingSaved.scope)
+        if (saved) setBatch(saved)
+      } catch {
+        // Keep the primary failure message.
+      }
+      setFailure(detail)
+      setBatchPhase('failed')
+      discard.capture(error)
+    }
+  }
 
   const submit = async (turnOn: boolean) => {
     if (!isConnected || !address) { openSignIn(); return }
+    if (pendingSaved) { void resumeSavedBatch(); return }
     setMessage(null)
+    setFailure(null)
+    const activeTargets = turnOn ? chosenTargets : openTargets
+    if (!activeTargets.length) {
+      setMessage(turnOn ? 'Select at least one chain.' : 'None of the selected chains have community items open.')
+      return
+    }
     let minimumPrice = 0n
     const shareValue = Number(maxShare)
     if (turnOn) {
       try { minimumPrice = minimum.trim() ? exactUnits(minimum.trim(), pricing.decimals) : 0n } catch { setMessage('Enter a minimum price.'); return }
       if (minimumPrice < 0n) { setMessage('Enter a minimum price.'); return }
       if (!(shareValue >= 0 && shareValue <= 100)) { setMessage('Enter a share between 0 and 100%.'); return }
-      if (grantBlocked) {
-        setMessage(isRevnet
-          ? 'This revnet was launched without community items, so they cannot be turned on.'
-          : 'Connect the project owner’s wallet or a root operator to turn this on.')
-        return
+      for (const target of activeTargets) {
+        const grantNeeded = !target.status.publisherAllowed
+        if (grantNeeded && (isRevnet || !target.status.viewerCanGrant)) {
+          setMessage(isRevnet
+            ? `This revnet was launched without community items on ${chainName(target.chainId)}, so they cannot be turned on.`
+            : `Connect the project owner’s wallet or a root operator to turn this on for ${chainName(target.chainId)}.`)
+          return
+        }
       }
     }
-    try {
-      const calls = []
-      if (turnOn && grantNeeded) {
-        const grant = await buildPublisherGrantRequest(client(), { chainId, owner: status.owner, projectId })
-        calls.push({ ...reviewedCall({ ...grant, label: 'Let Croptop add items to this shop' }), contractName: 'JBPermissions' })
+
+    // Single active chain keeps the existing single-chain reviewed flow.
+    if (activeTargets.length === 1 && activeTargets[0].chainId === chainId) {
+      const target = activeTargets[0]
+      const grantNeeded = !target.status.publisherAllowed
+      try {
+        const calls = []
+        let expectedBitmap: bigint | undefined
+        if (turnOn && grantNeeded) {
+          const grant = await buildPublisherGrantRequest(clientForChain(chainId), { chainId, owner: target.status.owner, projectId })
+          expectedBitmap = grant.expectedBitmap
+          calls.push({ ...reviewedCall({ ...grant, label: 'Let Croptop add items to this shop' }), contractName: 'JBPermissions' })
+        }
+        const criteria = buildCommunityCriteriaRequest({
+          chainId, hook, open: turnOn,
+          minimumPrice: turnOn ? minimumPrice : target.status.minimumPrice,
+          maximumSplitPct: turnOn ? shareValue : target.status.maximumSplitPercent / 1e7,
+          minimumTotalSupply: target.status.minimumTotalSupply || 1,
+          maximumTotalSupply: target.status.maximumTotalSupply,
+        })
+        calls.push({ ...reviewedCall({ ...criteria, label: turnOn ? 'Open community items to everyone' : 'Close community items' }, calls.length ? { dependsOnPrior: true } : {}), contractName: 'CTPublisher' })
+        setRunPlan({ mode: turnOn ? 'on' : 'off', steps: calls.map(call => ({ title: call.label ?? '' })) })
+        const result = await tx.run({
+          account: address,
+          calls,
+          ...(calls.length > 1 ? { scope: communityItemsScope(chainId, projectId), batch: true } : {}),
+          title: turnOn ? `Review community items on ${chainName(chainId)}` : `Turn off community items on ${chainName(chainId)}`,
+          context: turnOn
+            ? [
+                { label: 'Who can add items', value: 'Anyone', strong: true },
+                { label: 'Minimum price', value: `${formatTokenAmount(minimumPrice, pricing.decimals)} ${pricing.symbol}` },
+                { label: 'Most a poster keeps', value: `${shareValue}% of each sale` },
+              ]
+            : [{ label: 'Who can add items', value: 'No one', strong: true }],
+          description: turnOn
+            ? 'Anyone can then add an item to this shop by buying its first copy. You can remove items, or turn this off.'
+            : 'Items already added stay in the shop until you remove them.',
+          assertWriteState: captureWalletContext(config, { account: address, chainId }),
+          reverify: async () => {
+            const live = await readCommunityStatus(clientForChain(chainId), { chainId, projectId, hook, viewer: address })
+            if (!isAddressEqual(live.owner, target.status.owner)) throw new ReviewLineError('The shop changed owners. Review again.')
+            if (turnOn && grantNeeded) {
+              if (!live.publisherAllowed && !live.viewerCanGrant) {
+                throw new ReviewLineError('This wallet cannot grant Croptop access to the shop.')
+              }
+              // Once the grant has landed the row holds it, and this runs again before the criteria step.
+              if (expectedBitmap !== undefined && !live.publisherAllowed) {
+                const liveBitmap = await readPublisherPermissionBitmap(clientForChain(chainId), { chainId, owner: target.status.owner, projectId })
+                if (liveBitmap !== expectedBitmap) throw new ReviewLineError('Croptop permissions changed while reviewing. Review again.')
+              }
+            }
+          },
+        })
+        if (result?.status === 'done') await refresh()
+      } catch (error) {
+        setRunPlan(null)
+        setMessage(shortError(error, 'Could not prepare this change.'))
       }
-      const criteria = buildCommunityCriteriaRequest({
-        chainId, hook, open: turnOn,
-        minimumPrice: turnOn ? minimumPrice : status.minimumPrice,
-        maximumSplitPct: turnOn ? shareValue : status.maximumSplitPercent / 1e7,
-        minimumTotalSupply: status.minimumTotalSupply || 1,
-        maximumTotalSupply: status.maximumTotalSupply,
-      })
-      calls.push({ ...reviewedCall({ ...criteria, label: turnOn ? 'Open community items to everyone' : 'Close community items' }, calls.length ? { dependsOnPrior: true } : {}), contractName: 'CTPublisher' })
-      setRunPlan({ mode: turnOn ? 'on' : 'off', steps: calls.map(call => ({ title: call.label ?? '' })) })
-      const result = await tx.run({
+      return
+    }
+
+    // Omnichain or non-active-chain update runs through the regular project batch / Relayr pipeline.
+    setPreparing(true)
+    discard.capture(null)
+    let scope = ''
+    try {
+      const batchCalls: ProjectBatchCall[] = []
+      for (const target of activeTargets) {
+        const saved = loadProjectBatch(projectBatchScope('community-settings', target.chainId, target.projectId))
+        if (saved?.status === 'pending') {
+          setBatch(saved)
+          setPreparing(false)
+          return
+        }
+      }
+      const perTarget = await Promise.all(activeTargets.map(async target => {
+        const targetClient = clientForChain(target.chainId)
+        const [activeHook, live] = await Promise.all([
+          readActiveNftHook(targetClient, { chainId: target.chainId, projectId: target.projectId, isRevnet }),
+          readCommunityStatus(targetClient, {
+            chainId: target.chainId,
+            projectId: target.projectId,
+            hook: target.hook,
+            viewer: address,
+          }),
+        ])
+        if (!activeHook || !isAddressEqual(activeHook, target.hook)) {
+          throw new Error(`The shop on ${chainName(target.chainId)} changed. Reopen settings to review again.`)
+        }
+        if (turnOn && !live.publisherAllowed && (isRevnet || !live.viewerCanGrant)) {
+          throw new Error(`This wallet cannot grant Croptop access on ${chainName(target.chainId)}.`)
+        }
+        if (!live.viewerCanConfigure) {
+          throw new Error(`This wallet cannot manage community items on ${chainName(target.chainId)}.`)
+        }
+        const grant = turnOn && !live.publisherAllowed
+          ? await buildPublisherGrantRequest(targetClient, { chainId: target.chainId, owner: live.owner, projectId: target.projectId })
+          : null
+        return { target, live, grant }
+      }))
+      const minLabel = `${formatTokenAmount(minimumPrice, pricing.decimals)} ${pricing.symbol}`
+      for (const { target, live, grant } of perTarget) {
+        // The connected wallet already passed live owner/operator permission checks on this chain.
+        const authority = address
+        if (grant) {
+          batchCalls.push({
+            id: `grant:${target.chainId}:${target.projectId}`,
+            chainId: target.chainId,
+            projectId: target.projectId,
+            authority,
+            target: grant.address,
+            data: encodeFunctionData({ abi: grant.abi, functionName: grant.functionName, args: grant.args }),
+            value: 0n,
+            label: `Let Croptop add items on ${chainName(target.chainId)}`,
+            context: {
+              kind: 'grant',
+              hook: target.hook,
+              owner: live.owner,
+              expectedAccount: address,
+              isRevnet,
+              expectedBitmap: grant.expectedBitmap,
+            } satisfies SettingsCallContext,
+          })
+        }
+        const criteria = buildCommunityCriteriaRequest({
+          chainId: target.chainId,
+          hook: target.hook,
+          open: turnOn,
+          minimumPrice: turnOn ? minimumPrice : live.minimumPrice,
+          maximumSplitPct: turnOn ? shareValue : live.maximumSplitPercent / 1e7,
+          minimumTotalSupply: live.minimumTotalSupply || 1,
+          maximumTotalSupply: live.maximumTotalSupply,
+        })
+        batchCalls.push({
+          id: `criteria:${target.chainId}:${target.projectId}`,
+          chainId: target.chainId,
+          projectId: target.projectId,
+          authority,
+          target: criteria.address,
+          data: encodeFunctionData({ abi: criteria.abi, functionName: criteria.functionName, args: criteria.args }),
+          value: 0n,
+          label: turnOn
+            ? `Open community items on ${chainName(target.chainId)} (min ${minLabel}, up to ${shareValue}%)`
+            : `Close community items on ${chainName(target.chainId)}`,
+          context: {
+            kind: turnOn ? 'open' : 'close',
+            hook: target.hook,
+            owner: live.owner,
+            expectedAccount: address,
+            isRevnet,
+            expectedMinSupply: live.minimumTotalSupply,
+            expectedMaxSupply: live.maximumTotalSupply,
+            grantIncluded: !!grant,
+          } satisfies SettingsCallContext,
+        })
+      }
+      scope = projectBatchScope('community-settings', batchCalls[0].chainId, batchCalls[0].projectId)
+      setBatchMode(turnOn ? 'on' : 'off')
+      setRunPlan({ mode: turnOn ? 'on' : 'off', steps: batchCalls.map(call => ({ title: call.label ?? '' })) })
+      setPreparing(false)
+      setBatchPhase('writing')
+      const result = await batchRun.run({
+        scope,
+        action: 'community-settings',
         account: address,
-        calls,
-        ...(calls.length > 1 ? { scope: communityItemsScope(chainId, projectId), batch: true } : {}),
-        title: turnOn ? `Review community items on ${chainName(chainId)}` : `Turn off community items on ${chainName(chainId)}`,
-        context: turnOn
-          ? [
-              { label: 'Who can add items', value: 'Anyone', strong: true },
-              { label: 'Minimum price', value: `${formatTokenAmount(minimumPrice, pricing.decimals)} ${pricing.symbol}` },
-              { label: 'Most a poster keeps', value: `${shareValue}% of each sale` },
-            ]
-          : [{ label: 'Who can add items', value: 'No one', strong: true }],
-        description: turnOn
-          ? 'Anyone can then add an item to this shop by buying its first copy. You can remove items, or turn this off.'
-          : 'Items already added stay in the shop until you remove them.',
-        assertWriteState: captureWalletContext(config, { account: address, chainId }),
-        reverify: async () => {
-          const live = await readCommunityStatus(client(), { chainId, projectId, hook, viewer: address })
-          if (!isAddressEqual(live.owner, status.owner)) throw new ReviewLineError('The shop changed owners. Review again.')
-          if (turnOn && grantNeeded && !live.publisherAllowed && !live.viewerCanGrant) {
-            throw new ReviewLineError('This wallet cannot grant Croptop access to the shop.')
-          }
+        calls: batchCalls,
+        title: turnOn ? 'Open community items' : 'Turn off community items',
+        reverify: call => reverifySettingsCall(call, address),
+        onProgress: progress => {
+          setMessage(progress.message)
+          const saved = loadProjectBatch(scope)
+          if (saved) setBatch(saved)
         },
       })
-      if (result?.status === 'done') await refresh()
+      setBatch(result)
+      await refresh()
+      setBatchPhase(result.status === 'complete' ? 'done' : 'failed')
+      setMessage(
+        result.status === 'complete'
+          ? (turnOn ? 'Community items updated on every selected chain.' : 'Community items turned off on every selected chain.')
+          : 'This update is saved. Continue to check its original transactions and any unfinished chains.',
+      )
     } catch (error) {
+      setPreparing(false)
+      const detail = shortError(error, 'Could not prepare this change.')
+      if (scope) {
+        try {
+          const saved = loadProjectBatch(scope)
+          if (saved) {
+            setBatch(saved)
+            setFailure(detail)
+            setBatchPhase('failed')
+            discard.capture(error)
+            return
+          }
+        } catch {
+          // Fall through to form error.
+        }
+      }
       setRunPlan(null)
-      setMessage(shortError(error, 'Could not prepare this change.'))
+      setBatchPhase('idle')
+      setMessage(detail)
     }
   }
+
+  const unavailableNames = (reason: CommunitySettingsChainUnavailable['reason']) =>
+    linkedChainIds.filter(cid => unavailableByChain.get(cid) === reason).map(chainName)
+  const noShopChains = unavailableNames('no-shop')
+  const incompatibleChains = unavailableNames('incompatible')
+  const noPermissionChains = unavailableNames('no-permission')
+  const revnetLockedChains = unavailableNames('revnet-locked')
+  const unreadableChains = unavailableNames('unavailable')
 
   const field = 'input-well mt-2 min-h-[44px] w-full px-3 text-sm tabular-nums'
   const footer = (
     <div className="flex flex-wrap justify-end gap-2">
-      {open ? (
+      {anySelectedOpen && !pendingSaved ? (
         <button type="button" onClick={() => void submit(false)} disabled={busy} className="btn-secondary min-h-[44px] px-5 text-sm">Turn off</button>
       ) : (
         <button type="button" onClick={onClose} disabled={busy} className="btn-secondary min-h-[44px] px-5 text-sm">Cancel</button>
       )}
       <button type="button" onClick={() => void submit(true)} disabled={busy} className="btn-primary min-h-[44px] px-5 text-sm">
-        {!isConnected ? 'Sign in to continue' : open ? 'Save' : 'Turn on'}
+        {!isConnected
+          ? 'Sign in to continue'
+          : pendingSaved
+            ? 'Resume saved update'
+            : allSelectedOpen
+              ? 'Save'
+              : anySelectedOpen
+                ? 'Save and turn on'
+                : 'Turn on'}
       </button>
     </div>
   )
@@ -1096,38 +1554,136 @@ export function CommunitySettingsModal({
   return (
     <ModalShell title="Community items" subtitle="Let anyone add items to this shop." footer={footer} onClose={onClose} busy={busy} maxWidth="max-w-lg">
       <div className="space-y-5">
+        {pendingSaved ? (
+          <div className="rounded-lg border border-bluebs-200 bg-bluebs-50 px-3.5 py-2.5 text-xs text-smoke-800">
+            An earlier community settings update across {pendingSaved.calls.length} step{pendingSaved.calls.length === 1 ? '' : 's'} is still saved. Resume it to finish or verify its status.
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="field-label">Minimum price ({pricing.symbol})</span>
-            <input inputMode="decimal" value={minimum} placeholder="0" onChange={event => { setMinimum(event.target.value.slice(0, 32)); setMessage(null) }} disabled={busy} className={field} />
+            <input inputMode="decimal" value={minimum} placeholder="0" onChange={event => { setMinimum(event.target.value.slice(0, 32)); setMessage(null) }} disabled={busy || !!pendingSaved} className={field} />
           </label>
           <label className="block">
             <span className="field-label">Most a poster keeps (%)</span>
-            <input inputMode="decimal" value={maxShare} onChange={event => { setMaxShare(event.target.value.slice(0, 6)); setMessage(null) }} disabled={busy} className={field} />
+            <input inputMode="decimal" value={maxShare} onChange={event => { setMaxShare(event.target.value.slice(0, 6)); setMessage(null) }} disabled={busy || !!pendingSaved} className={field} />
           </label>
         </div>
         <p className="text-xs text-smoke-500">A minimum price keeps the shop from filling with cheap items.</p>
+        {hasPeerChains ? (
+          <div className="border-t border-smoke-200 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="field-label">Apply on</span>
+              {!safeConnected && availableTargets.length > 1 ? (
+                <button
+                  type="button"
+                  disabled={busy || !!runPlan || !!pendingSaved}
+                  onClick={toggleAllChains}
+                  className="text-xs font-medium text-bluebs-600 underline decoration-bluebs-300 underline-offset-4 hover:text-bluebs-700 disabled:opacity-50"
+                >
+                  {allManageableSelected ? `Only ${chainName(chainId)}` : 'All chains'}
+                </button>
+              ) : null}
+            </div>
+            <div role="group" aria-label="Chains to update community items on" className="mt-2.5 flex min-w-0 flex-wrap gap-2">
+              {linkedChainIds.map(cid => {
+                const target = availableTargets.find(entry => entry.chainId === cid)
+                const manageable = !!target
+                const checked = manageable && selectedChains.includes(cid)
+                const reason = unavailableByChain.get(cid)
+                const title = manageable
+                  ? communityOpen(target.status)
+                    ? `Community items are open on ${chainName(cid)}.`
+                    : `Community items are not open yet on ${chainName(cid)}.`
+                  : safeConnected
+                    ? 'Safe wallets update one chain at a time.'
+                    : checkingPeers
+                      ? `Checking ${chainName(cid)}…`
+                      : reason === 'no-shop'
+                        ? `No compatible shop on ${chainName(cid)}.`
+                        : reason === 'incompatible'
+                          ? `${chainName(cid)} uses a different shop currency.`
+                          : reason === 'revnet-locked'
+                            ? `This revnet was launched without community items on ${chainName(cid)}.`
+                            : reason === 'no-permission'
+                              ? `This wallet cannot manage community items on ${chainName(cid)}.`
+                              : `Couldn’t read the shop on ${chainName(cid)}.`
+                return (
+                  <ChainPillButton
+                    key={cid}
+                    chainId={cid}
+                    selected={checked}
+                    size="lg"
+                    ariaLabel={chainName(cid)}
+                    title={title}
+                    disabled={!manageable || busy || !!runPlan || !!pendingSaved}
+                    onClick={() => toggleChain(cid)}
+                  >
+                    <span>{chainName(cid)}</span>
+                  </ChainPillButton>
+                )
+              })}
+            </div>
+            {safeConnected ? <p className="mt-2 text-xs text-smoke-600">Safe wallets update one chain at a time.</p> : null}
+            {checkingPeers ? <p className="mt-2 text-xs text-smoke-600">Checking other chains…</p> : null}
+            {closedSelectedNames.length > 0 && openTargets.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">Not open yet on {closedSelectedNames.join(', ')}.</p>
+            ) : null}
+            {noPermissionChains.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">This wallet cannot manage community items on {noPermissionChains.join(', ')}.</p>
+            ) : null}
+            {revnetLockedChains.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">Community items cannot be turned on for {revnetLockedChains.join(', ')}.</p>
+            ) : null}
+            {noShopChains.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">No compatible shop on {noShopChains.join(', ')}.</p>
+            ) : null}
+            {incompatibleChains.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">Different shop currency on {incompatibleChains.join(', ')}.</p>
+            ) : null}
+            {unreadableChains.length > 0 ? (
+              <p className="mt-2 text-xs text-smoke-600">Couldn’t read the shop on {unreadableChains.join(', ')}.</p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      {message && !runPlan ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
-      {runPlan && (busy || settled || tx.error) ? (
+      {message && !runPlan && !resumingBatch ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
+      {(runPlan && (busy || settled || tx.error || failure)) || (resumingBatch && (busy || settled || failure)) ? (
         <TxProgress
-          receiptPending={tx.receiptPending}
+          receiptPending={usingBatch ? batchRun.txProgress.receiptPending : tx.receiptPending}
+          relayrProgress={usingBatch ? batchRun.txProgress.relayrProgress : undefined}
+          stepsIntro={usingBatch ? batchRun.txProgress.stepsIntro : (tx.isSafe && (runPlan?.steps.length ?? 0) > 1 ? 'Your wallet will ask for one action: both steps are one Safe proposal.' : undefined)}
           open
-          title={tx.phase === 'done' ? (runPlan.mode === 'on' ? 'Community items are on' : 'Community items are off') : 'Community items'}
-          rows={tx.hash ? [{ label: 'Transaction', value: tx.hash, mono: true }] : []}
-          steps={runPlan.steps}
-          stepsIntro={tx.isSafe && runPlan.steps.length > 1 ? 'Your wallet will ask for one action: both steps are one Safe proposal.' : undefined}
-          activeIndex={busy ? tx.step : -1}
+          title={usingBatch
+            ? (batchPhase === 'done'
+                ? ((runPlan?.mode ?? batchMode) === 'on' ? 'Community items are on' : 'Community items are off')
+                : resumingBatch ? 'Resume community settings' : 'Community items')
+            : (tx.phase === 'done'
+                ? (runPlan?.mode === 'on' ? 'Community items are on' : 'Community items are off')
+                : settled ? 'Proposed to Safe' : 'Community items')}
+          rows={!usingBatch && tx.hash ? [{ label: 'Transaction', value: tx.hash, mono: true }] : []}
+          steps={runPlan?.steps ?? (pendingSaved?.calls.map(call => ({ title: call.label ?? '' })) ?? [])}
+          activeIndex={busy ? (usingBatch ? 0 : tx.step) : -1}
+          next={usingBatch && !busy && !settled && (batchPhase === 'failed' || !!failure) && pendingSaved
+            ? { label: 'Continue', onClick: () => void resumeSavedBatch() }
+            : null}
           busy={busy}
           complete={settled}
-          status={tx.notice ?? undefined}
-          error={tx.error ?? message}
+          status={(usingBatch ? message : tx.notice ?? message) ?? undefined}
+          error={(usingBatch ? failure : tx.error ?? message) ?? undefined}
           onClose={() => {
+            if (busy) return
             if (settled) { onClose(); return }
             setRunPlan(null)
+            setResumingBatch(false)
+            setBatchPhase('idle')
+            setFailure(null)
             tx.reset()
           }}
-        />
+        >
+          {usingBatch ? <ProjectBatchTransactions batch={batch} active={batchPhase === 'writing'} /> : null}
+          {discard.element}
+        </TxProgress>
       ) : null}
     </ModalShell>
   )

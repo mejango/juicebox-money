@@ -72,7 +72,7 @@ export function CommunityShopSection<T extends { id: number }>({
         <PostCommunityItemModal shop={ref} status={status} preventOverspending={shop.preventOverspending} isRevnet={isRevnet} chains={chains} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === 'settings' && status ? (
-        <CommunitySettingsModal shop={ref} status={status} isRevnet={isRevnet} onClose={() => setDialog(null)} />
+        <CommunitySettingsModal shop={ref} status={status} isRevnet={isRevnet} chains={chains} onClose={() => setDialog(null)} />
       ) : null}
     </section>
   )
