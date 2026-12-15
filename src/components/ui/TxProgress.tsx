@@ -151,12 +151,13 @@ export function TxProgress({
     <section
       data-tx-confirm
       className={
+        // Hosted in a shell card capped to the viewport: the body scrolls between a fixed header and footer.
         host
-          ? 'w-full bg-bone'
+          ? 'flex min-h-0 w-full flex-col bg-bone'
           : `w-full max-w-lg overflow-hidden rounded-2xl border border-smoke-300 bg-bone shadow-2xl ${awaitingReview ? '' : 'sm:my-auto'}`
       }
     >
-        <header className="flex items-start justify-between gap-4 border-b border-smoke-200 bg-bone px-5 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-smoke-200 bg-bone px-5 py-4">
           <div className="min-w-0">
             <h2
               id={titleId}
@@ -173,7 +174,7 @@ export function TxProgress({
             className="-mr-2 -mt-2 transition-transform hover:scale-110 hover:bg-transparent disabled:opacity-40"
           />
         </header>
-        <div className="space-y-4 px-5 py-5">
+        <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-5">
           {preparing || awaitingReview ? (
             <p className="py-2 text-sm text-bluebs-700" role="status">
               {typeof status === 'string' ? <LoadingText text={transactionMessage(status)} active /> : status ?? <LoadingText text="Preparing your review…" />}
@@ -204,7 +205,7 @@ export function TxProgress({
           {error ? <p role="alert" className="wrap-anywhere text-sm text-red-700">{typeof error === 'string' ? <LinkedText text={transactionMessage(error)} /> : error}</p> : null}
         </div>
         {complete || next || !busy || onCancel ? (
-          <footer className="flex justify-end gap-2 border-t border-smoke-200 bg-bone px-5 py-4">
+          <footer className="flex shrink-0 justify-end gap-2 border-t border-smoke-200 bg-bone px-5 py-4">
             {complete ? (
               <button
                 type="button"
