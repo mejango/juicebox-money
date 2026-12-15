@@ -1266,6 +1266,20 @@ describe('Relayr polling and resume semantics', () => {
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
   })
 
+  it('says a failed quote cost nothing, and Resume quotes the same signatures again', async () => {
+    const storage = localStorageWindow()
+    vi.stubGlobal('window', storage.window)
+    const posts = installSuccessfulBundle()
+    const succeed = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementationOnce(async () => response('InternalServerError', 500))
+    const options = { calls: [{ chainId: 1 as const, target: TARGET, data: '0x1234' as const }], account: ALICE, pendingScope: 'failed-quote' }
+    await expect(runRelayrCalls(options)).rejects.toThrow('Relayr could not quote this (error 500). Nothing was paid. Resume asks again with the same signatures.')
+    vi.mocked(fetch).mockImplementation(succeed)
+    await expect(runRelayrCalls(options)).resolves.toMatchObject({ paymentHash: HASH })
+    expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
+    expect(posts).toHaveLength(1)
+  })
+
   it('saves the payment it sent for the quote with the paid session', async () => {
     const storage = localStorageWindow()
     vi.stubGlobal('window', storage.window)

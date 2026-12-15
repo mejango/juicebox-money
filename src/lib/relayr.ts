@@ -2073,7 +2073,13 @@ async function executeRelayrCalls({
     assertAuthorizationAvailable()
     if (pendingScope) session = await persistRelayrPublication(locks, pendingScope, session)
     onProgress?.({ phase: 'quoting' })
-    quote = await relayrPostBundle(posted)
+    try { quote = await relayrPostBundle(posted) }
+    catch (error) {
+      // Relayr may hold the signed requests now: only those same requests are quoted again, never new ones.
+      const status = error instanceof Error && /\bRelayr HTTP (\d+)/.exec(error.message)?.[1]
+      if (!status) throw error
+      throw new Error(`Relayr could not quote this (error ${status}). Nothing was paid. Resume asks again with the same signatures.`, { cause: error })
+    }
     // The session keeps every option it authenticated, each of which the
     // release proof checks (ruling R104). A quote offering more than it can
     // keep exactly is never paid: it is saved with none, and its action quotes the same requests again.

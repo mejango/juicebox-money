@@ -145,7 +145,8 @@ export function TxProgress({
     return () => hidden.forEach(child => (child.hidden = false))
   }, [host, open])
   if (!open) return null
-  const showStatus = status && !(busy && !hideSteps && showsRelayrPayment(relayrProgress?.event))
+  // An in-flight line ("…") left over once a run stopped on an error is stale: the error says where it stands.
+  const showStatus = status && !(error && !busy && typeof status === 'string' && status.endsWith('…')) && !(busy && !hideSteps && showsRelayrPayment(relayrProgress?.event))
   const section = (
     <section
       data-tx-confirm
