@@ -41,8 +41,6 @@ vi.mock('@/lib/relayr', () => ({
   relayrForwardGas: () => 500_000n,
   discardRelayrSession: mocks.discard,
   relayrUnpaidUntil: (session: { paymentStatus?: string; until?: number }) => session.paymentStatus === 'unpaid' ? session.until ?? null : null,
-  MAX_RELAYR_SESSION_ENTRIES: 16,
-  MAX_RELAYR_SESSION_ENTRY_DATA_BYTES: 16_384,
   relayrTargetSupportsForwarder: async () => true,
   runRelayrCalls: mocks.relayr,
   withRelayrScopeLock: async (_scope: string, run: (locks: readonly never[]) => Promise<unknown>) => { mocks.beforeLock(_scope); return run([]) },
@@ -56,7 +54,7 @@ vi.mock('@/lib/raw-relayr', () => ({
 import { RawQuoteNotObtainedError } from '@/lib/raw-relayr-lifecycle'
 import { writeIntentKey } from '@bananapus/nana-sdk-core/review'
 import { savedAttempts, writeHolds } from '@/lib/write-holds'
-import { projectBatchFees, projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, projectBatchStartOver, runProjectBatch, startOverProjectBatch,
+import { projectBatchFees, projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, roundLabel, projectBatchStartOver, runProjectBatch, startOverProjectBatch,
   type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 
 /** A flow that never ends, for runs whose signal is not under test. */
@@ -279,12 +277,12 @@ describe('durable project batches', () => {
     expect(batch.calls[0].context).toEqual(calls[0].context)
   })
 
-  it('leaves calls past what one saved session holds for the next round', async () => {
+  it('bundles any number of calls in one Relayr run', async () => {
     const calls = Array.from({ length: 20 }, (_item, index) => ({ ...call(1, String(index)), value: 0n }))
     const batch = await run([...calls, { ...call(10, 'a'), value: 0n }])
     expect(batch.status).toBe('complete')
-    expect(mocks.relayr.mock.calls[0][0].calls).toHaveLength(16)
-    expect(mocks.relayr.mock.calls[0][0].calls.at(-1).id).toBe('10:a')
+    expect(mocks.relayr).toHaveBeenCalledOnce()
+    expect(mocks.relayr.mock.calls[0][0].calls).toHaveLength(21)
     expect(batch.completedIds).toHaveLength(21)
   })
 
@@ -1102,6 +1100,16 @@ describe('untouched draft replacement', () => {
     mocks[store].set('project-batch:draft:0', {})
     expect(isProjectBatchDraft(draft)).toBe(false)
     await expect(run([call()], { replaceDraft: { scope, id: draft.id } })).rejects.toThrow('may already be underway')
+  })
+})
+
+describe('the round in a progress line', () => {
+  it('drops a round the first bundle took whole, and counts one it left', () => {
+    const calls = [1, 8453, 8453].map((chainId, index) => ({ id: `c${index}`, chainId }))
+    const batch = { rounds: [['c0', 'c1'], ['c2']], completedIds: [] as string[] } as unknown as ProjectBatch
+    expect(roundLabel(batch, 0, calls as ProjectBatchCall[], 'quoting')).toBe('Quoting…')
+    expect(roundLabel(batch, 0, calls.slice(0, 2) as ProjectBatchCall[], 'quoting')).toBe('Round 1/2: quoting…')
+    expect(roundLabel(batch, 1, calls.slice(2) as ProjectBatchCall[], 'signing')).toBe('Round 2/2: signing…')
   })
 })
 
