@@ -549,25 +549,6 @@ export function RedeemShopItemsModal({
         )}
       </div>
 
-      {tx.phase === 'done' ? (
-        <div className="callout callout-success mt-4">
-          Items redeemed.
-          {txUrl ? (
-            <>
-              {' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium underline underline-offset-2"
-              >
-                View transaction
-              </a>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
       <TxError
         error={plan ? null : prepareError}
         className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
@@ -598,6 +579,7 @@ export function RedeemShopItemsModal({
       {plan || preparing ? (
         <TxProgress
           receiptPending={tx.receiptPending}
+          receiptUrl={txUrl}
           open
           preparing={!plan}
           title={tx.phase === 'done' ? 'Items redeemed' : 'Confirm redemption'}

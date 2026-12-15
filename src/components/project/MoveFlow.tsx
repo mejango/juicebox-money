@@ -726,26 +726,6 @@ function MoveFlow({
         </div>
       ) : null}
 
-      {step === 'done' ? (
-        <div className="callout callout-info text-xs">
-          Bridging to {chainName(to)}. Once it lands, claim it from Queued
-          movements in the Settlement tab.
-          {sentUrl ? (
-            <>
-              {' '}
-              <a
-                href={sentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-bluebs-600 underline underline-offset-2"
-              >
-                View transaction
-              </a>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
       {!dialogOpen ? (
         <TxError
           error={flowError ?? tx.error}
@@ -755,7 +735,7 @@ function MoveFlow({
 
       <TxProgress
         receiptPending={tx.receiptPending}
-        receiptUrl={txUrl}
+        receiptUrl={step === 'done' ? sentUrl : txUrl}
         open={dialogOpen}
         preparing={preparing}
         onClose={() => {
@@ -778,6 +758,8 @@ function MoveFlow({
             'Checking the route and your balances…'
           ) : tx.notice ? (
             tx.notice
+          ) : step === 'done' ? (
+            `Bridging to ${chainName(to)}. Once it lands, claim it from Queued movements in the Settlement tab.`
           ) : null
         }
         error={flowError ?? tx.error}

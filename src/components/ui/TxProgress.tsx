@@ -195,6 +195,7 @@ export function TxProgress({
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
               {confirming ? <PaymentProcessingArtwork /> : null}
+              {complete && receiptUrl ? <a href={receiptUrl} target="_blank" rel="noopener noreferrer" className="block text-sm font-semibold text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700">View transaction</a> : null}
               {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm ${complete ? 'text-smoke-700' : 'text-bluebs-700'}${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <StatusLines text={transactionMessage(status)} active={!complete && (busy || confirming)} /> : status}</div> : null}
             </>
           )}

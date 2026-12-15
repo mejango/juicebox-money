@@ -351,11 +351,20 @@ export function GetLoanFlow({
   /** A Safe executed the permission it was proposed: the borrow is reviewed next. */
   const permissionOnly = (borrowTx.phase === 'done' && !borrowSent) || borrowTx.settledStep != null
 
+  const borrowTxUrl = borrowTx.hash
+    ? etherscanTxUrl(chainId, borrowTx.hash)
+    : null
+
   const closeReview = () => {
     if (busy) return
     setReview(null)
     setFlowError(null)
-    if (!opened) run.clear()
+    // The dialog showed the result: closing it ends the loan.
+    if (opened) {
+      setAmount('')
+      resetInputs()
+    }
+    run.clear()
   }
   const activeIndex = run.steps ? run.index : quoting ? 0 : -1
   const reviewError = flowError ?? borrowTx.error
@@ -363,6 +372,7 @@ export function GetLoanFlow({
   const dialog = review || quoting ? (
     <TxProgress
       receiptPending={borrowTx.receiptPending}
+      receiptUrl={borrowTxUrl}
       open
       preparing={!review}
       title={opened ? 'Loan opened' : 'Confirm loan'}
@@ -388,6 +398,7 @@ export function GetLoanFlow({
           ? 'Getting a fresh loan quote…'
           : permissionOnly
             ? 'Permission confirmed. Continue to the loan.'
+            : opened ? 'The funds are in your wallet. Repay to recover your tokens.'
             : (borrowTx.notice ?? borrowTx.safeNonceGuidance)
       }
       error={reviewError}
@@ -402,43 +413,6 @@ export function GetLoanFlow({
       </p>
     </TxProgress>
   ) : null
-
-  const borrowTxUrl = borrowTx.hash
-    ? etherscanTxUrl(chainId, borrowTx.hash)
-    : null
-
-  if (opened) {
-    return (
-      <div className="rounded-xl border border-smoke-200 p-4">
-        <p className="text-sm font-medium text-ink">
-          Loan opened. The funds are in your wallet. Repay to recover your tokens.
-        </p>
-        <div className="mt-2 flex gap-3 text-sm font-semibold">
-          {borrowTxUrl ? (
-            <a
-              href={borrowTxUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-          <button
-            onClick={() => {
-              setAmount('')
-              resetInputs()
-              run.clear()
-            }}
-            className="text-smoke-700 hover:text-ink"
-          >
-            Done
-          </button>
-        </div>
-        {dialog}
-      </div>
-    )
-  }
 
   return (
     <div>
