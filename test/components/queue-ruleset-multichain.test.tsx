@@ -421,6 +421,15 @@ describe('queue recovery after cancellation or partial execution', () => {
     expect(storage.size).toBe(0)
     await act(async () => renderer.unmount())
   })
+  it('offers Start over in an open form the moment its signatures expire', async () => {
+    const left = 47 * 60 * 60 * 1_000 - 30
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: Date.now() - left })
+    const { renderer } = await mountSaved()
+    expect(labels(renderer)).toEqual(['"Resume"'])
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)) })
+    expect(labels(renderer)).toEqual(['"Resume"', '"Start over"'])
+    await act(async () => renderer.unmount())
+  })
   it('reloads the exact unpaid review from either peer and resumes original calls after live validation', async () => {
     const { renderer, completed } = await mountSaved()
     expect(storage.has('jbm:queue-rulesets:1:101')).toBe(true)

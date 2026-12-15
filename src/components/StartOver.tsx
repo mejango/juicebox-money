@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { transactionMessage } from '@/lib/transaction-message'
 import { formatDateTime } from '@/lib/format'
 import { discardRelayrSession, loadRelayrPendingSession, relayrUnpaidUntil } from '@/lib/relayr'
@@ -19,9 +19,17 @@ export function StartOver({ state, drop, onDone, note }: {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const until = state && state !== 'ready' ? state.until : null
+  // A form left open offers the button as soon as its signatures expire.
+  const [expired, setExpired] = useState<number | null>(null)
+  useEffect(() => {
+    if (until === null) return
+    const timer = setTimeout(() => setExpired(until), Math.max(0, until - Date.now()))
+    return () => clearTimeout(timer)
+  }, [until])
   if (!state) return null
-  if (state !== 'ready') {
-    return <p className="text-xs text-smoke-700">You can start over after {formatDateTime(state.until / 1_000)}, when your signatures expire.</p>
+  if (until !== null && expired !== until) {
+    return <p className="text-xs text-smoke-700">You can start over after {formatDateTime(until / 1_000)}, when your signatures expire.</p>
   }
   return (
     <div className="space-y-2">
