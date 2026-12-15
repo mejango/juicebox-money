@@ -1577,7 +1577,7 @@ function TierCard({
         {communityRank != null ? (
           <div className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium tabular-nums text-smoke-600">
             <span>#{communityRank}</span>
-            {raised > 0n ? <span className="truncate">{formatShopAmount(raised, pricing)} raised</span> : null}
+            {raised > 0n ? <span className="truncate">{formatShopAmount(raised, pricing)} generated</span> : null}
           </div>
         ) : null}
         <a

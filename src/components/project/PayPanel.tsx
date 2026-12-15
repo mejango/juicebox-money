@@ -115,7 +115,7 @@ import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { attachedPaymentRouterEntries, hasOnlyDifferentDestinationCurrencies, readRegistryRoutesToKnownRouter } from '@/lib/payment-router-entry'
 import { useLinkedDeployments, useLinkedPair } from '@/lib/sucker-group'
 import { memoWithMedia } from '@/lib/memo-media'
-import { COMMUNITY_CATEGORY, splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, communityItemContribution, splitCommunityTiers } from '@/lib/community-items'
 import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
 
 const TxProgress = dynamic(() => import('@/components/ui/TxProgress').then(module => module.TxProgress), {
@@ -1913,6 +1913,7 @@ export function PayPanel({
                 // Items chosen in another collection are not these, whatever IDs they share.
                 const qty = cartHere ? cart[tier.id] ?? 0 : 0;
                 const soldOut = !tier.unlimited && tier.remaining === 0;
+                const generated = rank != null ? communityItemContribution(tier) : 0n;
                 const cap = tier.unlimited ? 99 : tier.remaining;
                 const item = {
                   tierId: tier.id,
@@ -1923,6 +1924,7 @@ export function PayPanel({
                   <NftCheckoutCard key={tier.id} tierId={tier.id} name={tier.name ?? `Item #${tier.id}`} image={tier.image} qty={qty}
                     priceLabel={shopPriceLabel(tier, shop!.pricing)}
                     soldOut={soldOut} busy={busy} canAdd={canAddNft && qty < cap} rank={rank}
+                    note={rank != null && generated > 0n ? `${formatShopAmount(generated, shop!.pricing)} generated` : undefined}
                     onSelect={() => {
                       if (!canAddNft) return;
                       if (mode !== "pay") {

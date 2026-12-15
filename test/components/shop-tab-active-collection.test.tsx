@@ -393,9 +393,9 @@ describe('adding shop items and the active collection', () => {
     const cards = [...section.querySelectorAll<HTMLElement>('[data-tier-id]')]
     expect(cards.map(card => Number(card.dataset.tierId))).toEqual([12, 9])
     expect(cards[0].textContent).toContain('#1')
-    expect(cards[0].textContent).toContain('0.3 ETH raised')
+    expect(cards[0].textContent).toContain('0.3 ETH generated')
     expect(cards[1].textContent).toContain('#2')
-    expect(cards[1].textContent).toContain('0.1 ETH raised')
+    expect(cards[1].textContent).toContain('0.1 ETH generated')
     // Deep-linked item opens with its rank and campaign value right up top.
     const dialogText = host.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community added')

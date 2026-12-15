@@ -19,6 +19,16 @@ describe('shared NFT checkout card', () => {
     expect(onAdd).toHaveBeenCalledOnce(); expect(onRemove).toHaveBeenCalledOnce()
     await act(async () => { view.unmount() })
   })
+  it('shows a note under the price behind a short rule, and nothing without one', async () => {
+    const props = { tierId: 5, name: 'Juice', qty: 0, priceLabel: '0.01 ETH', soldOut: false, busy: false, canAdd: true, onSelect: vi.fn() }
+    let view!: TestRenderer.ReactTestRenderer
+    await act(async () => { view = TestRenderer.create(createElement(NftCheckoutCard, props)) })
+    expect(view.root.findAllByType('hr')).toHaveLength(0)
+    await act(async () => { view.update(createElement(NftCheckoutCard, { ...props, note: '0.007 ETH generated' })) })
+    expect(view.root.findAllByType('hr')).toHaveLength(1)
+    expect(JSON.stringify(view.toJSON())).toContain('0.007 ETH generated')
+    await act(async () => { view.unmount() })
+  })
   it('retains sold-out placeholder and busy quantity protection', async () => {
     const props = { tierId: 4, name: 'Draw', qty: 0, priceLabel: '1 ETH', soldOut: true, busy: false, canAdd: false, onSelect: vi.fn(), onAdd: vi.fn(), onRemove: vi.fn() }
     let view!: TestRenderer.ReactTestRenderer
