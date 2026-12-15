@@ -83,13 +83,13 @@ let queries: QueryClient
 function text(node: ReactTestInstance): string { return node.children.map(child => typeof child === 'string' ? child : text(child)).join('') }
 async function click(label: string) { const button = renderer.root.findAllByType('button').find(node => text(node) === label)!; expect(button).toBeDefined(); expect(button.props.disabled).not.toBe(true); await act(async () => button.props.onClick()); await settle() }
 /** The panel's way to send again: a retry or a fresh review, never offered while an action is held. */
-const offered = () => renderer.root.findAllByType('button').find(node => ['Try again', 'Review again'].includes(text(node)) && !node.props.disabled)
+const offered = () => renderer.root.findAllByType('button').find(node => ['Try again', 'Review again'].includes(text(node)) && !node.props['aria-label'] && !node.props.disabled)
 const reviewOpen = () => renderer.root.findAllByType('button').some(node => text(node) === 'Close')
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
 /** The optional fields sit behind their checkboxes: token IDs first, then the transfer recipient. */
 async function gate(index: number) { const box = renderer.root.findAllByType('input').filter(node => node.props.type === 'checkbox')[index]; if (!box.props.checked) await act(async () => box.props.onChange({ target: { checked: true } })) }
 async function manual(value = '1000000001') { await gate(0); await act(async () => renderer.root.findAllByType('input').find(node => node.props.placeholder === 'Token IDs separated by commas')!.props.onChange({ target: { value } })) }
-async function recipient(value = OTHER) { await gate(1); await act(async () => renderer.root.findAllByType('input').find(node => node.props.placeholder === '0x…')!.props.onChange({ target: { value } })) }
+async function recipient(value = OTHER) { await gate(1); await act(async () => renderer.root.findAllByType('input').find(node => node.props['aria-label'] === 'Recipient')!.props.onChange({ target: { value } })) }
 function element(projectId = 1, collection = shop) { return createElement(QueryClientProvider, { client: queries }, createElement(DefifaOwnedNfts, { chainId: 1, projectId, shop: collection })) }
 beforeEach(async () => {
   m.realEngine = false
@@ -348,6 +348,6 @@ describe('native owned NFT actions', () => {
     await act(async () => renderer.update(element())); await settle()
     expect(text(renderer.root)).toContain('NFT effects are not verified')
     expect(offered()).toBeUndefined()
-    await click('Retry receipt verification'); expect(text(renderer.root)).toContain('NFT effects verified onchain'); expect(m.clear).toHaveBeenCalledTimes(1); expect(m.send).toHaveBeenCalledTimes(1)
+    await click('Try again'); expect(text(renderer.root)).toContain('NFT effects verified onchain'); expect(m.clear).toHaveBeenCalledTimes(1); expect(m.send).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,5 +1,7 @@
 'use client'
 
+import { AddressField } from '@/components/create/AddressField'
+import { resolvedAddress } from '@/lib/ens'
 import { ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import {
@@ -10,7 +12,7 @@ import {
 import type { ReviewedWriteRecoveryRecord } from '@bananapus/nana-sdk-core/review'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { encodeFunctionData, isAddress, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
+import { encodeFunctionData, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { useConfig, usePublicClient } from 'wagmi'
 import { getAccount } from 'wagmi/actions'
 import { DefifaRecovery } from '@/components/project/DefifaRecovery'
@@ -170,8 +172,9 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
       if (tokenIds.length > MAX_DEFIFA_ACTION_NFTS) throw new ReviewLineError(`Select at most ${MAX_DEFIFA_ACTION_NFTS} NFTs per action.`)
       if (kind === 'cash-out' && shop.phase !== undefined && !defifaPhaseAllowsCashOut(shop.phase)) throw new ReviewLineError('NFT cash out is not available in this phase.')
       if (kind === 'transfer' && tokenIds.length !== 1) throw new ReviewLineError('Select exactly one NFT to transfer.')
-      if (kind === 'transfer' && (!isAddress(recipient) || recipient === zeroAddress)) throw new ReviewLineError('Enter a valid nonzero recipient address.')
-      const to = kind === 'transfer' ? recipient as Address : address
+      const recipientAddress = kind === 'transfer' ? resolvedAddress(recipient) : null
+      if (kind === 'transfer' && (!recipientAddress || recipientAddress === zeroAddress)) throw new ReviewLineError('Enter a valid nonzero recipient address.')
+      const to = recipientAddress ?? address
       const context = { chainId, projectId: BigInt(projectId), account: address, expectedHook: shop.hook }
       let result: CashOut | Transfer
       let minimum = 0n
@@ -296,12 +299,12 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
         <p className="mt-1 text-xs text-smoke-700">IDs are checked against what you hold before review.</p>
       </div> : null}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transferOpen} disabled={busy || !!plan} onChange={event => { setTransferOpen(event.target.checked); if (!event.target.checked) setRecipient('') }} />Transfer one NFT to another address</label>
-      {transferOpen ? <label className="block"><span className="field-label">Recipient</span><input className="input-well mt-1 w-full px-3 py-2 font-mono text-sm" value={recipient} autoComplete="off" spellCheck={false} disabled={busy || !!plan} onChange={event => setRecipient(event.target.value)} placeholder="0x…" /></label> : null}
+      {transferOpen ? <div><span className="field-label">Recipient</span><AddressField ariaLabel="Recipient" className="mt-1" value={recipient} disabled={busy || !!plan} onChange={setRecipient} /></div> : null}
       <div className="flex flex-wrap gap-3">{shop.phase === undefined || defifaPhaseAllowsCashOut(shop.phase) ? <button type="button" className="btn-primary px-4 py-2" disabled={busy || !!plan} onClick={() => void prepare('cash-out')}>Cash out Defifa NFTs</button> : <p className="text-sm">NFT cash out is not available in this phase.</p>}{transferOpen ? <button type="button" className="btn-secondary px-4 py-2" disabled={busy || !!plan} onClick={() => void prepare('transfer')}>Transfer Defifa NFT</button> : null}</div>
       </> : null}
     </>}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-    {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => void verifyReceipt()}>Retry receipt verification</button> : null}
+    {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" aria-label="Try again: receipt verification" onClick={() => void verifyReceipt()}>Try again</button> : null}
     {tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
     {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
     {plan ? <TxProgress open receiptPending={tx.receiptPending || (proof === 'checking' && !!tx.receipt)} title={plan.kind === 'cash-out' ? 'Cash out Defifa NFTs' : 'Transfer Defifa NFT'} rows={[

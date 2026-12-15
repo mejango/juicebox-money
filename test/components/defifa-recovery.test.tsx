@@ -235,7 +235,7 @@ describe('original native action recovery', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('{broken')
     await render()
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
-    expect(host.textContent).toContain('Retry saved action')
+    expect(host.textContent).toContain('Try again')
     expect(host.textContent).not.toContain('Fresh NFT controls')
   })
 

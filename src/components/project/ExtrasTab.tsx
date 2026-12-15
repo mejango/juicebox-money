@@ -26,6 +26,8 @@ import {
   buildProjectDraftExport,
   type ExportProjectProfile,
 } from '@/lib/project-draft-export'
+import { useCopy } from '@/hooks/useCopy'
+import { RELAYR_SIGNING_INTRO } from '@/lib/tx-lines'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
 import { useProjectTokenSymbol } from '@/hooks/useProjectTokenSymbol'
@@ -287,14 +289,15 @@ function PayerAddressCard({ chainId, projectId, chains }: {
     setFlowError(null)
     setRelay(undefined)
     try {
-      const result = await runPayerDeployments(frozen, update => { setSession(update); setReview(null) }, flowSignal(), event => setRelay({ id: frozen.id, event }))
+      // The review dialog stays open through signing and payment; the saved view takes over once the run ends.
+      const result = await runPayerDeployments(frozen, setSession, flowSignal(), event => setRelay({ id: frozen.id, event }))
       setSession(result)
       setReview(null)
       await refetchPayers()
     } catch (error) {
       setSavedShown(error)
       setFlowError(error instanceof Error ? error.message : 'The payer deployments remain unresolved.')
-      try { setSession(loadPayerDeployment(scope)) } catch { /* Keep the last in-memory recovery view. */ }
+      try { const saved = loadPayerDeployment(scope); setSession(saved); if (saved) setReview(null) } catch { /* Keep the last in-memory recovery view. */ }
     } finally { setBusy(false) }
   }
   const resetAll = async () => {
@@ -409,8 +412,10 @@ function PayerAddressCard({ chainId, projectId, chains }: {
         </ModalShell>
       ) : null}
       {review ? <TxProgress open title="Confirm deploy" rows={payerReviewRows(review)}
-        steps={[{ title: `Deploy ${review.calls.length} payer address${review.calls.length === 1 ? '' : 'es'}` }]}
-        activeIndex={busy ? 0 : -1} busy={busy} complete={false}
+        steps={review.calls.map(call => ({ key: String(call.chainId), title: `Deploy on ${chainName(call.chainId)}` }))}
+        relayrProgress={busy && relay?.id === review.id ? { event: relay.event, callIndexes: review.calls.map((_, index) => index) } : undefined}
+        stepsIntro={review.transport === 'relayr' && review.calls.length > 1 ? RELAYR_SIGNING_INTRO : undefined}
+        activeIndex={busy ? (session?.id === review.id ? session.outcomes.filter(outcome => outcome.state === 'verified').length : 0) : -1} busy={busy} complete={false}
         error={flowError} onClose={() => { if (!busy) setReview(null) }}
         start={() => void run(review)}
         next={!!flowError && !busy ? { label: 'Try again', onClick: () => void run(review) } : null}>
@@ -542,12 +547,7 @@ function PayerDeployedPanel({
   txUrl: string | null
   onReset?: () => void
 }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(t)
-  }, [copied])
+  const { state: copyState, copy } = useCopy()
 
   return (
     <div className="mt-3">
@@ -562,13 +562,11 @@ function PayerDeployedPanel({
               {payer}
             </code>
             <button
-              onClick={() => {
-                void navigator.clipboard.writeText(payer)
-                setCopied(true)
-              }}
+              type="button"
+              onClick={() => copy(payer)}
               className="btn-secondary px-2.5 py-1 text-[11px]"
             >
-              {copied ? 'Copied!' : 'Copy'}
+              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : 'Copy'}
             </button>
           </div>
         </div>

@@ -1,5 +1,7 @@
 'use client'
 
+import { AddressField } from '@/components/create/AddressField'
+import { resolvedAddress } from '@/lib/ens'
 import { ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import { shop721QueryKey } from '@/hooks/useShop721'
 
@@ -16,7 +18,6 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
-  isAddress,
   zeroAddress,
   type Address,
   type PublicClient,
@@ -78,10 +79,10 @@ export function MintShopItemModal({
       openSignIn()
       return
     }
-    const normalizedBeneficiary = beneficiary.trim()
+    const normalizedBeneficiary = resolvedAddress(beneficiary)
     const parsedQuantity = Number(quantity)
     if (
-      !isAddress(normalizedBeneficiary) ||
+      !normalizedBeneficiary ||
       normalizedBeneficiary.toLowerCase() === zeroAddress
     ) {
       setMessage('Enter a valid, non-zero beneficiary address.')
@@ -187,21 +188,16 @@ export function MintShopItemModal({
         <div className="callout callout-info text-xs">
           Only the {isRevnet ? 'revnet operator' : 'project owner'} or an authorized operator can do this, and only for items that allow free mints.
         </div>
-        <label className="block">
+        <div>
           <span className="field-label">Send to</span>
-          <input
+          <AddressField
             value={beneficiary}
-            onChange={event => {
-              setBeneficiary(event.target.value.slice(0, 64))
-              setMessage(null)
-            }}
-            placeholder="0x…"
+            onChange={value => { setBeneficiary(value); setMessage(null) }}
             disabled={busy}
-            autoComplete="off"
-            spellCheck={false}
-            className="input-well mt-2 min-h-[44px] w-full px-3 font-mono text-sm"
+            ariaLabel="Send to"
+            className="mt-2"
           />
-        </label>
+        </div>
         <label className="block">
           <span className="field-label">Quantity</span>
           <input

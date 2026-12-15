@@ -1548,7 +1548,7 @@ export function SafeQueueCard({
         ) : error && !batchReview && !busy ? (
           <div className="flex justify-end">
             <button type="button" onClick={reviewExecuteAll} className="btn-primary min-h-[42px] px-5 text-sm">
-              Retry checks
+              Try again
             </button>
           </div>
         ) : preparingBatch ? (
@@ -1769,8 +1769,8 @@ export function SafeQueueCard({
                   <div className="px-4 py-4 max-sm:px-0 text-sm">
                     <p className="text-red-700">{transactionMessage(chain.error)}</p>
                     <button type="button" className="btn-secondary mt-3 px-3 py-2" disabled={query.isFetching || !!busy}
-                      onClick={() => void query.refetch()}>
-                      {query.isFetching ? "Retrying…" : `Retry ${chain.name}`}
+                      aria-label={`Try again: ${chain.name}`} onClick={() => void query.refetch()}>
+                      {query.isFetching ? "Retrying…" : "Try again"}
                     </button>
                   </div>
                 ) : !chain.info ? (
