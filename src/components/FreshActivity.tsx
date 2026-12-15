@@ -12,6 +12,7 @@ import {
   combinedActivityParts,
   feedAmountToken,
   groupSameTxEvents,
+  mergeCrossChainGroups,
 } from './activity-summary'
 import { ActivityMeta } from './ActivityMeta'
 import { LoadMoreRow } from './LoadMoreRow'
@@ -56,8 +57,8 @@ export function FreshActivity({
         </li>
       ) : (
         <>
-          {groupSameTxEvents(events).map((group, index) => (
-            <Row key={group[0].id} group={group} eagerLogo={index < 4} />
+          {freshRows(events).map(({ group, chains }, index) => (
+            <Row key={group[0].id} group={group} also={chains.slice(1)} eagerLogo={index < 4} />
           ))}
           {(feed.more || feed.loading) && (
             <LoadMoreRow label="More activity" loading={feed.loading} error={feed.error} onLoadMore={feed.loadMore} />
@@ -68,11 +69,21 @@ export function FreshActivity({
   )
 }
 
+/** One row per action: a transaction's events together, and the same action on a project's other chains folded in. */
+export function freshRows(events: readonly BsFreshActivityEvent[]) {
+  return mergeCrossChainGroups(
+    groupSameTxEvents(events),
+    ([event]) => event.suckerGroupId ?? `${event.chainId}:${event.projectId}`,
+  )
+}
+
 function Row({
   group,
+  also,
   eagerLogo,
 }: {
   group: BsFreshActivityEvent[]
+  also: { chainId: number; txHash: string }[]
   eagerLogo: boolean
 }) {
   const event = group[0]
@@ -113,6 +124,7 @@ function Row({
             <ActivityMeta
               chainId={event.chainId}
               txHash={event.txHash}
+              also={also}
               amountUsd={parts.amountUsd}
               amountToken={amountToken}
               direction={parts.direction}

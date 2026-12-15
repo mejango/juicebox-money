@@ -1018,10 +1018,12 @@ export type CrossChainGroup<T extends BsActivityEvent> = {
  */
 export function mergeCrossChainGroups<T extends BsActivityEvent>(
   groups: T[][],
+  /** A feed of many projects names each group's project, so two projects never fold. */
+  scope: (group: T[]) => string = () => '',
 ): CrossChainGroup<T>[] {
   return mergeCrossChainActivityGroups(groups.map(group => ({
     value: group,
-    signature: `${group[0].from}|${group
+    signature: `${scope(group)}|${group[0].from}|${group
       .map(eventDisplaySignature)
       .sort()
       .join('||')}`,

@@ -764,6 +764,8 @@ export async function getActivityByTx(
 }
 
 export type BsFreshActivityEvent = BsActivityEvent & {
+  /** One id for a project on every chain it lives on. */
+  suckerGroupId: string | null
   project: {
     name: string | null
     logoUri: string | null
@@ -808,6 +810,7 @@ export async function getRecentActivity(
       ) {
         items {
           ${ACTIVITY_EVENT_FIELDS}
+          suckerGroupId
           project { name logoUri metadataUri tokenSymbol decimals }
         }
       }

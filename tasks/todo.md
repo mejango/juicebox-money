@@ -1,3 +1,19 @@
+# Home Latest feed folds one action across chains (2026-12-15)
+
+jango: the home Latest feed shows an omnichain project create once per chain; fold it into one row the way the project feed does.
+
+- [x] Move `mergeCrossChainGroups` and its display signature from `ActivityList` to `activity-summary` with no behavior change
+- [x] Home feed folds through it, scoped per project (`suckerGroupId`, else chain and project id); the row shows every chain's icon, each linking its transaction
+- [x] Tests: two projects never fold; one project's creates on four chains fold
+
+## Plan refinement
+- **Objective:** One home feed row per action for an omnichain project, with every chain's transaction still linked; rows of different projects never fold. Scope is juicebox.money's home feed.
+- **System fit:** The SDK's `mergeCrossChainActivityGroups` stays the owner of the fold and `mergeCrossChainGroups` the owner of the display signature; the home feed becomes its second consumer. The project feed, paging and the indexer are unaffected apart from one selected field.
+- **Reuse and simplicity:** Reuse the project feed's fold and `ActivityOnChain` icon stack; the only new logic is an optional scope prefix on the signature. The move is its own commit before the change.
+- **Evidence and unknowns:** The live indexer returns one `suckerGroupId` (9d42f12c87…) for VILNO's creates on chains 1, 10, 8453 and 42161 and a different one per project; the six hour window is the SDK's display heuristic, unchanged.
+- **Verification:** New vitest cases in `test/components/activity-cross-chain.test.ts`, `npm run bendystraw:registry`, then `npm run check`.
+- **Resource budget:** One worktree, two commits, one full gate; no local render for a small feed refinement.
+
 # Fewer network requests (2026-11-16)
 
 A page loads what it needs once, then refreshes about every 30 seconds or on a user action. Eleven audited findings, one at a time, each with a test that fails without it.

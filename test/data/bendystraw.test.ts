@@ -37,7 +37,7 @@ describe('minimal Bendystraw client', () => {
   it('passes the server metadata cache loader through fresh activity without importing it into shared readers', async () => {
     const uri = 'ipfs://QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR'
     const event = {
-      id: 'event', chainId: 1, projectId: 7, timestamp: 1,
+      id: 'event', chainId: 1, projectId: 7, timestamp: 1, suckerGroupId: null,
       from: '0x1111111111111111111111111111111111111111', txHash: `0x${'a'.repeat(64)}`,
       ...Object.fromEntries([
         'payEvent', 'cashOutTokensEvent', 'projectCreateEvent', 'addToBalanceEvent',
