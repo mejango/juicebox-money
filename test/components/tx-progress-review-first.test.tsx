@@ -43,6 +43,14 @@ describe('progress waits behind the review', () => {
     expect(text()).not.toContain('Execute the payment')
   })
 
+  it('drops a stopped run\'s last progress line beside its error, and keeps a finished status', async () => {
+    await draw(null, { busy: false, start: undefined, status: 'Round 1/2: quoting…', error: 'Relayr could not quote this.' })
+    expect(text()).not.toContain('quoting')
+    expect(text()).toContain('could not quote this.')
+    await draw(null, { busy: false, start: undefined, status: 'Check your wallet before taking further action.', error: 'Failed.' })
+    expect(text()).toContain('Check your wallet')
+  })
+
   it('illustrates an active receipt with its status below the artwork and clears it at each boundary', async () => {
     const artwork = () => host.querySelector('img[src="/assets/orange-juice-yoyo.webp"]')
     await draw(null, { status: 'Confirm in your wallet' })

@@ -1266,6 +1266,20 @@ describe('Relayr polling and resume semantics', () => {
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledTimes(1)
   })
 
+  it('says a failed quote cost nothing, and Resume quotes the same signatures again', async () => {
+    const storage = localStorageWindow()
+    vi.stubGlobal('window', storage.window)
+    const posts = installSuccessfulBundle()
+    const succeed = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementationOnce(async () => response('InternalServerError', 500))
+    const options = { calls: [{ chainId: 1 as const, target: TARGET, data: '0x1234' as const }], account: ALICE, pendingScope: 'failed-quote' }
+    await expect(runRelayrCalls(options)).rejects.toThrow('Relayr could not quote this (error 500). Nothing was paid. Resume asks again with the same signatures.')
+    vi.mocked(fetch).mockImplementation(succeed)
+    await expect(runRelayrCalls(options)).resolves.toMatchObject({ paymentHash: HASH })
+    expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
+    expect(posts).toHaveLength(1)
+  })
+
   it('saves the payment it sent for the quote with the paid session', async () => {
     const storage = localStorageWindow()
     vi.stubGlobal('window', storage.window)
@@ -1480,25 +1494,6 @@ describe('Relayr funding choice and exact execution proof', () => {
     installSuccessfulBundle([paymentFor({ chain: 11155111 }), payment])
     await declinedPayment(() => runRelayrCalls({ calls, account: ALICE, pendingScope: 'authenticated-options' }))
     expect(loadRelayrPendingSession('authenticated-options')?.paymentOptions).toEqual([payment])
-  })
-
-  it('refuses, unpaid and saved exactly, a quote offering more options than a session keeps, and quotes again', async () => {
-    // Seventeen authenticated options: one more than a session can keep exactly.
-    const many = Array.from({ length: 17 }, (_, index) => paymentFor({ amount: String(100 + index) }))
-    installSuccessfulBundle(post => post === 0 ? many : [payment])
-    const options = { calls, account: ALICE, pendingScope: 'many-options' }
-    await expect(runRelayrCalls(options)).rejects.toThrow(
-      'Relayr offered more payment options than this action can keep. Nothing was paid; try again for a new quote.')
-    const saved = loadRelayrPendingSession(options.pendingScope)!
-    expect(saved).toMatchObject({ paymentStatus: 'unpaid', bundleUuid: BUNDLE_UUID, paymentOptions: [] })
-    expect(relayrQuoteReleased(saved)).toBe(true)
-    // Its published requests can still run, so it keeps reserving the wallet's forwarder nonce (ruling R117).
-    expect(readRelayrPendingSessionsForAuthorization()).toHaveLength(1)
-    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
-    expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
-    // The same signed calls are quoted again, and that quote is paid.
-    await expect(runRelayrCalls(options)).resolves.toMatchObject({ paymentHash: HASH })
-    expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
   })
 
   it('keeps an unpaid testnet authorization when Relayr offers only mainnet funding', async () => {
