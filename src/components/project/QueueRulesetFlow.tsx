@@ -69,6 +69,7 @@ import { relayrDestinationHash, relayrRecordChain, relayrSupportsChain, relayrSu
 import {
   billionthsToPct,
   cashOutTaxValue,
+  formatDateTime,
   formatDuration,
   toLocalDateTimeInput,
 } from "@/lib/format";
@@ -2119,10 +2120,7 @@ function QueueActionPicker({
 
 function formatRulesetDate(seconds: number): string {
   if (!seconds) return "the next eligible cycle";
-  return new Date(seconds * 1000).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return formatDateTime(seconds);
 }
 
 export function queueSourceFingerprint(source: PrefillSource | undefined): string {

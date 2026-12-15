@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react'
 import { isAddress } from 'viem'
 import { looksLikeEns, lookupEnsAddress, lookupEnsName } from '@/lib/ens'
+import { useCopy } from '@/hooks/useCopy'
 import { chainName } from '@/lib/urn'
 
 type Note = {
@@ -13,12 +14,7 @@ type Note = {
 }
 
 function ResolutionNote({ note, id }: { note: Note; id: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1200)
-    return () => clearTimeout(t)
-  }, [copied])
+  const { state: copyState, copy } = useCopy()
 
   if (note.kind === 'bad') {
     return (
@@ -54,14 +50,12 @@ function ResolutionNote({ note, id }: { note: Note; id: string }) {
   return (
     <button
       id={id}
-      onClick={() => {
-        void navigator.clipboard.writeText(note.copy!)
-        setCopied(true)
-      }}
+      type="button"
+      onClick={() => copy(note.copy!)}
       title={`Copy ${note.copy}`}
       className="mt-0.5 block max-w-full truncate pl-1 text-left text-[11px] text-smoke-500 hover:text-ink hover:underline"
     >
-      {copied ? 'Copied!' : note.text}
+      {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : note.text}
     </button>
   )
 }

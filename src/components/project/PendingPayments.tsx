@@ -18,6 +18,7 @@ import type { RawAttempt } from '@/lib/raw-relayr'
 import { useLinkedDeployments } from '@/lib/sucker-group'
 import { fetchPendingPaymentsAcross, loadPendingPaymentBatch, PENDING_PAYMENT_ACTION, pendingPaymentCall, pendingPaymentId, pendingPaymentOutcome, reconcilePendingPayment, reviewPendingPayment, reverifyPendingPayment, type PendingPaymentPass, type ReviewedPayment } from '@/lib/pending-payments'
 import { isReplaceableProjectBatch, loadProjectBatch, projectBatchRecoveryReason, recheckProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
+import { formatDateTime } from '@/lib/format'
 
 const subscribeHydration = () => () => {}
 const clientHydrated = () => true
@@ -255,7 +256,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
             <p className="font-medium">{item.review ? amountLabel(item.review) : <LoadingText text={item.error || verification.error ? 'Amount unavailable' : 'Checking payment amount…'} />}</p>
             <p className="text-smoke-500">To {projectLabel(item.payment, item.payment.projectId)} on {chainName(item.payment.chainId)}</p>
             {!verified.has(pendingPaymentId(item.payment)) ? <p className="mt-1 text-smoke-500"><LoadingText text={verification.error ? 'Could not check this payment.' : 'Checking payment status…'} /></p> : null}
-            {item.error ? <p className="mt-1 text-red-600">{transactionMessage(item.error)}</p> : item.review && !item.review.ready ? <p className="mt-1 text-smoke-500">Available {new Date(Number(item.review.readyAt) * 1_000).toLocaleString()}</p> : null}
+            {item.error ? <p className="mt-1 text-red-600">{transactionMessage(item.error)}</p> : item.review && !item.review.ready ? <p className="mt-1 text-smoke-500">Available {formatDateTime(Number(item.review.readyAt))}</p> : null}
           </div>
           <button type="button" className="min-h-8 text-xs font-medium text-bluebs-700 underline underline-offset-2 hover:text-bluebs-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 disabled:opacity-50" disabled={busy || !item.review?.ready} onClick={() => item.review && begin([item.review])}>
             Try again

@@ -26,6 +26,7 @@ import {
   buildProjectDraftExport,
   type ExportProjectProfile,
 } from '@/lib/project-draft-export'
+import { useCopy } from '@/hooks/useCopy'
 import { RELAYR_SIGNING_INTRO } from '@/lib/tx-lines'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
@@ -546,12 +547,7 @@ function PayerDeployedPanel({
   txUrl: string | null
   onReset?: () => void
 }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(t)
-  }, [copied])
+  const { state: copyState, copy } = useCopy()
 
   return (
     <div className="mt-3">
@@ -566,13 +562,11 @@ function PayerDeployedPanel({
               {payer}
             </code>
             <button
-              onClick={() => {
-                void navigator.clipboard.writeText(payer)
-                setCopied(true)
-              }}
+              type="button"
+              onClick={() => copy(payer)}
               className="btn-secondary px-2.5 py-1 text-[11px]"
             >
-              {copied ? 'Copied!' : 'Copy'}
+              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : 'Copy'}
             </button>
           </div>
         </div>

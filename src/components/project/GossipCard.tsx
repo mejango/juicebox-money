@@ -41,7 +41,7 @@ import { GossipTablesSkeleton } from '@/components/LoadingSkeletons'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { reviewedCall, useReviewedAction } from '@/hooks/useReviewedAction'
 import { useWallet } from '@/hooks/useWallet'
-import { formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount, timeAgo } from '@/lib/format'
 import { isKnownController } from '@/lib/manage'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs, unconfirmedPairLine, type ProjectPair } from '@/lib/sucker-group'
@@ -203,11 +203,8 @@ function gossipStaleness(
 /** 0→never, <60s→just now, <1h→Nm ago, <1d→Nh ago, else Nd ago. */
 function snapshotAge(ts: number): string {
   if (!ts) return 'never'
-  const s = Math.floor(Date.now() / 1000) - ts
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`
-  return `${Math.round(s / 86400)}d ago`
+  const age = timeAgo(ts)
+  return age === 'now' ? 'just now' : `${age} ago`
 }
 
 // ----------------------------------------------------------- in-flight LS --
