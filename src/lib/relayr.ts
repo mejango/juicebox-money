@@ -323,9 +323,6 @@ const relayrPendingMemory = new Map<string, RelayrPendingSession>()
 const relayrClearedMemory = new Set<string>()
 /** Scopes whose newest write exists only in memory after storage failed. */
 const relayrMemoryAuthoritative = new Set<string>()
-/** What one saved session holds: this many entries and signed requests, each entry's calldata this long at most. */
-export const MAX_RELAYR_SESSION_ENTRIES = 16
-export const MAX_RELAYR_SESSION_ENTRY_DATA_BYTES = 16_384
 const MAX_UINT256 = (1n << 256n) - 1n
 
 /**
@@ -425,8 +422,7 @@ function relayrEntrySnapshot(entry: RelayrEntry): RelayrEntry | null {
     entry.chain < 1 ||
     !isAddress(entry.target) ||
     typeof entry.data !== 'string' ||
-    !/^0x(?:[0-9a-fA-F]{2})*$/u.test(entry.data) ||
-    (entry.data.length - 2) / 2 > MAX_RELAYR_SESSION_ENTRY_DATA_BYTES
+    !/^0x(?:[0-9a-fA-F]{2})*$/u.test(entry.data)
   ) {
     return null
   }
@@ -482,8 +478,7 @@ function exactSnapshots<T>(
 ): T[] | undefined {
   if (
     !Array.isArray(values) ||
-    values.length < 1 ||
-    values.length > MAX_RELAYR_SESSION_ENTRIES
+    values.length < 1
   ) {
     return undefined
   }
@@ -2081,14 +2076,11 @@ async function executeRelayrCalls({
       throw new Error(`Relayr could not quote this (error ${status}). Nothing was paid. Resume asks again with the same signatures.`, { cause: error })
     }
     // The session keeps every option it authenticated, each of which the
-    // release proof checks (ruling R104). A quote offering more than it can
-    // keep exactly is never paid: it is saved with none, and its action quotes the same requests again.
+    // release proof checks (ruling R104).
     const quoted = relayrQuotedOptions(quote, destinations)
-    const unkept = quoted.length > MAX_RELAYR_SESSION_ENTRIES
     session = { ...session, bundleUuid: quote.bundle_uuid, expectedTransactions: quote.expectedTransactions,
-      paymentOptions: unkept ? [] : quoted.map(({ option }) => option) }
+      paymentOptions: quoted.map(({ option }) => option) }
     if (pendingScope) session = await persistRelayrPublication(locks, pendingScope, session)
-    if (unkept) throw new Error('Relayr offered more payment options than this action can keep. Nothing was paid; try again for a new quote.')
     const options = relayrPaymentOptions(quote, destinations)
     if (!options.length) throw new Error('Relayr returned no supported payment option in the destinations’ network family.')
     onProgress?.({ phase: 'choosing' })
