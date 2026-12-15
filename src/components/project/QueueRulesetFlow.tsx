@@ -53,6 +53,7 @@ import { usePublicClient, useReadContract } from "wagmi";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { TxProgress, type TxConfirmRow } from "@/components/ui/TxProgress";
 import { TxError } from "@/components/ui/TxError";
+import { ChainPillButton } from "@/components/ui/ChainPillButton";
 import { RelayrDiscard } from "@/components/RelayrDiscard";
 import { FormCardSkeleton } from "@/components/LoadingSkeletons";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
@@ -79,6 +80,7 @@ import type { RawSplit } from "@/lib/splits-types";
 import { tokenSymbol } from "@/lib/token-symbol";
 import { buildQueueRulesetsAuthorityCall, omnichainCarriedRulesetId, type OmnichainExtraHook } from "@/lib/transaction-builders";
 import { assertRulesetReceiptOrder } from "@/lib/ruleset-receipt";
+import { RULESET_LABELS } from "@/lib/ruleset-labels";
 import { chainName } from "@/lib/urn";
 import { requireLinkedPairs } from "@/lib/sucker-group";
 import {
@@ -145,7 +147,7 @@ type LimitDraft = {
 
 /** The editable rule fields, all as strings/bools for form binding. */
 type EditorState = {
-  /** Cycle length in seconds; 0 = no expiry. */
+  /** Duration in seconds; 0 = flexible. */
   duration: number;
   /** Tokens issued per base unit, in human 18-dec terms. */
   weight: string;
@@ -1529,16 +1531,21 @@ function RulesetEditorForm({
 
       {projectChains.length > 1 ? <fieldset className="mt-4 space-y-2">
         <legend className="field-label">Queue on</legend>
-        {projectChains.map(([id]) => {
+        <div className="flex flex-wrap gap-2">{projectChains.map(([id]) => {
           const row = destinationsQuery.data?.find(item => item.chainId === id);
           const eligible = id === chainId || (primaryRelayable && relayrSupportsChains([chainId, id]) && row?.relayable && !!row.destination?.data.sources[action]);
-          return <label key={id} className="flex items-start gap-2 text-sm text-smoke-700">
-            <input type="checkbox" checked={selectedChains.has(id)} disabled={busy || review !== null || id === chainId || !eligible} onChange={() => {
+          const selected = selectedChains.has(id);
+          return <ChainPillButton key={id} chainId={id} selected={selected} ariaLabel={`${selected ? "Remove" : "Add"} ${chainName(id)}`}
+            title={id === chainId ? undefined : !row ? "Checking…" : row.error ?? (!eligible ? "Edit this chain separately" : undefined)}
+            disabled={busy || review !== null || id === chainId || !eligible} onClick={() => {
               setSelectedChains(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
               setReview(null); setFlowError(null);
-            }} />
-            <span>{chainName(id)}{id === chainId ? " (shown here)" : !row ? " — checking…" : row.error ? ` — ${row.error}` : !eligible ? " — edit this chain separately" : ""}</span>
-          </label>;
+            }}>{chainName(id)}</ChainPillButton>;
+        })}</div>
+        {projectChains.map(([id]) => {
+          const row = id === chainId ? undefined : destinationsQuery.data?.find(item => item.chainId === id);
+          const note = row?.error ?? (row && !(primaryRelayable && relayrSupportsChains([chainId, id]) && row.relayable && !!row.destination?.data.sources[action]) ? "Edit this chain separately." : null);
+          return note ? <p key={id} className="text-xs text-smoke-700">{chainName(id)}: {note}</p> : null;
         })}
         <p className="text-xs text-smoke-600">Changed rules apply to the selected chains. Choose all mainnets or all testnets; each chain keeps its other settings, recipients, and rule-change notice. Safe accounts are queued separately.</p>
       </fieldset> : null}
@@ -1812,7 +1819,7 @@ function CycleLength({ seconds, onChange, disabled }: { seconds: number; onChang
   return (
     <DurationSelect
       fields={draft.fields}
-      zeroLabel="No expiry"
+      zeroLabel={RULESET_LABELS.flexible}
       forever={false}
       disabled={disabled}
       onChange={(patch) => {
@@ -1846,13 +1853,13 @@ function RulesFields({
   return (
     <div className="mt-4 space-y-5">
       <section>
-        <span className="field-label">Cycle length</span>
+        <span className="field-label">{RULESET_LABELS.duration}</span>
         <CycleLength seconds={rules.duration} onChange={(seconds) => set("duration", seconds)} disabled={disabled} />
       </section>
 
       <section>
         <label className="block">
-          <span className="field-label">Rule-change notice</span>
+          <span className="field-label">{RULESET_LABELS.ruleChangeDeadline}</span>
           <p className="mt-1 text-xs text-smoke-700">
             How far ahead a later rule change must be queued once these rules begin.
           </p>
@@ -1891,21 +1898,21 @@ function RulesFields({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <NumField
-          label="Issuance (tokens per payment unit)"
+          label={RULESET_LABELS.issuance}
           value={rules.weight}
           onChange={(v) => set("weight", v)}
           disabled={disabled}
           invalid={!weightValid}
         />
         <PctField
-          label="Issuance cut each cycle"
+          label={RULESET_LABELS.issuanceCut}
           note={PROTOCOL_CONCEPTS.issuanceCut}
           value={rules.weightCutPct}
           onChange={(v) => set("weightCutPct", v)}
           disabled={disabled}
         />
         <PctField
-          label="Reserved share"
+          label={RULESET_LABELS.reservedTokens}
           note={PROTOCOL_CONCEPTS.reservedShare}
           value={rules.reservedPct}
           onChange={(v) => set("reservedPct", v)}
@@ -1913,7 +1920,7 @@ function RulesFields({
         />
         <label className="block">
           <span className="field-label">
-            <ConceptTerm note={PROTOCOL_CONCEPTS.cashOutTax}>Cash out tax</ConceptTerm>
+            <ConceptTerm note={PROTOCOL_CONCEPTS.cashOutTax}>{RULESET_LABELS.cashOutTax}</ConceptTerm>
           </span>
           <TaxValueInput
             pct={rules.cashOutTaxPct}
@@ -1971,7 +1978,7 @@ function RulesFields({
             disabled={disabled}
           />
           <Toggle
-            label="Pause internal credit transfers"
+            label="Pause credit transfers"
             checked={rules.pauseCreditTransfers}
             onChange={(v) => set("pauseCreditTransfers", v)}
             disabled={disabled}
@@ -1983,43 +1990,43 @@ function RulesFields({
             disabled={disabled}
           />
           <Toggle
-            label="Allow project owner minting"
+            label={RULESET_LABELS.ownerMinting}
             checked={rules.allowOwnerMinting}
             onChange={(v) => set("allowOwnerMinting", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow changing terminals"
+            label={RULESET_LABELS.setTerminals}
             checked={rules.allowSetTerminals}
             onChange={(v) => set("allowSetTerminals", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow changing controller"
+            label={RULESET_LABELS.setController}
             checked={rules.allowSetController}
             onChange={(v) => set("allowSetController", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow terminal migration"
+            label={RULESET_LABELS.terminalMigration}
             checked={rules.allowTerminalMigration}
             onChange={(v) => set("allowTerminalMigration", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow a custom token"
+            label={RULESET_LABELS.customToken}
             checked={rules.allowSetCustomToken}
             onChange={(v) => set("allowSetCustomToken", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow adding accounting tokens"
+            label={RULESET_LABELS.addAccountingContext}
             checked={rules.allowAddAccountingContext}
             onChange={(v) => set("allowAddAccountingContext", v)}
             disabled={disabled}
           />
           <Toggle
-            label="Allow adding price feeds"
+            label={RULESET_LABELS.addPriceFeed}
             checked={rules.allowAddPriceFeed}
             onChange={(v) => set("allowAddPriceFeed", v)}
             disabled={disabled}
@@ -2199,7 +2206,7 @@ export function newBaseFeedPairs(access: readonly { ctx: JBAccountingContext; sy
 }
 
 function noticeLabel(notice: ApprovalDeadline): string {
-  return notice === "none" ? "No notice" : notice === "custom" ? "Custom contract" : DEADLINE_LABELS[notice];
+  return notice === "none" ? RULESET_LABELS.noDeadline : notice === "custom" ? "Custom contract" : DEADLINE_LABELS[notice];
 }
 
 type Change = { label: string; from: string; to: string };
@@ -2208,20 +2215,20 @@ type Change = { label: string; from: string; to: string };
 function describe(s: EditorState): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = [
     {
-      label: "Cycle length",
+      label: RULESET_LABELS.duration,
       value: Number.isInteger(s.duration)
-        ? formatDuration(s.duration, { exact: true, zeroLabel: "No expiry" })
+        ? formatDuration(s.duration, { exact: true, zeroLabel: RULESET_LABELS.flexible })
         : "Incomplete",
     },
-    { label: "Rule-change notice", value: noticeLabel(s.notice) },
+    { label: RULESET_LABELS.ruleChangeDeadline, value: noticeLabel(s.notice) },
     { label: "Issuance priced in", value: currencyLabel(s.baseCurrency, `currency ${s.baseCurrency}`) },
     {
-      label: "Issuance",
+      label: RULESET_LABELS.issuance,
       value: `${Number(s.weight)} tokens per unit`,
     },
-    { label: "Issuance cut", value: `${Number(s.weightCutPct)}%` },
-    { label: "Reserved", value: `${Number(s.reservedPct)}%` },
-    { label: "Cash out tax", value: cashOutTaxValue(pctToBp(s.cashOutTaxPct)) },
+    { label: RULESET_LABELS.issuanceCut, value: `${Number(s.weightCutPct)}%` },
+    { label: RULESET_LABELS.reservedTokens, value: `${Number(s.reservedPct)}%` },
+    { label: RULESET_LABELS.cashOutTax, value: cashOutTaxValue(pctToBp(s.cashOutTaxPct)) },
     { label: "Payments", value: s.pausePay ? "Paused" : "Open" },
     {
       label: "Payouts",
@@ -2229,7 +2236,7 @@ function describe(s: EditorState): { label: string; value: string }[] {
     },
     { label: "Hold fees", value: s.holdFees ? "Yes" : "No" },
     {
-      label: "Internal credit transfers",
+      label: RULESET_LABELS.creditTransfers,
       value: s.pauseCreditTransfers ? "Paused" : "Allowed",
     },
     {
@@ -2237,21 +2244,21 @@ function describe(s: EditorState): { label: string; value: string }[] {
       value: s.pause721Transfers ? "Paused" : "Allowed",
     },
     {
-      label: "Project owner minting",
+      label: RULESET_LABELS.ownerMinting,
       value: s.allowOwnerMinting ? "On" : "Off",
     },
-    { label: "Change terminals", value: s.allowSetTerminals ? "On" : "Off" },
-    { label: "Change controller", value: s.allowSetController ? "On" : "Off" },
+    { label: RULESET_LABELS.setTerminals, value: s.allowSetTerminals ? "On" : "Off" },
+    { label: RULESET_LABELS.setController, value: s.allowSetController ? "On" : "Off" },
     {
-      label: "Terminal migration",
+      label: RULESET_LABELS.terminalMigration,
       value: s.allowTerminalMigration ? "On" : "Off",
     },
-    { label: "Custom token", value: s.allowSetCustomToken ? "On" : "Off" },
+    { label: RULESET_LABELS.customToken, value: s.allowSetCustomToken ? "On" : "Off" },
     {
-      label: "Add accounting tokens",
+      label: RULESET_LABELS.addAccountingContext,
       value: s.allowAddAccountingContext ? "On" : "Off",
     },
-    { label: "Add price feeds", value: s.allowAddPriceFeed ? "On" : "Off" },
+    { label: RULESET_LABELS.addPriceFeed, value: s.allowAddPriceFeed ? "On" : "Off" },
   ];
   for (const l of s.limits) {
     const unit = currencyLabel(l.currency, l.symbol);

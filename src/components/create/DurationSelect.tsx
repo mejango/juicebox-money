@@ -1,3 +1,4 @@
+import { RULESET_LABELS } from "@/lib/ruleset-labels";
 import { FOREVER_SECONDS } from "@/lib/launch";
 import {
   DURATION_PRESETS,
@@ -11,7 +12,7 @@ export function DurationSelect({
   fields,
   onChange,
   disabled,
-  zeroLabel = "Flexible",
+  zeroLabel = RULESET_LABELS.flexible,
   forever = true,
 }: {
   fields: DurationFields;

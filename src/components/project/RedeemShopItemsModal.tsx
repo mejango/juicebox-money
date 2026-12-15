@@ -29,7 +29,6 @@ import {
 } from 'viem'
 import { useConfig } from 'wagmi'
 import { getAccount, getPublicClient } from 'wagmi/actions'
-import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
@@ -461,22 +460,17 @@ export function RedeemShopItemsModal({
       maxWidth="max-w-lg"
     >
       {targets.length > 1 ? (
-        <div>
+        <label className="block">
           <span className="field-label">Redeem on</span>
-          <div className="mt-2 flex flex-wrap gap-2" role="group">
-            {targets.map(candidate => (
-              <ChainPillButton
-                key={candidate.chainId}
-                chainId={candidate.chainId}
-                selected={candidate.chainId === selectedChainId}
-                onClick={() => setSelectedChainId(candidate.chainId)}
-                disabled={busy}
-              >
-                {chainName(candidate.chainId)}
-              </ChainPillButton>
-            ))}
-          </div>
-        </div>
+          <select
+            value={selectedChainId}
+            disabled={busy}
+            onChange={event => setSelectedChainId(Number(event.target.value) as typeof selectedChainId)}
+            className="input-well select-caret mt-1.5 min-h-[42px] w-full px-3 pr-9 text-sm disabled:opacity-60"
+          >
+            {targets.map(candidate => <option key={candidate.chainId} value={candidate.chainId}>{chainName(candidate.chainId)}</option>)}
+          </select>
+        </label>
       ) : null}
 
       <div className={targets.length > 1 ? 'mt-5' : ''}>

@@ -118,7 +118,7 @@ export function TermsTab({
   return (
     <div className="space-y-5">
       <div className="card p-6">
-        <span className="field-label">New tokens per payment</span>
+        <span className="field-label">Issuance</span>
         <p className="mt-2 font-agrandir text-2xl font-medium">
           {rate > 0n ? (
             <>
@@ -186,7 +186,7 @@ export function TermsTab({
                 <th className="pb-2 pl-3 pr-4 font-medium">Stage</th>
                 <th className="pb-2 pr-4 font-medium">Period</th>
                 <th className="pb-2 pr-4 font-medium">
-                  <ConceptTerm note={PROTOCOL_CONCEPTS.issuance}>New tokens</ConceptTerm>
+                  <ConceptTerm note={PROTOCOL_CONCEPTS.issuance}>Issuance</ConceptTerm>
                   <span className="block whitespace-nowrap">
                     ({sym} per {base})
                   </span>

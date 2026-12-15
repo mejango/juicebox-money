@@ -164,6 +164,7 @@ import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
 import { RECEIPT_PENDING_LINE, RELAYR_SIGNING_INTRO } from "@/lib/tx-lines";
+import { RULESET_LABELS } from "@/lib/ruleset-labels";
 import {
   feedReachabilityBlock,
   probeFeedReachability,
@@ -2653,7 +2654,7 @@ export function CreateForm() {
               ? "The project owner, taking effect at once"
               : approvalDeadline === "custom"
                 ? "The project owner, through a custom approval contract"
-                : `The project owner, with ${DEADLINE_LABELS[approvalDeadline]} notice`,
+                : `The project owner, with a ${DEADLINE_LABELS[approvalDeadline]} deadline`,
     },
   ];
   const stageRows: TxConfirmRow[] = reviewStages.map((stage, i) => ({
@@ -4002,7 +4003,7 @@ export function CreateForm() {
 
           {flavor !== "revnet" && deadlineApplies ? (
             <div className="mt-5 border-t border-smoke-200 pt-4">
-              <span className="field-label">Rule-change notice</span>
+              <span className="field-label">{RULESET_LABELS.ruleChangeDeadline}</span>
               <p className="mt-1 text-xs leading-relaxed text-smoke-700">
                 The condition a queued ruleset change must satisfy before it takes
                 effect, giving supporters time to review changes.
@@ -4020,7 +4021,7 @@ export function CreateForm() {
                     {label}
                   </option>
                 ))}
-                <option value="none">No notice</option>
+                <option value="none">{RULESET_LABELS.noDeadline}</option>
                 <option value="custom">Custom contract…</option>
               </select>
               {approvalDeadline === "custom" ? (
@@ -4081,7 +4082,7 @@ export function CreateForm() {
               ) : null}
               {approvalDeadline === "none" ? (
                 <p className="mt-2 text-xs leading-relaxed text-peel-600">
-                  No notice lets the owner make last-second edits before a
+                  No deadline lets the owner make last-second edits before a
                   ruleset takes effect, which supporters may see as risky.
                 </p>
               ) : null}
