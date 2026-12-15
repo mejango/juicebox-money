@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeCrossChainGroups } from '@/components/ActivityList'
-import type { BsActivityEvent } from '@/lib/bendystraw'
+import { freshRows } from '@/components/FreshActivity'
+import type { BsActivityEvent, BsFreshActivityEvent } from '@/lib/bendystraw'
 
 const base = (over: Partial<BsActivityEvent>): BsActivityEvent =>
   ({
@@ -61,5 +62,21 @@ describe('mergeCrossChainGroups', () => {
     ]
     expect(mergeCrossChainGroups([send(8453, '0xsafeA'), send(10, '0xsafeB')])).toHaveLength(2)
     expect(mergeCrossChainGroups([send(8453, '0xsafeA'), send(10, '0xsafeA')])).toHaveLength(1)
+  })
+})
+
+describe('freshRows', () => {
+  const create = (chainId: number, projectId: number, suckerGroupId: string | null) =>
+    base({ chainId, projectId, suckerGroupId, projectCreateEvent: { from: '0xactor' } } as Partial<BsActivityEvent>) as BsFreshActivityEvent
+
+  it('folds one project created on four chains into one row, with other rows between', () => {
+    const fee = (chainId: number) => ({ ...create(chainId, 1, 'fees'), projectCreateEvent: null, rulesetQueuedEvent: { from: '0xactor' } }) as BsFreshActivityEvent
+    const rows = freshRows([1, 10, 8453, 42161].flatMap((chainId, index) => [create(chainId, 14 + index, 'vilno'), fee(chainId)]))
+    expect(rows.map(row => row.chains.map(chain => chain.chainId))).toEqual([[1, 10, 8453, 42161], [1, 10, 8453, 42161]])
+  })
+
+  it('keeps two projects apart when one account creates both', () => {
+    expect(freshRows([create(1, 14, 'a'), create(10, 16, 'b')])).toHaveLength(2)
+    expect(freshRows([create(1, 14, null), create(10, 14, null)])).toHaveLength(2)
   })
 })

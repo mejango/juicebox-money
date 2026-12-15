@@ -1012,6 +1012,7 @@ const graphqlFixtures = [
       ) {
         items {
           ${activityEventFields}
+          suckerGroupId
           project { name logoUri metadataUri tokenSymbol decimals }
         }
       }
@@ -1031,6 +1032,7 @@ const graphqlFixtures = [
             txHash:
               '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             from: '0x2222222222222222222222222222222222222222',
+            suckerGroupId: null,
             project: {
               name: 'Browser Fixture Project',
               logoUri: null,

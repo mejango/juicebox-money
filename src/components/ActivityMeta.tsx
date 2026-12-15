@@ -202,9 +202,12 @@ export function ActivityMeta({
   amountToken,
   direction,
   showAmount = true,
+  also,
 }: {
   chainId: number
   txHash: string
+  /** Further chains carrying this same action. */
+  also?: { chainId: number; txHash: string }[]
   amountUsd: string | null | undefined
   /**
    * When set, the feed's project accounts in exactly one token kind, so the
@@ -215,10 +218,6 @@ export function ActivityMeta({
   /** false = the row renders the amount itself (as its own line). */
   showAmount?: boolean
 }) {
-  const explorer = explorerHostname(chainId)
-  const txUrl = explorer
-    ? `https://${explorer}/tx/${txHash}`
-    : null
   const hasAmount = activityAmountLabel(amountUsd, amountToken) !== null
   const amount = showAmount
     ? activityAmountLabel(amountUsd, amountToken)
@@ -238,19 +237,7 @@ export function ActivityMeta({
           {direction}
         </span>
       ) : null}
-      {txUrl ? (
-        <a
-          href={txUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`View transaction on ${chainName(chainId)}`}
-          className="inline-flex shrink-0 transition-opacity hover:opacity-70"
-        >
-          <ChainIcon chainId={chainId} size={18} />
-        </a>
-      ) : (
-        <ChainIcon chainId={chainId} size={18} standalone />
-      )}
+      <span className="inline-flex shrink-0"><ActivityOnChain chainId={chainId} txHash={txHash} also={also} /></span>
     </span>
   )
 }
