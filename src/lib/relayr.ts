@@ -20,7 +20,6 @@ import {
   isHash,
   keccak256,
   maxUint256,
-  numberToHex,
   stringToHex,
   type Abi,
   type Address,
@@ -58,7 +57,9 @@ import {
   relayrBundleRequest,
   relayrDestinationHash,
   relayrDestinationHashes,
+  relayrForwardEntry,
   relayrForwardRequest,
+  relayrForwardRequests,
   relayrForwarderDeadline,
   relayrPaymentChains,
   relayrPaymentDetails,
@@ -73,6 +74,7 @@ import {
   relayrSentPaymentsSnapshot,
   relayrSessionOutcome,
   relayrSignedRequests,
+  simulateRelayrForwardEntry,
   relayrStateIsSuccess,
   relayrSupportsChain,
   relayrWalletPaymentError,
@@ -258,7 +260,7 @@ export function relayrQuoteReleased(session: RelayrPendingSession, nowMs = Date.
   if (session.paymentStatus === 'reverted') return session.released === true
   if (session.paymentStatus !== 'unpaid' || session.payments?.length) return false
   const nowSeconds = nowMs / 1_000
-  const requests = (session.publishedEntries ?? []).map(entry => relayrForwardRequest(entry))
+  const requests = (session.publishedEntries ?? []).flatMap(entry => relayrForwardRequests(entry) ?? [null])
   if (requests.length && requests.every(request => request && request.deadline <= nowSeconds)) return true
   return !!session.paymentOptions && !relayrPaymentOptions(
     { bundle_uuid: session.bundleUuid, payment_info: session.paymentOptions }, session.chainIds, nowSeconds).length
@@ -346,7 +348,7 @@ export function relayrSessionExpired(
  * bundle resumed days later would fail at the forwarder; the resume UI says so instead.
  */
 export function relayrSessionExpiresAt(session: Pick<RelayrPendingSession, 'createdAt' | 'publishedEntries'>): number {
-  const deadlines = (session.publishedEntries ?? []).map(entry => relayrForwardRequest(entry)?.deadline)
+  const deadlines = (session.publishedEntries ?? []).flatMap(entry => relayrForwardRequests(entry)?.map(request => request.deadline) ?? [undefined])
   if (deadlines.length && deadlines.every(deadline => deadline !== undefined)) {
     return Math.max(...(deadlines as number[])) * 1000
   }
@@ -619,7 +621,7 @@ export function saveRelayrPendingSessionDurably(scope: string, session: RelayrPe
 async function persistRelayrPublication(locks: TabLocks, scope: string, session: RelayrPendingSession): Promise<RelayrPendingSession> {
   const saved = await fence(locks, saveRelayrPendingSessionDurably)(scope, session)
   if (saved.publishedEntries?.length !== saved.expectedCount ||
-      (session.publishedNonces && saved.publishedNonces?.length !== saved.expectedCount) ||
+      (session.publishedNonces && saved.publishedNonces?.length !== session.publishedNonces.length) ||
       (session.expectedTransactions && saved.expectedTransactions?.length !== saved.expectedCount)) {
     throw new Error('This Relayr action is too large to save its exact recovery information. No further transaction was sent.')
   }
@@ -780,7 +782,7 @@ export function readRelayrPendingSessionsForAuthorization(): { scope: string; se
             !entries.every(entry => relayrEntrySnapshot(entry) && value.chainIds.includes(entry.chain)))) throw new Error()
       }
       if (value.publishedNonces !== undefined && (!Array.isArray(value.publishedNonces) ||
-          value.publishedNonces.length !== value.expectedCount || !value.publishedNonces.every(relayrNonceSnapshot))) throw new Error()
+          value.publishedNonces.length !== value.itemCount || !value.publishedNonces.every(relayrNonceSnapshot))) throw new Error()
       if (value.expectedTransactions !== undefined && (!Array.isArray(value.expectedTransactions) ||
           value.expectedTransactions.length !== value.expectedCount || !value.expectedTransactions.every(binding => relayrBindingSnapshot(binding) && value.chainIds.includes(binding.chain)))) throw new Error()
       if (value.expectedSafeExecutions !== undefined && (!Array.isArray(value.expectedSafeExecutions) ||
@@ -904,53 +906,63 @@ export async function relayrTargetSupportsForwarder(call: RelayrCall): Promise<b
   } catch { return false }
 }
 
-async function verifyForwardedEntries(entries: RelayrEntry[], account: Address, calls: readonly RelayrCall[]): Promise<void> {
+/** One entry per chain for per-call `entries`: a chain's requests run in order (the SDK's `relayrForwardEntry`). */
+function chainEntries(entries: readonly RelayrEntry[]): RelayrEntry[] {
+  const chains = new Map<number, NonNullable<ReturnType<typeof relayrForwardRequest>>[]>()
   for (const entry of entries) {
     const request = relayrForwardRequest(entry)
     if (!request) throw new Error('Invalid relay authorization.')
-    const call = calls.find(call => call.chainId === entry.chain &&
-      call.target.toLowerCase() === request.to.toLowerCase() && call.data.toLowerCase() === request.data.toLowerCase())
-    if (!call) throw new Error('The saved authorization no longer matches the reviewed action. Recover the original bundle before continuing.')
-    if (request.deadline > (call.deadline ?? Infinity)) {
-      throw new Error('The saved authorization outlives its reviewed schedule. Recover the original bundle before continuing.')
-    }
+    chains.set(entry.chain, [...(chains.get(entry.chain) ?? []), request])
+  }
+  return [...chains].map(([chain, requests]) => relayrForwardEntry(chain, requests))
+}
+
+/** The per-call entries of published per-chain ones, in order. Null when one cannot be read. */
+function callEntries(published: readonly RelayrEntry[]): RelayrEntry[] | null {
+  const entries: RelayrEntry[] = []
+  for (const entry of published) {
+    const requests = relayrForwardRequests(entry)
+    if (!requests) return null
+    entries.push(...requests.map(request => relayrForwardEntry(entry.chain, [request])))
+  }
+  return entries
+}
+
+/** `entries` are one per chain; each carries that chain's `calls`, in order. */
+async function verifyForwardedEntries(entries: RelayrEntry[], account: Address, calls: readonly RelayrCall[]): Promise<void> {
+  if (entries.reduce((total, entry) => total + (relayrForwardRequests(entry)?.length ?? 0), 0) !== calls.length) {
+    throw new Error('The saved authorization no longer matches the reviewed action. Recover the original bundle before continuing.')
+  }
+  for (const entry of entries) {
+    const requests = relayrForwardRequests(entry)
+    if (!requests) throw new Error('Invalid relay authorization.')
+    const chainCalls = calls.filter(call => call.chainId === entry.chain)
     const client = publicClient(entry.chain as JBChainId)
-    if (!isAddressEqual(request.from, account) ||
-        request.value !== BigInt(entry.value) ||
-        request.deadline <= Math.floor(Date.now() / 1000) + RELAYR_REQUEST_REFRESH_SECONDS ||
-        !await relayrTargetSupportsForwarder({ chainId: entry.chain as JBChainId, target: request.to, data: request.data }) ||
-        !await client.readContract({ address: entry.target, abi: erc2771ForwarderAbi, functionName: 'verify', args: [request] })) {
-      throw new Error('The relay authorization or trusted forwarder changed. Review the original action again.')
-    }
-    const simGas = request.gas + request.gas / 63n + 100_000n
-    if (request.value > 0n) {
-      // Relayr supplies call value on destination chains, where the signer may hold 0 native balance.
-      const simResult = await client.request({
-        method: 'eth_call',
-        params: [
-          {
-            from: account,
-            to: entry.target,
-            data: entry.data,
-            value: numberToHex(request.value),
-            gas: numberToHex(simGas),
-          },
-          'latest',
-          { [account]: { balance: numberToHex(maxUint256) } },
-        ],
-      })
-      if (typeof simResult !== 'string' || !/^0x(?:[0-9a-f]{2})*$/iu.test(simResult) || (simResult.length - 2) / 2 > 4_096) {
-        throw new Error('Transaction simulation returned malformed or oversized data.')
+    for (const [index, request] of requests.entries()) {
+      const call = chainCalls[index]
+      if (chainCalls.length !== requests.length || !isAddressEqual(call.target, request.to) || call.data.toLowerCase() !== request.data.toLowerCase()) {
+        throw new Error('The saved authorization no longer matches the reviewed action. Recover the original bundle before continuing.')
       }
-    } else {
-      await simulateStateChangingTransaction(client, {
-        from: account,
-        to: entry.target,
-        data: entry.data,
-        value: request.value,
-        gas: simGas,
-      })
+      if (request.deadline > (call.deadline ?? Infinity)) {
+        throw new Error('The saved authorization outlives its reviewed schedule. Recover the original bundle before continuing.')
+      }
+      if (!isAddressEqual(request.from, account) ||
+          request.deadline <= Math.floor(Date.now() / 1000) + RELAYR_REQUEST_REFRESH_SECONDS ||
+          !await relayrTargetSupportsForwarder({ chainId: entry.chain as JBChainId, target: request.to, data: request.data }) ||
+          // The forwarder verifies a request at its live nonce: only a chain's first. The simulation below proves the rest.
+          (index === 0 && !await client.readContract({ address: entry.target, abi: erc2771ForwarderAbi, functionName: 'verify', args: [request] }))) {
+        throw new Error('The relay authorization or trusted forwarder changed. Review the original action again.')
+      }
     }
+    const value = requests.reduce((total, request) => total + request.value, 0n)
+    if (value !== BigInt(entry.value)) throw new Error('The relay authorization or trusted forwarder changed. Review the original action again.')
+    await simulateRelayrForwardEntry(client, {
+      entry,
+      from: account,
+      gas: requests.reduce((total, request) => total + request.gas + request.gas / 63n + 100_000n, 0n),
+      // Relayr supplies call value on destination chains, where the signer may hold 0 native balance.
+      ...(value > 0n ? { balance: maxUint256 } : {}),
+    })
   }
 }
 
@@ -969,6 +981,8 @@ async function signForwardedRequest(
   plan: ReviewedPlan | undefined,
   /** The locks the signing runs under: a lost one signs nothing. */
   locks: TabLocks,
+  /** How many of this run's requests on the chain are signed before this one: it takes the nonce that many after the live one. */
+  offset = 0,
 ): Promise<{ entry: RelayrEntry; nonce: bigint }> {
   const forwarder = jbV6ContractAddress[JBCoreContracts.ERC2771Forwarder][
     call.chainId
@@ -987,7 +1001,7 @@ async function signForwardedRequest(
     abi: erc2771ForwarderAbi,
     functionName: 'nonces',
     args: [expectedAccount],
-  })
+  }) + BigInt(offset)
   if (expectedNonce !== undefined && nonce !== expectedNonce) {
     throw new Error('The previous relay authorization may have executed. Check its original bundle before signing again.')
   }
@@ -1895,8 +1909,10 @@ async function executeRelayrCalls({
   if (isSafeConnection(wagmiConfig) || calls.some(call => !relayrSupportsChain(call.chainId))) {
     throw new Error('Relayed authority actions require an ordinary wallet and supported destinations.')
   }
-  if (new Set(calls.map(call => call.chainId)).size !== calls.length) {
-    throw new Error('Relayr can authorize one independent call per destination chain. Complete dependent calls in sequence.')
+  // A chain's calls run in the order given, as one entry: they must sit together.
+  if (calls.some((call, index) => index > 0 && call.chainId !== calls[index - 1].chainId &&
+      calls.findIndex(other => other.chainId === call.chainId) < index)) {
+    throw new Error('Relayed calls on one chain must be grouped together.')
   }
   const destinations = calls.map(call => call.chainId)
   const fundingChains = relayrPaymentChains(destinations)
@@ -1913,7 +1929,7 @@ async function executeRelayrCalls({
   /** The requests a session published and signs again with their own nonce and gas (ruling R104). */
   let resigning: { nonce: string; gas: bigint }[] | undefined
   if (saved && pendingScope) {
-    const published = saved.publishedEntries ?? []
+    const published = callEntries(saved.publishedEntries ?? []) ?? []
     if (published.length !== calls.length) throw new Error('The saved relay publication is incomplete. Keep the original action pending.')
     const requests: NonNullable<ReturnType<typeof relayrForwardRequest>>[] = []
     for (let index = 0; index < calls.length; index++) {
@@ -1934,7 +1950,7 @@ async function executeRelayrCalls({
       // verifies, since their nonces let at most one bundle run.
       try {
         await reverify?.()
-        await verifyForwardedEntries(published, account, calls)
+        await verifyForwardedEntries(chainEntries(published), account, calls)
       } catch (error) {
         throw new Error(relayrHeldMessage(outcome.until), { cause: error })
       }
@@ -1996,14 +2012,17 @@ async function executeRelayrCalls({
     })
     await reverify?.()
     const again = resigning?.[index]
+    const offset = calls.slice(0, index).filter(call => call.chainId === calls[index].chainId).length
     const signed = again
-      ? await signForwardedRequest({ ...calls[index], gas: again.gas }, account, BigInt(again.nonce), undefined, undefined, locks)
-      : await signForwardedRequest(calls[index], account, undefined, undefined, plan, locks)
+      ? await signForwardedRequest({ ...calls[index], gas: again.gas }, account, BigInt(again.nonce), undefined, undefined, locks, offset)
+      : await signForwardedRequest(calls[index], account, undefined, undefined, plan, locks, offset)
     entries.push(signed.entry)
     nonces?.push(signed.nonce.toString())
     onProgress?.({ phase: 'signed', current: index + 1, total: calls.length, chainId: calls[index].chainId })
     await reverify?.()
   }
+  /** What Relayr runs: one entry per chain, a chain's requests in order. */
+  const posted = chainEntries(entries)
   // Requests signed again need a new quote; the old one can no longer run.
   const repaying = !resigning && saved?.paymentStatus === 'reverted' && !saved.released ? saved : null
   let session: RelayrPendingSession
@@ -2023,15 +2042,15 @@ async function executeRelayrCalls({
   } else {
     session = {
       bundleUuid: 'publication-pending', paymentHash: null, paymentChainId: null, paymentStatus: 'unpaid',
-      chainIds: calls.map(call => call.chainId), expectedCount: calls.length, records: [], itemCount: calls.length,
-      account, createdAt: signedAt, publishedEntries: entries,
+      chainIds: posted.map(entry => entry.chain), expectedCount: posted.length, records: [], itemCount: calls.length,
+      account, createdAt: signedAt, publishedEntries: posted,
       ...(nonces?.length === entries.length ? { publishedNonces: nonces } : {}),
     }
     // Posting exposes executable signatures, even when the server's response never arrives.
     assertAuthorizationAvailable()
     if (pendingScope) session = await persistRelayrPublication(locks, pendingScope, session)
     onProgress?.({ phase: 'quoting' })
-    quote = await relayrPostBundle(entries)
+    quote = await relayrPostBundle(posted)
     // The session keeps every option it authenticated, each of which the
     // release proof checks (ruling R104). A quote offering more than it can
     // keep exactly is never paid: it is saved with none, and its action quotes the same requests again.
@@ -2053,8 +2072,8 @@ async function executeRelayrCalls({
     paymentHash: null,
     paymentChainId: payment.chain,
     paymentStatus: 'sending',
-    chainIds: calls.map(call => call.chainId),
-    expectedCount: calls.length,
+    chainIds: posted.map(entry => entry.chain),
+    expectedCount: posted.length,
     records: [],
     itemCount: calls.length,
     account,
@@ -2064,7 +2083,7 @@ async function executeRelayrCalls({
   const verifyBeforePayment = async () => {
     assertAuthorizationAvailable()
     await reverify?.()
-    await verifyForwardedEntries(entries, account, calls)
+    await verifyForwardedEntries(posted, account, calls)
   }
   let paymentHash: Hex
   /** The wallet holds the payment and has returned no hash for it. */
@@ -2113,7 +2132,7 @@ async function executeRelayrCalls({
   let records: RelayrTransactionRecord[] = []
   const observe = forwardedBundleProgress(locks, pendingScope, session, onProgress)
   try {
-    records = await relayrPoll(quote.bundle_uuid, calls.length, async next => {
+    records = await relayrPoll(quote.bundle_uuid, posted.length, async next => {
       records = next
       session = { ...session, records: next }
       return observe(session, next, true, true)

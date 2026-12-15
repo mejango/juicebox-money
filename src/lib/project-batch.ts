@@ -186,9 +186,9 @@ const relayrRuns = (calls: ProjectBatchCall[]) => !isSafeConnection(wagmiConfig)
 const savedRelayrRound = (scope: string) => loadRelayrPendingSession(scope) ?? loadRawRelayrSession(scope)
 
 /**
- * The calls of a round Relayr forwards for `account` under one payment: its
- * own EOA's calls on Relayr chains whose targets trust the forwarder, in the
- * first network family with more than one. Real and test funds never mix;
+ * The calls Relayr forwards for `account` under one payment: its own EOA's
+ * calls on Relayr chains whose targets trust the forwarder, in the first
+ * network family with more than one. Several on one chain run in order. Real and test funds never mix;
  * every other call keeps the separately reviewed direct path.
  */
 async function relayGroupOf(batch: ProjectBatch, pending: ProjectBatchCall[], account: Address): Promise<ProjectBatchCall[]> {
@@ -204,7 +204,31 @@ async function relayGroupOf(batch: ProjectBatch, pending: ProjectBatchCall[], ac
     if (family === undefined) continue
     families.set(family, [...(families.get(family) ?? []), call])
   }
-  return [...families.values()].find(calls => calls.length > 1) ?? []
+  const group = [...families.values()].find(calls => calls.length > 1) ?? []
+  // One bundle entry per chain runs that chain's calls in the order given: keep each chain's together.
+  const chains = [...new Set(group.map(call => call.chainId))]
+  return chains.flatMap(chainId => group.filter(call => call.chainId === chainId))
+}
+
+/** The calls of `round` and every later one: a relayed round also takes the later calls on its chains, under its one payment. */
+const fromRound = (batch: ProjectBatch, round: number) => batch.rounds.slice(round).flat()
+  .map(id => batch.calls.find(call => call.id === id)!)
+
+/**
+ * The calls one bundle forwards from `round` on: {@link relayGroupOf} over
+ * `ahead` (the round's and later rounds' open calls), keeping on each chain
+ * only the calls no other open call must run before. A later call never
+ * overtakes an earlier one on its chain that goes another way.
+ */
+async function relayGroupFrom(batch: ProjectBatch, ahead: ProjectBatchCall[], account: Address): Promise<ProjectBatchCall[]> {
+  const group = await relayGroupOf(batch, ahead, account)
+  const blocked = new Set<number>()
+  const ordered = ahead.filter(call => {
+    if (!blocked.has(call.chainId) && group.includes(call)) return true
+    blocked.add(call.chainId)
+    return false
+  })
+  return ordered.length > 1 ? group.filter(call => ordered.includes(call)) : []
 }
 
 /** A round the batch review showed as one Relayr round: its scope, the chain its fee bound is on, and its calls. */
@@ -557,17 +581,19 @@ export async function runProjectBatch({
       // A round is shown as one Relayr round, its fee bound on the wallet's
       // chain, when Relayr takes payment there.
       const relayed = new Map<number, RelayedRound>()
-      if (!viaSafe && startChainId !== undefined) await Promise.all(planned.rounds.map(async (ids, index) => {
+      if (!viaSafe && startChainId !== undefined) for (const [index, ids] of planned.rounds.entries()) {
         const calls = ids.map(id => planned.calls.find(item => item.id === id)!)
         const raw = relayrRuns(calls)
-        const group = raw ? calls : await relayGroupOf(planned, calls, account)
+        // An earlier relayed round already took the later calls it could.
+        const taken = [...relayed.values()].flatMap(round => round.ids)
+        const group = raw ? calls : await relayGroupFrom(planned, fromRound(planned, index).filter(call => !taken.includes(call.id)), account)
         if (group.length && relayrPaymentChains(group.map(call => call.chainId)).includes(startChainId)) {
           relayed.set(index, { round: relayrScopeOf(planned, index), chainId: startChainId, ids: group.map(call => call.id), raw })
         }
-      }))
+      }
       const relayedOf = (call: ProjectBatchCall) => [...relayed.values()].find(({ ids }) => ids.includes(call.id))
       const plan = await reviewPlan({ account, title,
-        description: `${batch.calls.every(call => call.relayr === 'permissionless') && !viaSafe ? 'Pay network fees once for this batch. Each payment has its own result.' : 'Review each destination and its amounts. Later calls on the same chain wait for earlier calls to finish.'}${viaSafe ? ` ${SAFE_NONCE_GUIDANCE}` : ''}`,
+        description: `${batch.calls.every(call => call.relayr === 'permissionless') && !viaSafe ? 'Pay network fees once for this batch. Each payment has its own result.' : relayed.size === 1 && [...relayed.values()][0].ids.length === batch.calls.length ? 'Pay network fees once for this batch. Calls on the same chain run in order.' : 'Review each destination and its amounts. Later calls on the same chain wait for earlier calls to finish.'}${viaSafe ? ` ${SAFE_NONCE_GUIDANCE}` : ''}`,
         ...(viaSafe ? { confirmLabel: 'Agree & continue to Safe' } : {}),
         // A round Relayr runs goes from its own account; every other call from its authority.
         // A forwarded round's requests show with the gas each signs, as the account's own.
@@ -661,12 +687,16 @@ export async function runProjectBatch({
       }
       onBeforePayment?.()
       const boundRelayIds = journal.relayrCallIds?.[String(round)]
-      let relayCalls = boundRelayIds ? pending.filter(call => boundRelayIds.includes(call.id)) : []
+      // A relayed round also runs the later calls on its chains: one bundle, one payment.
+      const ahead = fromRound(journal, round).filter(call => !journal.completedIds.includes(call.id))
+      // The saved ids keep each chain's calls together, in order: the bundle needs them that way.
+      const inOrder = (ids: string[]) => ids.flatMap(id => ahead.filter(call => call.id === id))
+      let relayCalls = boundRelayIds ? inOrder(boundRelayIds) : []
       const savedRelay = loadRelayrPendingSession(relayrScope)
       if (!boundRelayIds && (journal.relayrRounds.includes(round) || savedRelay)) relayCalls = pending
       if (!boundRelayIds && !journal.relayrRounds.includes(round) && !savedRelay && !isSafeConnection(wagmiConfig)) {
         // The calls the review showed as this round's Relayr round go as that round; a saved round owns one paid bundle.
-        relayCalls = tag && !tag.raw ? pending.filter(call => tag.ids.includes(call.id)) : await relayGroupOf(journal, pending, account)
+        relayCalls = tag && !tag.raw ? inOrder(tag.ids) : await relayGroupFrom(journal, ahead, account)
       }
       if (relayCalls.length) {
         if (!journal.relayrRounds.includes(round)) journal.relayrRounds.push(round)

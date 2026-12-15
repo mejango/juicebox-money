@@ -38,6 +38,7 @@ vi.mock('@/lib/viewAs', () => ({ assertNoViewAs: () => {} }))
 vi.mock('@/lib/relayr', () => ({
   hasRelayrPendingEvidence: (scope: string) => mocks.pending.has(scope) || window.localStorage.getItem(`jb-relayr-pending-v1:${scope}`) !== null,
   loadRelayrPendingSession: (scope: string) => mocks.pending.get(scope) ?? null,
+  relayrForwardGas: () => 500_000n,
   relayrTargetSupportsForwarder: async () => true,
   runRelayrCalls: mocks.relayr,
   withRelayrScopeLock: async (_scope: string, run: (locks: readonly never[]) => Promise<unknown>) => { mocks.beforeLock(_scope); return run([]) },
@@ -123,8 +124,9 @@ beforeEach(() => {
     const saved = mocks.pending.get(options.pendingScope) as { paid?: boolean } | undefined
     if (!saved?.paid) await options.reverify()
     mocks.pending.set(options.pendingScope, { paid: true })
-    await options.onComplete(options.calls.map((item: ProjectBatchCall) =>
-      ({ chain: item.chainId, status: { state: 'success', data: { hash: HASH } } })))
+    // One bundle entry, and so one record, per chain.
+    await options.onComplete([...new Set(options.calls.map((item: ProjectBatchCall) => item.chainId))].map(chain =>
+      ({ chain, status: { state: 'success', data: { hash: HASH } } })))
     mocks.pending.delete(options.pendingScope)
   })
   mocks.rawRelayr.mockImplementation(async options => {
@@ -255,13 +257,17 @@ describe('durable project batches', () => {
     expect(loadProjectBatch(scope)?.completedIds).toEqual([])
   })
 
-  it('keeps every allocation and orders repeated chain calls in later rounds', async () => {
+  it('keeps every allocation and relays repeated chain calls in order under one payment', async () => {
+    // A wallet on a supported chain reviews the round's tags first: they keep each chain's calls together too.
+    mocks.walletChainId = 1
     const calls = [call(1, 'a'), call(1, 'b'), call(10, 'a'), call(10, 'b')]
     expect(projectBatchRounds(calls)).toEqual([['1:a', '10:a'], ['1:b', '10:b']])
     const batch = await run(calls)
     expect(batch.status).toBe('complete')
     expect(batch.completedIds).toHaveLength(4)
-    expect(mocks.relayr).toHaveBeenCalledTimes(2)
+    expect(mocks.relayr).toHaveBeenCalledTimes(1)
+    expect(mocks.relayr.mock.calls[0][0].calls.map((item: ProjectBatchCall) => item.id)).toEqual(['1:a', '1:b', '10:a', '10:b'])
+    expect(batch.relayrCallIds).toEqual({ 0: ['1:a', '1:b', '10:a', '10:b'] })
     expect(loadProjectBatch(scope)).toBeNull()
     expect(loadProjectBatch(projectBatchScope(action, 10, 7))).toBeNull()
     expect(batch.calls[0].context).toEqual(calls[0].context)
@@ -349,7 +355,7 @@ describe('durable project batches', () => {
     })
     mocks.client.getTransactionReceipt.mockResolvedValueOnce({ transactionHash: HASH,
       blockHash: BLOCK, blockNumber: 10n, status: 'reverted', logs: [] })
-    const result = await run([call(1, 'failed'), call(1, 'next')], { acceptRevertedTransactions: true, verifyCompletion })
+    const result = await run([call(1, 'failed'), call(1, 'next')].map(item => ({ ...item, relayr: false as const })), { acceptRevertedTransactions: true, verifyCompletion })
     expect(result.status).toBe('complete')
     expect(verifyCompletion.mock.calls[0][1].status).toBe('reverted')
     expect(verifyCompletion.mock.calls[1][1].status).toBe('success')
@@ -596,7 +602,7 @@ describe('durable project batches', () => {
       await calls[0].onSending('direct')
       throw Object.assign(new Error('User rejected'), { code: 4001 })
     })
-    await expect(run([call(1, 'first'), call(1, 'second')])).rejects.toThrow('User rejected')
+    await expect(run([call(1, 'first'), call(1, 'second')].map(item => ({ ...item, relayr: false as const })))).rejects.toThrow('User rejected')
     const saved = loadProjectBatch(scope)!
     expect(saved.completedIds).toEqual(['1:first'])
     expect(saved.submissions['1:second']).toBeUndefined()
