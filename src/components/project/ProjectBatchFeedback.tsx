@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
-import { RELAYR_SIGNING_INTRO } from '@/components/ui/TxSteps'
+import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
 import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { projectBatchFees, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 import type { RelayrStepProgress } from '@/lib/relayr'

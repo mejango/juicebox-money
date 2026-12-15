@@ -1,3 +1,4 @@
+import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
 import { CheckIcon } from './CheckIcon'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -37,9 +38,6 @@ export function withUnconfirmedStep(steps: readonly TxStep[], index: number, unc
 }
 
 /** A signature is a completed authorization. Only the action's verified result confirms execution. */
-/** What a relayed run asks of the wallet, shown from its review until payment. */
-export const RELAYR_SIGNING_INTRO = 'Sign each request, then choose where to pay the network fee.'
-
 function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorOutcomes }: RelayrStepProgress, stopped: boolean) {
   const signing = event.phase === 'signing' || event.phase === 'signed'
   const signedCount = signing ? event.current - (event.phase === 'signing' ? 1 : 0)

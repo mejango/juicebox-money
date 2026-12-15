@@ -163,7 +163,7 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
-import { RELAYR_SIGNING_INTRO } from "@/components/ui/TxSteps";
+import { RELAYR_SIGNING_INTRO } from "@/lib/relayr-lines";
 import {
   feedReachabilityBlock,
   probeFeedReachability,
