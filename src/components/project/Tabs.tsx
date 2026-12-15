@@ -122,6 +122,9 @@ export function pushProjectTabHash(hash: string): void {
 export const editReservedSplitsHash = (isRevnet: boolean) =>
   isRevnet ? '#owners/splits/edit' : '#rulesets/edit-reserved'
 
+/** Opens the shop's add-item dialog for community items. */
+export const addCommunityItemHash = '#shop/add-item'
+
 /** Run `action` when the URL reaches `hash`: on mount, since tabs mount lazily, and on later changes. */
 export function useTabHashAction(hash: string | undefined, action: () => void): void {
   useEffect(() => {

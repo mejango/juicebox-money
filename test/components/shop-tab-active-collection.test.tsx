@@ -355,7 +355,7 @@ describe('adding shop items and the active collection', () => {
     expect(dialogText).toContain('#1 in Community added')
     expect(dialogText).toContain('Contributed to campaign')
     expect(dialogText).toContain('0.0038 ETH')
-    expect(dialogText).toContain('from 1 sale')
+    expect(dialogText).toContain('from each sale')
     expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
     expect(dialogText).toContain('4 / 5 left')
     expect(dialogText).not.toContain('Supply by chain')
@@ -400,8 +400,9 @@ describe('adding shop items and the active collection', () => {
     const dialogText = host.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community added')
     expect(dialogText).toContain('Contributed to campaign')
-    expect(dialogText).toContain('0.3 ETH')
-    expect(dialogText).toContain('from 3 sales')
+    // Three sales at 0.1 ETH each: the detail shows what one sale contributes.
+    expect(dialogText).toContain('0.1 ETH')
+    expect(dialogText).toContain('from each sale')
     expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
   })
 })

@@ -1807,12 +1807,9 @@ function TierDetailModal({
                   {isRevnet ? 'Contributed to revnet' : 'Contributed to campaign'}
                 </p>
                 <p className="mt-0.5 font-agrandir text-lg font-medium tabular-nums text-ink">
-                  {formatShopAmount(communityRaised, pricing)}
-                  {communitySold > 0 ? (
-                    <span className="ml-2 font-sans text-xs font-normal text-smoke-600">
-                      from {communitySold.toLocaleString('en-US')} {communitySold === 1 ? 'sale' : 'sales'}
-                    </span>
-                  ) : null}
+                  {/* Every paid copy contributes the same net amount. */}
+                  {formatShopAmount(communityRaised / BigInt(Math.max(communitySold, 1)), pricing)}
+                  <span className="ml-2 font-sans text-xs font-normal text-smoke-600">from each sale</span>
                 </p>
               </div>
             ) : null}

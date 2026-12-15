@@ -101,7 +101,7 @@ import { assertReviewedAccountConnected } from "@/lib/wallet-context";
 import { SAFE_PROPOSAL_UNCONFIRMED } from "@/lib/safe-connector";
 import { wagmiConfig } from "@/providers/Providers";
 import { preloadReview } from "@/lib/preload-review";
-import { replaceProjectTabHash } from "@/components/project/Tabs";
+import { addCommunityItemHash, replaceProjectTabHash } from "@/components/project/Tabs";
 import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
@@ -1960,7 +1960,18 @@ export function PayPanel({
             ) : null}
             {shopRows.community.length > 0 ? (
               <>
-                <h3 className="mt-1 text-sm font-medium text-smoke-700">Community added</h3>
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-medium text-smoke-700">Community added</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      replaceProjectTabHash(addCommunityItemHash);
+                    }}
+                    className="text-xs font-medium text-bluebs-600 hover:underline"
+                  >
+                    + Add an item
+                  </button>
+                </div>
                 <div className="mt-2 flex gap-2 overflow-x-auto pb-3 *:w-32 sm:*:w-36">
                   {shopRows.community.slice(0, NFT_CHECKOUT_PREVIEW_PAGE_SIZE).map((tier, index) => shopCard(tier, index + 1))}
                 </div>
