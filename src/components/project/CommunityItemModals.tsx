@@ -1430,6 +1430,10 @@ export function CommunitySettingsModal({
             authority,
             target: grant.address,
             data: encodeFunctionData({ abi: grant.abi, functionName: grant.functionName, args: grant.args }),
+            abi: grant.abi,
+            functionName: grant.functionName,
+            args: grant.args,
+            contractName: 'JBPermissions',
             value: 0n,
             label: `Let Croptop add items on ${chainName(target.chainId)}`,
             context: {
@@ -1458,6 +1462,10 @@ export function CommunitySettingsModal({
           authority,
           target: criteria.address,
           data: encodeFunctionData({ abi: criteria.abi, functionName: criteria.functionName, args: criteria.args }),
+          abi: criteria.abi,
+          functionName: criteria.functionName,
+          args: criteria.args,
+          contractName: 'CTPublisher',
           value: 0n,
           label: turnOn
             ? `Open community items on ${chainName(target.chainId)} (min ${minLabel}, up to ${shareValue}%)`
@@ -1670,6 +1678,7 @@ export function CommunitySettingsModal({
             ? { label: 'Continue', onClick: () => void resumeSavedBatch() }
             : null}
           busy={busy}
+          awaitsReview={usingBatch && busy && !resumingBatch}
           complete={settled}
           status={(usingBatch ? message : tx.notice ?? message) ?? undefined}
           error={(usingBatch ? failure : tx.error ?? message) ?? undefined}

@@ -1152,6 +1152,7 @@ export function MetadataEditor({
           steps={destinationSteps(frozen?.destinations ?? [], 'Set project metadata')}
           receiptPending={busy && feedback.receiptPending}
           relayrProgress={feedback.relayrProgress}
+          stepsIntro={feedback.stepsIntro}
           activeIndex={feedback.index ?? -1}
           status={status}
           error={discardable ? null : error}

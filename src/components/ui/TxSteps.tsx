@@ -37,6 +37,9 @@ export function withUnconfirmedStep(steps: readonly TxStep[], index: number, unc
 }
 
 /** A signature is a completed authorization. Only the action's verified result confirms execution. */
+/** What a relayed run asks of the wallet, shown from its review until payment. */
+export const RELAYR_SIGNING_INTRO = 'Sign each request, then choose where to pay the network fee.'
+
 function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorOutcomes }: RelayrStepProgress, stopped: boolean) {
   const signing = event.phase === 'signing' || event.phase === 'signed'
   const signedCount = signing ? event.current - (event.phase === 'signing' ? 1 : 0)
@@ -116,7 +119,7 @@ export function TxSteps({
   return (
     <div className={className} aria-label={ariaLabel}>
       {showIntro && <p className="mb-3 text-xs leading-relaxed text-smoke-600">
-        {(relayrProgress?.callIndexes.length ? 'Sign each request, then choose where to pay the network fee.' : intro) ??
+        {(relayrProgress?.callIndexes.length ? RELAYR_SIGNING_INTRO : intro) ??
           (steps.length === 1
             ? 'Your wallet will ask for one action.'
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}

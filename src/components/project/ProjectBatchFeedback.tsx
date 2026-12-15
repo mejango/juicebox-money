@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
+import { RELAYR_SIGNING_INTRO } from '@/components/ui/TxSteps'
 import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { projectBatchFees, runProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -12,6 +13,7 @@ import { chainName } from '@/lib/urn'
 export function useProjectBatchRun() {
   const [progress, setProgress] = useState<RelayrStepProgress>()
   const [receiptPending, setReceiptPending] = useState(false)
+  const [relayed, setRelayed] = useState(0)
   const flowSignal = useUnmountSignal()
   const [finished, setFinished] = useState<ProjectBatch>()
   const activeRun = useRef(0)
@@ -19,6 +21,7 @@ export function useProjectBatchRun() {
     const signal = args.signal ? AbortSignal.any([flowSignal(), args.signal]) : flowSignal()
     const generation = ++activeRun.current
     setProgress(undefined)
+    setRelayed(0)
     setFinished(undefined)
     setReceiptPending(false)
     try {
@@ -26,18 +29,21 @@ export function useProjectBatchRun() {
         ...args, signal,
         onReceiptPending: pending => { if (activeRun.current === generation) setReceiptPending(pending) },
         onRelayrProgress: event => { if (activeRun.current === generation) setProgress(event) },
+        onRelayPlanned: count => { if (activeRun.current === generation) setRelayed(count) },
       })
       if (activeRun.current === generation && result.status === 'complete') setFinished(result)
       return result
     } finally {
       if (activeRun.current === generation) {
         setProgress(undefined)
+        setRelayed(0)
         setReceiptPending(false)
       }
     }
   }
   const txProgress = { receiptPending, relayrProgress: progress,
-    stepsIntro: progress && !progress.callIndexes.length ? 'One network payment covers the relayed actions.' : undefined }
+    stepsIntro: progress && !progress.callIndexes.length ? 'One network payment covers the relayed actions.'
+      : !progress && relayed > 1 ? RELAYR_SIGNING_INTRO : undefined }
   return { run, progress, finished, txProgress }
 }
 

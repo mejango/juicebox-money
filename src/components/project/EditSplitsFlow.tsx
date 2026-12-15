@@ -1114,6 +1114,7 @@ function EditSplitsModal({
               steps={destinationSteps(plan?.destinations ?? [], `Edit ${title}`)}
               receiptPending={busy && feedback.receiptPending}
               relayrProgress={feedback.relayrProgress}
+              stepsIntro={feedback.stepsIntro}
               activeIndex={feedback.index ?? -1}
               status={!plan ? 'Reading the live splits…' : status}
               error={flowError}
