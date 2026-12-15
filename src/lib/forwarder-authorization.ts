@@ -2,7 +2,7 @@
 
 import { withTabLocks, type TabLocks } from '@/lib/tab-locks'
 import { JBCoreContracts, jbV6ContractAddress, type JBChainId } from '@bananapus/nana-sdk-core'
-import { relayrForwardRequest, relayrSignedRequests, type RelayrEntry, type RelayrSignedRequest } from '@bananapus/nana-sdk-core/review/relayr'
+import { relayrForwardRequests, relayrSignedRequests, type RelayrEntry, type RelayrSignedRequest } from '@bananapus/nana-sdk-core/review/relayr'
 import { isAddressEqual, type Address } from 'viem'
 import { loadLaunchSession } from '@/lib/launch-session'
 import type { RelayrPendingSession } from '@/lib/relayr'
@@ -14,7 +14,7 @@ function authorizes(entry: RelayrEntry, account: Address, chains: Set<number>): 
   if (!chains.has(entry.chain)) return false
   const forwarder = jbV6ContractAddress[JBCoreContracts.ERC2771Forwarder][entry.chain as JBChainId]
   if (!forwarder || !isAddressEqual(entry.target, forwarder)) return false
-  const request = relayrForwardRequest(entry)
+  const request = relayrForwardRequests(entry)?.[0]
   // A saved call to this forwarder that is not a readable execute cannot prove its nonce is free.
   if (!request) throw new Error('A saved forwarder authorization cannot be read. Recover its original action before signing another.')
   return isAddressEqual(request.from, account)

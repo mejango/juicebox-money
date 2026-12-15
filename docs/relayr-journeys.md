@@ -27,7 +27,7 @@ not introduce Center gas sponsorship.
 | Deploy project payer addresses | Raw factory calls with explicit owner, beneficiary, and local project ID | Raw factory calls with explicit per-chain review | Raw factory calls with explicit per-chain review |
 | Distribute reserved tokens | Selected chains, live controllers and local recipients | Selected chains, live controllers and local recipients | Selected chains, live controllers and local recipients |
 | Claim credits as ERC-20 tokens | Selected claimable chains, local token and holder balance | Selected claimable chains, local token and holder balance | Selected claimable chains, local token and holder balance |
-| Distribute unlocked auto-issuance | Every selected unlocked allocation, in successive rounds when needed | Every selected unlocked allocation, in successive rounds when needed | Every selected unlocked allocation, in successive rounds when needed |
+| Distribute unlocked auto-issuance | Every selected unlocked allocation | Every selected unlocked allocation | Every selected unlocked allocation |
 | Distribute payouts | Selected chains with local accounting token, currency, amount, and recipients | Selected chains with local accounting token, currency, amount, and recipients | Selected chains with local accounting token, currency, amount, and recipients |
 | Pay, cash out, loans, bridged claims, and liquidity | Existing individual transaction journeys | Existing individual transaction journeys | Existing individual transaction journeys |
 
@@ -71,8 +71,9 @@ Safe execution or mixed authorities can still be edited individually.
 Older owner editors still require individual submissions for unsupported
 forwarding targets or repeated calls on one chain. The six project batch
 journeys above have a durable per-call journal: eligible same-family calls use
-Relayr, other calls use reviewed direct or Safe transactions, and subsequent
-calls on the same chain wait for earlier calls to complete.
+Relayr under one payment, with calls on the same chain run in order. Other
+calls use reviewed direct or Safe transactions, where subsequent calls on the
+same chain wait for earlier calls to complete.
 
 Adding shop items freezes each shop's pricing, supply, splits, and next tier
 identity. Replacing media preserves unrelated metadata and rechecks the original
@@ -94,7 +95,7 @@ atomic.
 
 ## Funding and recovery contract
 
-- A forwarded bundle contains at most one independent call per supported chain.
+- A forwarded bundle contains one entry per supported chain. Several calls on one chain are signed at consecutive forwarder nonces and run in order inside that entry.
   The signed request binds the original wallet, chain, forwarder, target, calldata,
   native value, nonce, gas limit, and deadline.
 - Forwarded actions also reserve the signer's nonce on each destination across

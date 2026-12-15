@@ -1317,8 +1317,10 @@ export function CommunitySettingsModal({
       }
     }
 
-    // Single active chain keeps the existing single-chain reviewed flow.
-    if (activeTargets.length === 1 && activeTargets[0].chainId === chainId) {
+    // One call on the active chain, or a Safe's one proposal, keeps the single-chain reviewed flow.
+    // Two calls from a wallet go below as one relayed bundle with one network payment.
+    if (activeTargets.length === 1 && activeTargets[0].chainId === chainId &&
+        (tx.isSafe || !turnOn || activeTargets[0].status.publisherAllowed)) {
       const target = activeTargets[0]
       const grantNeeded = !target.status.publisherAllowed
       try {

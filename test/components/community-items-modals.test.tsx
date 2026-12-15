@@ -166,7 +166,7 @@ function setInputValue(input: HTMLInputElement, value: string) {
 }
 
 describe('CommunitySettingsModal & CommunityShopSection', () => {
-  it('passes a resume scope and derives 2-action progress wording when granting the publisher + opening', async () => {
+  it('sends the publisher grant and the opening from a wallet through the batch runner as one run', async () => {
     const status: CommunityStatus = {
       owner: OWNER,
       publisherAllowed: false,
@@ -179,17 +179,13 @@ describe('CommunitySettingsModal & CommunityShopSection', () => {
       viewerCanConfigure: true,
       viewerCanGrant: true,
     }
-    let finishRun!: () => void
-    mocks.run.mockImplementationOnce(async (action: { calls: unknown[]; scope?: string }) => {
-      if (action.calls.length > 1 && !action.scope) {
-        throw new Error('This action has more than one step and no scope to resume it by.')
-      }
-      mocks.txState.busy = true
-      await new Promise<void>(resolve => { finishRun = resolve })
-      mocks.txState.busy = false
-      return { status: 'done' }
+    mocks.readCommunityStatus.mockResolvedValue(status)
+    mocks.readActiveNftHook.mockResolvedValue(HOOK)
+    mocks.buildPublisherGrantRequest.mockResolvedValue({
+      expectedBitmap: 0n, chainId: 1, address: '0x2222222222222222222222222222222222222222' as Address,
+      abi: [{ type: 'function', name: 'setPermissionsFor', inputs: [], outputs: [], stateMutability: 'nonpayable' }],
+      functionName: 'setPermissionsFor', args: [],
     })
-
     const renderModal = () => (
       <QueryClientProvider client={queries}>
         <CommunitySettingsModal shop={SHOP} status={status} isRevnet={false} onClose={() => {}} />
@@ -206,20 +202,13 @@ describe('CommunitySettingsModal & CommunityShopSection', () => {
       await Promise.resolve()
     })
 
-    // Re-render to reflect busy state while tx.run is in flight.
-    await act(async () => { root!.render(renderModal()) })
-
-    expect(mocks.run).toHaveBeenCalledTimes(1)
-    const call = mocks.run.mock.calls[0][0] as { calls: unknown[]; scope?: string; batch?: boolean }
-    expect(call.calls).toHaveLength(2)
-    expect(call.scope).toBe('jbm:community-items:1:13')
-    expect(call.batch).toBe(true)
-    expect(host.textContent).toContain('Your wallet will ask for 2 actions')
-    expect(host.textContent).not.toContain('Your wallet will ask for one action')
-    expect(host.textContent).toContain('Let Croptop add items to this shop')
-    expect(host.textContent).toContain('Open community items to everyone')
-
-    await act(async () => { finishRun() })
+    // A wallet's grant and settings go to the batch runner together: one relayed bundle, one payment.
+    await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
+    expect(mocks.run).not.toHaveBeenCalled()
+    const call = mocks.batchRun.mock.calls[0][0] as { action: string; scope: string; calls: { id: string }[] }
+    expect(call.action).toBe('community-settings')
+    expect(call.scope).toBeTruthy()
+    expect(call.calls.map(item => item.id)).toEqual(['grant:1:13', 'criteria:1:13'])
   })
 
   it('uses one-action progress wording when the publisher is already granted', async () => {
@@ -311,7 +300,7 @@ describe('CommunitySettingsModal & CommunityShopSection', () => {
     await vi.waitFor(() => expect(mocks.readCommunityStatus).toHaveBeenCalledTimes(1))
     expect(host.textContent).not.toContain('Turn on')
 
-    // 2. ROOT operator without publisher grant: can submit both calls directly without owner-only error.
+    // 2. ROOT operator without publisher grant: can submit both calls without owner-only error.
     const rootStatus: CommunityStatus = {
       owner: OWNER,
       publisherAllowed: false,
@@ -331,9 +320,16 @@ describe('CommunitySettingsModal & CommunityShopSection', () => {
         </QueryClientProvider>,
       )
     })
+    mocks.readCommunityStatus.mockResolvedValue(rootStatus)
+    mocks.readActiveNftHook.mockResolvedValue(HOOK)
+    mocks.buildPublisherGrantRequest.mockResolvedValue({
+      expectedBitmap: 0n, chainId: 1, address: '0x2222222222222222222222222222222222222222' as Address,
+      abi: [{ type: 'function', name: 'setPermissionsFor', inputs: [], outputs: [], stateMutability: 'nonpayable' }],
+      functionName: 'setPermissionsFor', args: [],
+    })
     const turnOnButton = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Turn on')!
     await act(async () => { turnOnButton.click() })
-    expect(mocks.run).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.batchRun).toHaveBeenCalledTimes(1))
     expect(host.textContent).not.toContain('Connect the project owner')
   })
 })

@@ -1,4 +1,4 @@
-import { ContractFunctionExecutionError, HttpRequestError, encodeFunctionData, toFunctionSelector, type Address, type Hex } from 'viem'
+import { ContractFunctionExecutionError, HttpRequestError, encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, toFunctionSelector, type Address, type Hex } from 'viem'
 import { erc2771ForwarderAbi, jbV6ContractAddress, JBCoreContracts, type JBChainId } from '@bananapus/nana-sdk-core'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   client: {
     readContract: vi.fn(),
     request: vi.fn(),
+    simulateCalls: vi.fn(),
     getCode: vi.fn(),
     estimateGas: vi.fn(),
     waitForTransactionReceipt: vi.fn(),
@@ -1876,10 +1877,39 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(loadRelayrPendingSession(options.pendingScope)).toMatchObject({ paymentStatus: 'unpaid' })
   })
 
-  it('rejects dependent calls on the same chain before signing or publishing', async () => {
+  it('runs calls on the same chain as one entry, signed at consecutive nonces', async () => {
+    const posts = installSuccessfulBundle()
+    // A batch's calls are proven before payment from the logs its simulation reports.
+    const ran = parseAbi(['event ExecutedForwardRequest(address indexed signer, uint256 nonce, bool success)'])
+    mocks.client.simulateCalls.mockImplementation(async ({ calls: [outer] }: { calls: { to: Address; data: Hex }[] }) => ({
+      results: [{ status: 'success', logs: relayrCore.relayrForwardRequests({ chain: 1, target: outer.to, data: outer.data })!.map((_request, nonce) => ({
+        address: outer.to,
+        topics: encodeEventTopics({ abi: ran, eventName: 'ExecutedForwardRequest', args: { signer: ALICE } }),
+        data: encodeAbiParameters([{ type: 'uint256' }, { type: 'bool' }], [BigInt(nonce), true]),
+      })) }],
+    }))
+    await declinedPayment(() => runRelayrCalls({
+      calls: [{ ...calls[0], value: 0n }, { ...calls[0], value: 0n, data: '0x5678' }, { chainId: 10, target: TARGET, data: '0x9abc' }], account: ALICE, pendingScope: 'same-chain',
+    }))
+    expect(mocks.wallet.signTypedData.mock.calls.map(([typed]) => [Number(typed.domain.chainId), typed.message.nonce]))
+      .toEqual([[1, 4n], [1, 5n], [10, 4n]])
+    expect(posts.at(-1)!.map(entry => [entry.chain, relayrCore.relayrForwardRequests(entry)?.map(request => request.data)]))
+      .toEqual([[1, ['0x1234', '0x5678']], [10, ['0x9abc']]])
+    expect(loadRelayrPendingSession('same-chain')).toMatchObject({ expectedCount: 2, itemCount: 3, publishedNonces: ['4', '5', '4'] })
+  })
+
+  it('signs nothing for same-chain calls when one carries value', async () => {
     await expect(runRelayrCalls({
-      calls: [...calls, { ...calls[0], data: '0x5678' }], account: ALICE, pendingScope: 'duplicate-chain',
-    })).rejects.toThrow(/one independent call per destination chain/i)
+      calls: [...calls, { ...calls[0], data: '0x5678', value: 1n }], account: ALICE, pendingScope: 'same-chain-value',
+    })).rejects.toThrow(/native token/i)
+    expect(mocks.wallet.signTypedData).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('refuses a chain whose calls are not grouped together', async () => {
+    await expect(runRelayrCalls({
+      calls: [...calls, { chainId: 10, target: TARGET, data: '0x9abc' }, { ...calls[0], data: '0x5678' }], account: ALICE, pendingScope: 'ungrouped',
+    })).rejects.toThrow(/grouped together/i)
     expect(mocks.wallet.signTypedData).not.toHaveBeenCalled()
     expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
