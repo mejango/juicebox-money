@@ -505,7 +505,7 @@ async function exerciseProjectSurfaces(
     {
       label: 'Terms',
       icon: 'stages',
-      ready: () => page.getByText('New tokens per payment', { exact: true }),
+      ready: () => page.getByText('Issuance', { exact: true }).first(),
     },
     {
       label: 'Owners',

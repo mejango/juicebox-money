@@ -25,6 +25,7 @@ import {
 import { CALLER_LABEL, isCallerSplit } from '@/lib/splits-types'
 import { isStickyHook, stickyRecipientLabel } from '@/lib/sticky'
 import { isCanonicalUsdc } from '@/lib/token-symbol'
+import { RULESET_LABELS } from '@/lib/ruleset-labels'
 import { chainName } from '@/lib/urn'
 
 /**
@@ -131,7 +132,7 @@ function stageLines(
   if (!revnet) {
     lines.push(
       stage.duration === 0
-        ? 'No set length: lasts until the next one starts'
+        ? 'Flexible: lasts until the next one starts'
         : stage.duration === FOREVER_SECONDS
           ? 'Lasts forever'
           : `Lasts ${seconds(stage.duration)}, then repeats or moves on`,
@@ -221,13 +222,13 @@ function stageLines(
   }
 
   const powers = [
-    ...(stage.allowSetTerminals ? ['payment contracts'] : []),
-    ...(stage.allowSetController ? ['the contract that manages rules'] : []),
+    ...(stage.allowSetTerminals ? ['payment terminals'] : []),
+    ...(stage.allowSetController ? ['the controller'] : []),
     ...(stage.allowTerminalMigration ? ['where funds are held'] : []),
     ...(stage.allowSetCustomToken ? ['the token'] : []),
     ...(stage.allowAddAccountingContext ? ['accepted tokens'] : []),
     // The encoder grants this to every custom-token project, whatever the stage says.
-    ...(stage.allowAddPriceFeed || plan.accounting.custom !== null ? ['price sources'] : []),
+    ...(stage.allowAddPriceFeed || plan.accounting.custom !== null ? ['price feeds'] : []),
   ]
   if (hasOwner && stage.allowOwnerMinting) lines.push('Owner can create tokens without payment')
   if (hasOwner && powers.length > 0) lines.push(`Owner can change ${powers.join(', ')}`)
@@ -235,10 +236,10 @@ function stageLines(
   if (stage.pause721Transfers) lines.push('Transfers paused for shop items that allow pausing')
   lines.push(
     !hasOwner ? 'Nobody can change the rules' : stage.duration === FOREVER_SECONDS || plan.approvalDeadline === 'none'
-      ? 'New rules need no notice'
+      ? `${RULESET_LABELS.ruleChangeDeadline}: ${RULESET_LABELS.noDeadline}`
       : plan.approvalDeadline === 'custom'
         ? `New rules need approval from the contract ${plan.approvalCustomAddress ?? 'not set'}`
-        : `New rules need ${DEADLINE_LABELS[plan.approvalDeadline]} notice`,
+        : `${RULESET_LABELS.ruleChangeDeadline}: ${DEADLINE_LABELS[plan.approvalDeadline]}`,
   )
   return lines
 }

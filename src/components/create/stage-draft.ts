@@ -589,12 +589,12 @@ function stageWithdrawals(stage: DraftStage, multiToken: boolean): boolean {
 }
 
 const POWER_LABELS: Record<keyof DraftStage["powers"], string> = {
-  setTerminals: "payment contracts",
-  setController: "the contract that manages rules",
+  setTerminals: "payment terminals",
+  setController: "the controller",
   terminalMigration: "where funds are held",
   setCustomToken: "the token",
   addAccountingContext: "accepted tokens",
-  addPriceFeed: "price sources",
+  addPriceFeed: "price feeds",
 };
 
 function ownerParts(stage: DraftStage): string[] {
@@ -684,7 +684,7 @@ export function stageSummaryParts(
       duration === 0
         ? review && !review.hasOwner
           ? "Lasts forever"
-          : "Lasts until changed"
+          : "Flexible: lasts until changed"
         : duration === FOREVER_SECONDS
           ? "Lasts forever"
           : `Lasts ${secondsLabel(duration)}`,

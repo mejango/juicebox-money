@@ -198,15 +198,15 @@ export const LEARN_SECTIONS: readonly GuideSection[] = [
         "plainKeys": true,
         "rows": [
           [
-            "Cycle length",
-            "How long each cycle lasts. None means the terms last until replaced."
+            "Duration",
+            "How long each cycle lasts. Flexible means the terms last until replaced."
           ],
           [
-            "Tokens per payment",
+            "Issuance",
             "Tokens created per ETH or USD paid, before reserved tokens."
           ],
           [
-            "Cut each cycle",
+            "Issuance cut",
             "How much tokens per payment drops each cycle."
           ],
           [

@@ -140,7 +140,7 @@ describe('multichain ruleset configuration', () => {
       await act(async () => { await queryClient.refetchQueries({ queryKey: ['queueRulesetDestinations'] }) })
       const selection = renderer.root.findAllByType('fieldset').find(fieldset => fieldset.findAllByType('legend').some(legend => legend.children.includes('Queue on')))!
       await act(async () => { selection.findAllByType('input')[1].props.onChange() })
-      await act(async () => { renderer.root.findAll(node => node.props.label === 'Reserved share' && typeof node.props.onChange === 'function')[0].props.onChange('12') })
+      await act(async () => { renderer.root.findAll(node => node.props.label === 'Reserved tokens' && typeof node.props.onChange === 'function')[0].props.onChange('12') })
       const reads = mocks.current.mock.calls.length
       await act(async () => { await renderer.root.findAllByType('button').find(button => button.children.includes('Queue new rules'))!.props.onClick() })
       expect(JSON.stringify(renderer.toJSON())).toContain("The Base Sepolia project listed here isn't linked onchain.")

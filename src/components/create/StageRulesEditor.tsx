@@ -21,6 +21,7 @@ import { timestampToLocalDateTimeInput } from "@/lib/time-zone";
 import { AddressField } from "./AddressField";
 import { DateTimeField } from "@/components/ui/DateTimeField";
 import { ChainSelect } from "@/components/ChainSelect";
+import { RULESET_LABELS } from "@/lib/ruleset-labels";
 import { STICKY_RESERVED_NEEDS_ERC20 } from "@/lib/sticky";
 
 import {
@@ -428,7 +429,7 @@ export function StageRulesEditor({
                 blurb="Uncheck to pause payments this ruleset."
               />
             </div>
-            <span className="field-label">Duration</span>
+            <span className="field-label">{RULESET_LABELS.duration}</span>
             <p className="mt-1 text-xs leading-relaxed text-smoke-700">
               Flexible lasts until the owner changes it. A fixed duration locks
               the rules until it ends.
@@ -1033,33 +1034,33 @@ export function StageRulesEditor({
                 [
                   [
                     "setTerminals",
-                    "Change payment contracts",
-                    "Add or remove the contracts that receive funds, at any time.",
+                    RULESET_LABELS.setTerminals,
+                    "Add or remove the terminals that receive funds, at any time.",
                   ],
                   [
                     "setController",
-                    "Change the contract that manages rules",
-                    "Swap the contract that enforces the project's rules.",
+                    RULESET_LABELS.setController,
+                    "Swap the controller, the contract that enforces the project's rules.",
                   ],
                   [
                     "terminalMigration",
-                    "Move funds to a new payment contract",
-                    "Move funds from the current payment contract to a new one.",
+                    RULESET_LABELS.terminalMigration,
+                    "Move funds from the current payment terminal to a new one.",
                   ],
                   [
                     "setCustomToken",
-                    "Set a custom token",
+                    RULESET_LABELS.customToken,
                     "Use your own ERC-20 as the project's token, if it has none yet.",
                   ],
                   [
                     "addAccountingContext",
-                    "Accept more tokens",
+                    RULESET_LABELS.addAccountingContext,
                     "Accept and account for new tokens in the balance.",
                   ],
                   [
                     "addPriceFeed",
-                    "Add price sources",
-                    "Choose additional sources for currency conversions.",
+                    RULESET_LABELS.addPriceFeed,
+                    "Choose additional price feeds for currency conversions.",
                   ],
                 ] as const
               ).map(([key, title, blurb]) => (

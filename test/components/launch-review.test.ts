@@ -29,12 +29,12 @@ describe('launch review of a project stage', () => {
     ])
     expect(parts(preset, true)).toEqual([
       'Starts at launch',
-      'Lasts until changed',
+      'Flexible: lasts until changed',
       'Issues 10,000 tokens per ETH',
       'Owner can withdraw all funds',
       'Cash outs off',
       'Owner can create tokens without payment',
-      'Owner can change payment contracts, the contract that manages rules, where funds are held, the token, accepted tokens, price sources',
+      'Owner can change payment terminals, the controller, where funds are held, the token, accepted tokens, price feeds',
     ])
     expect(launchFundsFact([preset], 'project', false, false)).toBe("Nobody. Funds can't leave the project.")
     expect(launchFundsFact([preset], 'project', true, false)).toBe('The project owner')

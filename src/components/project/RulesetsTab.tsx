@@ -51,6 +51,8 @@ import type { RawSplit } from "@/lib/splits-types";
 import { useProjectTokenSymbol } from "@/hooks/useProjectTokenSymbol";
 import { baseCurrencyLabel } from "@/lib/token-symbol";
 import { chainName } from "@/lib/urn";
+import { DEADLINE_LABELS } from "@/lib/launch";
+import { RULESET_LABELS } from "@/lib/ruleset-labels";
 import { wagmiConfig } from "@/providers/Providers";
 import { ConceptTerm } from "@/components/project/ConceptTerm";
 import { PROTOCOL_CONCEPTS } from "@/lib/protocol-concepts";
@@ -74,11 +76,11 @@ type Entry = {
   tag: "Past" | "Current" | "Upcoming";
 };
 
-const DEADLINE_LABELS = [
-  ["JBDeadline3Hours", "3-hour deadline"],
-  ["JBDeadline1Day", "1-day deadline"],
-  ["JBDeadline3Days", "3-day deadline"],
-  ["JBDeadline7Days", "7-day deadline"],
+const DEADLINE_CONTRACTS = [
+  ["JBDeadline3Hours", DEADLINE_LABELS["3hours"]],
+  ["JBDeadline1Day", DEADLINE_LABELS["1day"]],
+  ["JBDeadline3Days", DEADLINE_LABELS["3days"]],
+  ["JBDeadline7Days", DEADLINE_LABELS["7days"]],
 ] as const;
 
 /** Human name for a ruleset's approval hook; null when there's none. */
@@ -87,7 +89,7 @@ function approvalHookLabel(
   hook: string | undefined,
 ): string | null {
   if (!hook || hook === zeroAddress) return null;
-  for (const [contract, label] of DEADLINE_LABELS) {
+  for (const [contract, label] of DEADLINE_CONTRACTS) {
     try {
       if (v6Address(contract, chainId).toLowerCase() === hook.toLowerCase()) {
         return label;
@@ -137,13 +139,13 @@ function rulesetSyncFields(entry: JBRulesetWithMetadata, chainId: JBChainId): Ru
   return [
     {
       key: "duration",
-      label: "Duration",
+      label: RULESET_LABELS.duration,
       raw: String(r.duration),
-      value: r.duration > 0 ? formatDuration(r.duration) : "None",
+      value: r.duration > 0 ? formatDuration(r.duration) : RULESET_LABELS.flexible,
     },
     {
       key: "weightCutPercent",
-      label: "Token rate decrease",
+      label: RULESET_LABELS.issuanceCut,
       raw: String(r.weightCutPercent),
       value:
         r.weightCutPercent > 0
@@ -152,17 +154,17 @@ function rulesetSyncFields(entry: JBRulesetWithMetadata, chainId: JBChainId): Ru
     },
     {
       key: "reservedPercent",
-      label: "Reserved tokens",
+      label: RULESET_LABELS.reservedTokens,
       raw: String(m.reservedPercent),
       value: m.reservedPercent > 0 ? basisPoints(m.reservedPercent) : "None",
     },
     {
       key: "cashOutTaxRate",
-      label: "Cash out tax",
+      label: RULESET_LABELS.cashOutTax,
       raw: String(m.cashOutTaxRate),
       value:
         m.cashOutTaxRate >= 10_000
-          ? "Disabled"
+          ? "Cash outs off"
           : m.cashOutTaxRate > 0
             ? cashOutTaxValue(m.cashOutTaxRate)
             : "None",
@@ -181,7 +183,7 @@ function rulesetSyncFields(entry: JBRulesetWithMetadata, chainId: JBChainId): Ru
     },
     {
       key: "pauseCreditTransfers",
-      label: "Internal credit transfers",
+      label: RULESET_LABELS.creditTransfers,
       raw: String(m.pauseCreditTransfers),
       value: m.pauseCreditTransfers ? "Paused" : "Allowed",
     },
@@ -197,25 +199,25 @@ function rulesetSyncFields(entry: JBRulesetWithMetadata, chainId: JBChainId): Ru
     },
     {
       key: "allowOwnerMinting",
-      label: "Owner creates tokens without payment",
+      label: RULESET_LABELS.ownerMinting,
       raw: String(m.allowOwnerMinting),
       value: m.allowOwnerMinting ? "Allowed" : "Not allowed",
     },
     {
       key: "allowSetTerminals",
-      label: "Change payment contracts",
+      label: RULESET_LABELS.setTerminals,
       raw: String(m.allowSetTerminals),
       value: m.allowSetTerminals ? "Allowed" : "Not allowed",
     },
     {
       key: "allowSetController",
-      label: "Change the contract that manages rules",
+      label: RULESET_LABELS.setController,
       raw: String(m.allowSetController),
       value: m.allowSetController ? "Allowed" : "Not allowed",
     },
     {
       key: "allowTerminalMigration",
-      label: "Move funds to a new payment contract",
+      label: RULESET_LABELS.terminalMigration,
       raw: String(m.allowTerminalMigration),
       value: m.allowTerminalMigration ? "Allowed" : "Not allowed",
     },
@@ -387,18 +389,18 @@ function ruleRows(
     { section: "Cycle", label: "Start", value: formatDateTime(r.start) },
     {
       section: "Cycle",
-      label: "Duration",
-      value: r.duration > 0 ? formatDuration(r.duration) : "Not set",
+      label: RULESET_LABELS.duration,
+      value: r.duration > 0 ? formatDuration(r.duration) : RULESET_LABELS.flexible,
       hint: r.duration > 0 ? undefined : "Rules last until changed",
     },
     {
       section: "Cycle",
-      label: "Rule change deadline",
-      value: approvalHookLabel(chainId, r.approvalHook) ?? "None",
+      label: RULESET_LABELS.ruleChangeDeadline,
+      value: approvalHookLabel(chainId, r.approvalHook) ?? RULESET_LABELS.noDeadline,
     },
     {
       section: "Token",
-      label: "New tokens per payment",
+      label: RULESET_LABELS.issuance,
       value:
         r.weight > 0n
           ? `${formatTokenAmount(r.weight, 18, 2)} ${tokenSymbol} per ${base}`
@@ -406,7 +408,7 @@ function ruleRows(
     },
     {
       section: "Token",
-      label: "Token rate decrease",
+      label: RULESET_LABELS.issuanceCut,
       value:
         r.weightCutPercent > 0
           ? `Rate drops ${billionthsToPct(r.weightCutPercent)} each cycle`
@@ -414,7 +416,7 @@ function ruleRows(
     },
     {
       section: "Token",
-      label: "Reserved tokens",
+      label: RULESET_LABELS.reservedTokens,
       value: m.reservedPercent > 0 ? basisPoints(m.reservedPercent) : "None",
       hint:
         m.reservedPercent > 0
@@ -423,17 +425,17 @@ function ruleRows(
     },
     {
       section: "Token",
-      label: "Cashing out",
+      label: RULESET_LABELS.cashOutTax,
       value:
         m.cashOutTaxRate >= 10_000
-          ? "Disabled"
+          ? "Cash outs off"
           : m.cashOutTaxRate > 0
-            ? `Taxed ${cashOutTaxValue(m.cashOutTaxRate)}`
-            : "No tax",
+            ? cashOutTaxValue(m.cashOutTaxRate)
+            : "None",
     },
     {
       section: "Token",
-      label: "Internal credit transfers",
+      label: RULESET_LABELS.creditTransfers,
       value: m.pauseCreditTransfers ? "Paused" : "Allowed",
     },
     {
@@ -446,7 +448,7 @@ function ruleRows(
     },
     {
       section: "Token",
-      label: "Owner creates tokens without payment",
+      label: RULESET_LABELS.ownerMinting,
       value: m.allowOwnerMinting ? "Allowed" : "Not allowed",
     },
     {
@@ -461,32 +463,32 @@ function ruleRows(
     },
     {
       section: "Other rules",
-      label: "Change payment contracts",
+      label: RULESET_LABELS.setTerminals,
       value: m.allowSetTerminals ? "Allowed" : "Not allowed",
     },
     {
       section: "Other rules",
-      label: "Change the contract that manages rules",
+      label: RULESET_LABELS.setController,
       value: m.allowSetController ? "Allowed" : "Not allowed",
     },
     {
       section: "Other rules",
-      label: "Move funds to a new payment contract",
+      label: RULESET_LABELS.terminalMigration,
       value: m.allowTerminalMigration ? "Allowed" : "Not allowed",
     },
     {
       section: "Other rules",
-      label: "Set a custom token",
+      label: RULESET_LABELS.customToken,
       value: m.allowSetCustomToken ? "Allowed" : "Not allowed",
     },
     {
       section: "Other rules",
-      label: "Accept more tokens",
+      label: RULESET_LABELS.addAccountingContext,
       value: m.allowAddAccountingContext ? "Allowed" : "Not allowed",
     },
     {
       section: "Other rules",
-      label: "Add price sources",
+      label: RULESET_LABELS.addPriceFeed,
       value: m.allowAddPriceFeed ? "Allowed" : "Not allowed",
     },
     ...dataHookRows(m, chainId),
@@ -895,15 +897,16 @@ export function RulesetsTab({
   const now = Math.floor(Date.now() / 1000);
   const rows = ruleRows(selected.data, chainId, sym, contexts);
 
-  const status = approvalHookLabel(chainId, r.approvalHook) ?? "Unlocked";
+  const deadline = approvalHookLabel(chainId, r.approvalHook);
+  const status = deadline ? `${RULESET_LABELS.ruleChangeDeadline}: ${deadline}` : "Unlocked";
   const timing =
     selected.tag === "Current" && r.duration > 0
       ? r.start + r.duration > now
         ? `${formatCountdown(r.start + r.duration - now)} left in this cycle`
         : "Cycle ended"
       : r.duration > 0
-        ? `Duration: ${formatDuration(r.duration)}`
-        : "Good until changed";
+        ? `${RULESET_LABELS.duration}: ${formatDuration(r.duration)}`
+        : `${RULESET_LABELS.duration}: ${RULESET_LABELS.flexible}`;
 
   // What changes when the queued ruleset takes effect (start always differs,
   // so it's skipped).
