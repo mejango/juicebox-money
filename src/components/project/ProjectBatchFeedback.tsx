@@ -8,6 +8,7 @@ import { projectBatchFees, runProjectBatch, type ProjectBatch } from '@/lib/proj
 import type { RelayrStepProgress } from '@/lib/relayr'
 import { explorerTxUrl } from '@/lib/chainDisplay'
 import { chainName } from '@/lib/urn'
+import { CheckIcon } from '@/components/ui/CheckIcon'
 
 /** One user run owns its live signing and payment events. Saved batches render their own evidence after a wait ends. */
 export function useProjectBatchRun() {
@@ -57,17 +58,48 @@ export function ProjectBatchTransactions({ batch, active = false }: { batch?: Pr
     const url = hash && /^0x[0-9a-f]{64}$/iu.test(hash) && batch.completedIds.includes(call.id) && explorerTxUrl(call.chainId, hash)
     return url ? [{ call, url }] : []
   })
-  return <>
-    {(relayed ? projectBatchFees(batch) : []).map(({ round, ...fee }) => {
-      const url = explorerTxUrl(fee.paymentChainId, fee.paymentHash)
-      const calls = batch.relayrCallIds?.[round] ?? batch.rounds[round]
-      const finished = batch.status === 'complete' || calls.every(id => batch.completedIds.includes(id))
-      if (active && !finished) return null
-      return finished && url
-        ? <a key={round} href={url} target="_blank" rel="noreferrer" className="block text-xs underline">{fee.paymentStatus === 'reverted' ? 'Reverted fee transaction' : 'Fee transaction'} on {chainName(fee.paymentChainId)}</a>
-        : <RelayrPaymentProgress key={round} {...fee} stopped />
-    })}
-    {executions.map(({ call, url }) => <a key={call.id} href={url} target="_blank" rel="noreferrer"
-      className="block text-xs underline">{call.label} on {chainName(call.chainId)}, view transaction</a>)}
-  </>
+  // Each chain once, with its calls beneath: a chain's relayed calls share one transaction.
+  const chains = [...new Set(executions.map(({ call }) => call.chainId))].map(chainId => {
+    const calls = executions.filter(({ call }) => call.chainId === chainId)
+    const urls = [...new Set(calls.map(({ url }) => url))]
+    return { chainId, calls, url: urls.length === 1 ? urls[0] : null }
+  })
+  const link = (url: string, label: string) => <a href={url} target="_blank" rel="noreferrer" aria-label={label} className="shrink-0 text-xs underline">View transaction</a>
+  const fees = (relayed ? projectBatchFees(batch) : []).flatMap(({ round, ...fee }) => {
+    const url = explorerTxUrl(fee.paymentChainId, fee.paymentHash)
+    const calls = batch.relayrCallIds?.[round] ?? batch.rounds[round]
+    const finished = batch.status === 'complete' || calls.every(id => batch.completedIds.includes(id))
+    if (active && !finished) return []
+    return [finished && url
+      ? <li key={`fee-${round}`} className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="font-medium text-ink">{fee.paymentStatus === 'reverted' ? 'Reverted network payment' : 'Network payment'} on {chainName(fee.paymentChainId)}</span>
+          {link(url, `View network payment on ${chainName(fee.paymentChainId)}`)}
+        </li>
+      : <li key={`fee-${round}`}><RelayrPaymentProgress {...fee} stopped /></li>]
+  })
+  if (!fees.length && !chains.length) return null
+  return (
+    <ol className="space-y-3 rounded-xl border border-smoke-200 bg-white p-3">
+      {fees}
+      {chains.map(({ chainId, calls, url }) => (
+        <li key={chainId} className="text-sm">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-medium text-ink">{chainName(chainId)}</span>
+            {url ? link(url, `View transaction on ${chainName(chainId)}`) : null}
+          </span>
+          <ol className="mt-1.5 space-y-1.5 border-l border-smoke-200 pl-3">
+            {calls.map(({ call, url: callUrl }) => (
+              <li key={call.id} className="flex items-start justify-between gap-3 text-smoke-700">
+                <span className="flex min-w-0 items-start gap-2">
+                  <CheckIcon className="h-5 w-5 shrink-0 text-melon-700" />
+                  <span>{call.label?.replace(` on ${chainName(chainId)}`, '') ?? 'Transaction'}</span>
+                </span>
+                {url ? null : link(callUrl, `View ${call.label ?? 'transaction'} on ${chainName(chainId)}`)}
+              </li>
+            ))}
+          </ol>
+        </li>
+      ))}
+    </ol>
+  )
 }

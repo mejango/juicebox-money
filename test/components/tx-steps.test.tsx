@@ -75,6 +75,34 @@ it('shows the orange while checking externally funded destinations without claim
       done: 0, total: 4, records: [], bundleUuid: 'fixture', paymentHash: null, signedCount: 0 } },
   }))
   expect(html).toContain('orange-juice-yoyo.webp')
-  expect(html).toContain('Checking destination transactions.')
+  expect(html).toContain('Checking destination transactions')
   expect(html).not.toContain('Payment confirmed')
+})
+
+it('groups requests under their chain, each chain with its own transaction and status', () => {
+  const settings = [
+    { title: 'Open community items on Ethereum (min 0.01 ETH)' },
+    { title: 'Let Croptop add items on Base' },
+    { title: 'Open community items on Base (min 0.01 ETH)' },
+  ]
+  const render = (event: import('@/lib/relayr').RelayrProgress) => renderToStaticMarkup(createElement(TxSteps, {
+    steps: settings, activeIndex: 0, relayrProgress: { event, callIndexes: [0, 1, 2], chainIds: [1, 8453, 8453] },
+  }))
+  const signing = render({ phase: 'signing', current: 3, total: 3, chainId: 8453 })
+  expect(signing.indexOf('>Ethereum<')).toBeLessThan(signing.indexOf('>Base<'))
+  expect(signing).toContain('Let Croptop add items</span>')
+  expect(signing).toContain('Open community items (min 0.01 ETH)')
+  expect(signing).not.toContain('on Base')
+  expect(signing).toContain('Sign in wallet')
+  // Relayr reports one destination per chain: Base's two requests share the second.
+  const running = render({ phase: 'executing', done: 1, total: 2, records: [], bundleUuid: 'fixture', signedCount: 2,
+    paymentHash: hash, paymentChainId: 1, paymentStatus: 'confirmed', receiptConfirmed: true,
+    destinations: [{ chainId: 1, hash: null }, { chainId: 8453, hash, confirmed: true }] })
+  expect(running.match(/https:\/\/basescan\.org\/tx\//g)).toHaveLength(1)
+  expect(running).toContain('Confirmed')
+  expect(running.match(/data-state="complete"/g)).toHaveLength(3)
+})
+
+it('shows nothing for an empty step list', () => {
+  expect(renderToStaticMarkup(createElement(TxSteps, { steps: [], activeIndex: -1 }))).toBe('')
 })

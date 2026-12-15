@@ -673,7 +673,8 @@ export async function runProjectBatch({
     }
     const journal = batch
     const reportRelayr = (event: RelayrProgress, signedCalls: ProjectBatchCall[]) =>
-      onRelayrProgress?.({ event, callIndexes: signedCalls.map(call => journal.calls.findIndex(item => item.id === call.id)) })
+      onRelayrProgress?.({ event, callIndexes: signedCalls.map(call => journal.calls.findIndex(item => item.id === call.id)),
+        chainIds: signedCalls.map(call => call.chainId) })
     const rememberRound = (round: number, executions: [string, Hex][]) => {
       const fee = savedRoundFee(relayrScopeOf(journal, round))
       if (fee) (journal.relayrFees ??= {})[round] = fee
