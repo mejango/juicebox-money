@@ -37,7 +37,7 @@ import { RelayrPaymentProgress } from '@/components/ui/RelayrPaymentProgress'
 import { rawRelayrFunding } from '@/lib/raw-relayr-lifecycle'
 import type { RelayrProgress } from '@/lib/relayr'
 import { StartOver } from '@/components/StartOver'
-import { buildPayerDeploymentReview, canStartOverPayerDeployment, finishPayerDeployment, loadPayerDeployment, payerDeploymentScope, runPayerDeployments, startOverPayerDeployment, type PayerDeploymentSession } from '@/lib/payer-relayr'
+import { buildPayerDeploymentReview, finishPayerDeployment, loadPayerDeployment, payerDeploymentScope, payerStartOver, runPayerDeployments, startOverPayerDeployment, type PayerDeploymentSession } from '@/lib/payer-relayr'
 
 /**
  * Extras tab: export a verified create-flow draft, plus the payer-address
@@ -363,7 +363,7 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                 {!complete ? <button type="button" disabled={busy} onClick={() => void run(session)} className="btn-primary mt-4 min-h-[44px] px-5 text-sm">
                   {busy ? 'Checking deployments…' : session.phase === 'quoted' || session.phase === 'reviewed' ? 'Resume' : 'Check deployment status'}
                 </button> : null}
-                {!busy && canStartOverPayerDeployment(session) ? <div className="mt-3"><StartOver state="ready" drop={() => startOverPayerDeployment(session.id)}
+                {!busy && payerStartOver(session) ? <div className="mt-3"><StartOver state={payerStartOver(session)} drop={() => startOverPayerDeployment(session.id)}
                   onDone={() => { setSession(null); setReview(null); setFlowError(null); setSavedShown(null) }} /></div> : null}
               </>
             ) : (
