@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadMoreRow } from '@/components/LoadMoreRow'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
 import { ActorLink } from '@/components/ActorLink'
@@ -56,7 +57,7 @@ export function AccountActivity({
   if (events.length === 0) {
     return (
       <div className="card flex min-h-[120px] items-center justify-center px-6 text-center text-sm text-smoke-600">
-        No onchain activity for this account yet.
+        No activity yet.
       </div>
     )
   }
@@ -67,21 +68,10 @@ export function AccountActivity({
         {groupSameTxEvents(events).map(group => (
           <Row key={group[0].id} group={group} />
         ))}
+        {events.length < total ? (
+          <LoadMoreRow label="More activity" loading={feed.loading} error={feed.error} onLoadMore={() => void feed.loadMore()} />
+        ) : null}
       </ul>
-      {events.length < total ? (
-        <div className="mt-4 flex flex-col items-center gap-2">
-          <button
-            onClick={() => void feed.loadMore()}
-            disabled={feed.loading}
-            className="btn-secondary min-h-[40px] px-5 text-sm"
-          >
-            {feed.loading
-              ? 'Loading…'
-              : `Load more (${events.length} of ${total})`}
-          </button>
-          {feed.error ? <p className="text-xs text-crush-600">{feed.error}</p> : null}
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { SplitRecipient } from './SplitRecipient'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import {
@@ -91,9 +92,6 @@ import { useActiveNftHook } from '@/hooks/useActiveNftHook'
 import { nftPurchaseStatus, sameCollection } from '@/lib/nft-checkout-authority'
 import { DefifaInventory } from '@/components/project/DefifaInventory'
 import dynamic from 'next/dynamic'
-
-import { isStickyHook } from '@/lib/sticky'
-import { StickyRecipient } from '@/components/project/StickyRecipient'
 
 /**
  * Shop tab (website/ parity: renderShopSection) — the project's 721 tiers,
@@ -2079,19 +2077,11 @@ function TierSaleRouting({
             return (
               <div key={index} className="flex items-start justify-between gap-4">
                 <dt className="min-w-0 text-ink">
-                  {isStickyHook(split.hook, chainId) ? (
-                    <StickyRecipient split={split} chainId={chainId} />
-                  ) : split.projectId > 0n ? (
-                    `Project ${split.projectId.toString()}`
-                  ) : !toHook && BigInt(split.beneficiary) === 0n ? (
+                  {!toHook && split.projectId === 0n && BigInt(split.beneficiary) === 0n ? (
                     // A sale split with no recipient pays nobody: the hook leaves it in the project.
                     'No recipient, stays with the project'
                   ) : (
-                    <AddressLink
-                      explorer={toHook}
-                      address={toHook ? split.hook : split.beneficiary}
-                      chainId={chainId}
-                    />
+                    <SplitRecipient split={split} chainId={chainId} />
                   )}
                 </dt>
                 <dd className="tabular-nums text-ink">{formatBps(bps)}</dd>

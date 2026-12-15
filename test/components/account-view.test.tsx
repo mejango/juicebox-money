@@ -217,7 +217,7 @@ describe('AccountActivity', () => {
       )
     })
     // The page never answers: the click's own promise is left pending.
-    await act(async () => { void buttonWith(renderer, 'Load more').props.onClick() })
+    await act(async () => { void buttonWith(renderer, 'More activity').props.onClick() })
     expect(loading?.aborted).toBe(false)
 
     await act(async () => renderer.unmount())
@@ -272,7 +272,7 @@ describe('AccountActivity', () => {
     expect(text).toContain('Old project')
     expect(text).toContain('V4')
 
-    await act(async () => buttonWith(renderer, 'Load more').props.onClick())
+    await act(async () => buttonWith(renderer, 'More activity').props.onClick())
 
     expect(mocks.getAccountActivity).toHaveBeenCalledWith(ALICE, {
       limit: 25,
@@ -283,7 +283,7 @@ describe('AccountActivity', () => {
     // All three rows are present; the load-more affordance is gone.
     expect(
       renderer.root.findAllByType('button').filter(button =>
-        renderedText(button).includes('Load more'),
+        renderedText(button).includes('More activity'),
       ),
     ).toHaveLength(0)
   })
@@ -299,7 +299,7 @@ describe('AccountActivity', () => {
         }),
       )
     })
-    expect(renderedText(renderer.root)).toContain('No onchain activity')
+    expect(renderedText(renderer.root)).toContain('No activity yet.')
   })
 
   it('continues loading beyond the former 1000-event window', async () => {
@@ -322,14 +322,20 @@ describe('AccountActivity', () => {
         }),
       )
     })
-    const loadMore = buttonWith(renderer, 'Load more')
+    const loadMore = buttonWith(renderer, 'More activity')
     await act(async () => loadMore.props.onClick())
     expect(mocks.getAccountActivity).toHaveBeenCalledWith(ALICE, {
       limit: 25,
       offset: 1000,
       signal: expect.any(AbortSignal),
     })
-    expect(renderedText(renderer.root)).toContain('1025 of 1500')
+    // The loaded page was appended: the next one starts after it.
+    await act(async () => buttonWith(renderer, 'More activity').props.onClick())
+    expect(mocks.getAccountActivity).toHaveBeenLastCalledWith(ALICE, {
+      limit: 25,
+      offset: 1025,
+      signal: expect.any(AbortSignal),
+    })
   })
 })
 

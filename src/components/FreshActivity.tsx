@@ -52,7 +52,7 @@ export function FreshActivity({
     <ul className="min-h-[420px] divide-y divide-smoke-100">
       {events.length === 0 ? (
         <li className="flex min-h-[420px] items-center justify-center px-6 text-center text-sm text-smoke-600">
-          No recent activity yet.
+          No activity yet.
         </li>
       ) : (
         <>
