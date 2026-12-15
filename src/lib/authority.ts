@@ -582,7 +582,7 @@ export async function runAuthorityCalls({
     } else return
     const callIndexes = group.map(call => calls.indexOf(call))
     onProgress?.({
-      kind: 'relayr', message, relayrProgress: { event: progress, callIndexes, priorOutcomes: { ...priorOutcomes } },
+      kind: 'relayr', message, relayrProgress: { event: progress, callIndexes, chainIds: group.map(call => call.chainId), priorOutcomes: { ...priorOutcomes } },
       ...(progress.phase === 'signing' ? { index: callIndexes[progress.current - 1] } : {}),
     })
   }

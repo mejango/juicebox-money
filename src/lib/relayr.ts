@@ -891,6 +891,8 @@ export type RelayrProgress =
 export type RelayrStepProgress = {
   event: RelayrProgress
   callIndexes: readonly number[]
+  /** The chain of each request in `callIndexes`. A chain's requests run in its one bundle entry, in order. */
+  chainIds?: readonly number[]
   priorOutcomes?: Readonly<Record<number, 'confirmed' | import('@/lib/safe').SafeCallResult['status']>>
 }
 

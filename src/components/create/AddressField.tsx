@@ -53,7 +53,7 @@ function ResolutionNote({ note, id }: { note: Note; id: string }) {
       type="button"
       onClick={() => copy(note.copy!)}
       title={`Copy ${note.copy}`}
-      className="mt-0.5 block max-w-full truncate pl-1 text-left text-[11px] text-smoke-500 hover:text-ink hover:underline"
+      className="mt-0.5 block max-w-full break-all pl-1 text-left text-[11px] text-smoke-500 hover:text-ink hover:underline"
     >
       {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : note.text}
     </button>
