@@ -89,7 +89,7 @@ async function settle() { await act(async () => { await new Promise(resolve => s
 /** The optional fields sit behind their checkboxes: token IDs first, then the transfer recipient. */
 async function gate(index: number) { const box = renderer.root.findAllByType('input').filter(node => node.props.type === 'checkbox')[index]; if (!box.props.checked) await act(async () => box.props.onChange({ target: { checked: true } })) }
 async function manual(value = '1000000001') { await gate(0); await act(async () => renderer.root.findAllByType('input').find(node => node.props.placeholder === 'Token IDs separated by commas')!.props.onChange({ target: { value } })) }
-async function recipient(value = OTHER) { await gate(1); await act(async () => renderer.root.findAllByType('input').find(node => node.props.placeholder === '0x…')!.props.onChange({ target: { value } })) }
+async function recipient(value = OTHER) { await gate(1); await act(async () => renderer.root.findAllByType('input').find(node => node.props['aria-label'] === 'Recipient')!.props.onChange({ target: { value } })) }
 function element(projectId = 1, collection = shop) { return createElement(QueryClientProvider, { client: queries }, createElement(DefifaOwnedNfts, { chainId: 1, projectId, shop: collection })) }
 beforeEach(async () => {
   m.realEngine = false

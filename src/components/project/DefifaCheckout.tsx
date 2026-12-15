@@ -1,9 +1,11 @@
 'use client'
 
+import { AddressField } from '@/components/create/AddressField'
+import { resolvedAddress } from '@/lib/ens'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { usePublicClient } from 'wagmi'
-import { encodeFunctionData, erc20Abi, formatUnits, isAddress, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
+import { encodeFunctionData, erc20Abi, formatUnits, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { NATIVE_TOKEN, type JBChainId } from '@bananapus/nana-sdk-core'
 import { DefifaNftTransactionRevertedError, defifaPhaseAllowsPay, MAX_DEFIFA_ACTION_NFTS, prepareDefifaPay, verifyDefifaNftTransaction, type PreparedDefifaPay } from '@bananapus/nana-sdk-core/v6'
 import { approvalIntent, verifyReviewedWriteReceipt, type ReviewedWriteRecoveryRecord, ReviewLineError } from '@bananapus/nana-sdk-core/review'
@@ -119,9 +121,10 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
     setPreparing(true)
     setError(null)
     try {
-      if (delegate && !isAddress(delegate)) throw new ReviewLineError('Enter a valid voting delegate address.')
+      const delegateAddress = delegate.trim() ? resolvedAddress(delegate) : zeroAddress
+      if (!delegateAddress) throw new ReviewLineError('Enter a valid voting delegate address.')
       const tierIds = shop.tiers.flatMap(tier => Array<bigint>(quantities[tier.id] ?? 0).fill(BigInt(tier.id))).sort((left, right) => left < right ? -1 : left > right ? 1 : 0)
-      const prepared = await prepareDefifaPay(client, { chainId, projectId: BigInt(projectId), account: address, expectedHook: shop.hook, tierIdsToMint: tierIds, attestationDelegate: (delegate || zeroAddress) as Address })
+      const prepared = await prepareDefifaPay(client, { chainId, projectId: BigInt(projectId), account: address, expectedHook: shop.hook, tierIdsToMint: tierIds, attestationDelegate: delegateAddress })
       const token = prepared.inventory.pricing.token
       const allowance = token.toLowerCase() === NATIVE_TOKEN.toLowerCase() ? prepared.amount : await client.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [address, prepared.transaction.address] })
       if (flowSignal().aborted || generation.current !== attempt) return
@@ -130,7 +133,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
         return { tierId: id, name: shop.tiers.find(tier => tier.id === id)?.name ?? `Tier #${id}`,
           image: mediaById?.[id]?.image ?? selectedImages[id], quantity: Number(count) }
       })
-      setReview({ generation: attempt, chainId, projectId, account: address, client, hook: shop.hook, tierIds, delegate: (delegate || zeroAddress) as Address, prepared, symbol: shop.pricing.symbol, projectName, selection, approval: allowance < prepared.amount ? { ...buildErc20ApproveRequest({ chainId, token, spender: prepared.transaction.address, amount: prepared.amount }), value: 0n, label: 'Approve Defifa mint payment' } : null })
+      setReview({ generation: attempt, chainId, projectId, account: address, client, hook: shop.hook, tierIds, delegate: delegateAddress, prepared, symbol: shop.pricing.symbol, projectName, selection, approval: allowance < prepared.amount ? { ...buildErc20ApproveRequest({ chainId, token, spender: prepared.transaction.address, amount: prepared.amount }), value: 0n, label: 'Approve Defifa mint payment' } : null })
       setStep('review')
       setSubmitted(null)
       submissionStarted.current = false
@@ -319,7 +322,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       </div>
     {allowed ? <>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={delegateOpen} disabled={!!review || preparing} onChange={event => { setDelegateOpen(event.target.checked); if (!event.target.checked) setDelegate('') }} />Choose a voting delegate</label>
-      {delegateOpen ? <input aria-label="Voting delegate" className="input-well w-full px-3 py-2 font-mono text-sm" value={delegate} placeholder="0x…" autoComplete="off" spellCheck={false} disabled={!!review || preparing} onChange={event => setDelegate(event.target.value)} /> : null}
+      {delegateOpen ? <AddressField ariaLabel="Voting delegate" value={delegate} disabled={!!review || preparing} onChange={setDelegate} /> : null}
       <CheckoutAmountRow
         amount={<input type="text" readOnly aria-label="NFT amount" value={amountValue} className={CHECKOUT_AMOUNT_INPUT_CLASS} />}
         currency={<span className="text-sm font-medium text-ink">{amountSymbol}</span>}
