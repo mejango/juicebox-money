@@ -374,10 +374,11 @@ async function exerciseProjectSurfaces(
         rect.left < action.right && action.left < rect.right && rect.top < action.bottom && action.top < rect.bottom),
     }
   })
-  expect(placement.height).toBeGreaterThanOrEqual(24)
-  expect(placement.width).toBeGreaterThanOrEqual(24)
-  expect(Math.abs(placement.rightInset)).toBeLessThanOrEqual(1)
-  expect(Math.abs(placement.topInset)).toBeLessThanOrEqual(1)
+  // A full-size tap area that reaches past the header's corner, so the icon itself stays in line with the content.
+  expect(placement.height).toBeGreaterThanOrEqual(44)
+  expect(placement.width).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(placement.rightInset + 10)).toBeLessThanOrEqual(1)
+  expect(Math.abs(placement.topInset + 8)).toBeLessThanOrEqual(1)
   expect(placement.logoGap).toBeGreaterThan(0)
   expect(placement.overlapsTitle).toBe(false)
   await expectVisibleFocus(page, copyAudit, `${viewport.label} project audit prompt`)
