@@ -1,6 +1,7 @@
+import { readActivityRows } from '@/lib/activity-rows'
 import { describe, expect, it } from 'vitest'
 import { mergeCrossChainGroups } from '@/components/ActivityList'
-import { freshRows } from '@/components/FreshActivity'
+import { freshRows } from '@/components/activity-summary'
 import type { BsActivityEvent, BsFreshActivityEvent } from '@/lib/bendystraw'
 
 const base = (over: Partial<BsActivityEvent>): BsActivityEvent =>
@@ -78,5 +79,16 @@ describe('freshRows', () => {
   it('keeps two projects apart when one account creates both', () => {
     expect(freshRows([create(1, 14, 'a'), create(10, 16, 'b')])).toHaveLength(2)
     expect(freshRows([create(1, 14, null), create(10, 14, null)])).toHaveLength(2)
+  })
+
+  it('fills a page with rows as drawn, not with one action repeated per chain', async () => {
+    const events = [
+      ...[1, 10, 8453, 42161].map((chainId, index) => create(chainId, 14 + index, 'vilno')),
+      ...[20, 21, 22].map(projectId => create(1, projectId, `solo-${projectId}`)),
+    ]
+    const read = async (limit: number, offset: number) => events.slice(offset, offset + limit)
+    const page = await readActivityRows(read, 3, 0, loaded => freshRows(loaded).length)
+    expect(freshRows(page.events)).toHaveLength(3)
+    expect(page).toEqual({ events: events.slice(0, 6), hasMore: true })
   })
 })

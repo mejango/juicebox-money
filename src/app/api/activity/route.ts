@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { readActivityRows } from '@/lib/activity-rows'
-import { publicReadHeaders } from '@/lib/api-cache'
+import { freshRows, readActivityRows } from '@/lib/activity-rows'
+import { livePublicReadHeaders } from '@/lib/api-cache'
 import { getRecentActivity } from '@/lib/bendystraw'
 import { readIndexedMetadataJson } from '@/lib/metadata-json.server'
 
@@ -26,8 +26,9 @@ export async function GET(request: Request) {
       (limit, from) => getRecentActivity(limit, from, readIndexedMetadataJson),
       rows,
       offset,
+      events => freshRows(events).length,
     )
-    return NextResponse.json(page, { headers: publicReadHeaders })
+    return NextResponse.json(page, { headers: livePublicReadHeaders })
   } catch {
     return NextResponse.json(
       { events: [], hasMore: false },
