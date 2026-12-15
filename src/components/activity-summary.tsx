@@ -1,10 +1,10 @@
-import type { JBChainId } from '@bananapus/nana-sdk-core'
+import { mergeCrossChainActivityGroups, type JBChainId } from '@bananapus/nana-sdk-core'
 import { CROPTOP_DEFAULT_MEMO, CT_PUBLISHER } from '@/lib/community-items'
 import { type ReactNode } from 'react'
 import { isAddress, zeroAddress, type Address } from 'viem'
 import { type BsActivityEvent, type EventToken } from '@/lib/bendystraw'
 import { sameTxKey } from '@/lib/activity-rows'
-import { payAttribution, type PayPayer } from '@/lib/pay-attribution'
+import { payAttribution, payPayer, type PayPayer } from '@/lib/pay-attribution'
 import { knownTokenSymbol } from '@/lib/token-symbol'
 import { formatCompactTokenAmount } from '@/lib/format'
 import { chainName, toUrn } from '@/lib/urn'
@@ -951,4 +951,82 @@ export function feedAmountToken(
       : null,
     chainId,
   )
+}
+
+/**
+ * What each event's bullet actually says, per type — the fields the renderer
+ * interpolates and nothing chain-local (pool ids, callers, tx hashes differ
+ * per chain for the same relayed action and must not block a merge).
+ */
+function eventDisplaySignature(event: BsActivityEvent): string {
+  if (event.payEvent) {
+    const pay = event.payEvent
+    // The same transaction origin may have paid through different contracts on each chain.
+    return JSON.stringify(['pay', pay.amount, pay.newlyIssuedTokenCount, pay.beneficiary?.toLowerCase(),
+      payPayer(pay, event.from, event.chainId)?.kind, pay.caller?.toLowerCase(),
+      pay.feeFromProject, pay.distributionFromProjectId, pay.memo ?? ''])
+  }
+  if (event.cashOutTokensEvent)
+    return `cashOut:${event.cashOutTokensEvent.cashOutCount}:${event.cashOutTokensEvent.beneficiary}`
+  if (event.projectCreateEvent) return 'create'
+  if (event.addToBalanceEvent)
+    return `addToBalance:${event.addToBalanceEvent.amount}:${event.addToBalanceEvent.memo ?? ''}`
+  if (event.mintTokensEvent)
+    return `mint:${event.mintTokensEvent.beneficiaryTokenCount}:${event.mintTokensEvent.beneficiary}`
+  // Payout receipts link to chain-local destinations and fee/token amounts.
+  if (event.sendPayoutsEvent || event.sendPayoutToSplitEvent) return `payout:${event.chainId}:${event.id}`
+  if (event.sendReservedTokensToSplitsEvent)
+    return `reserved:${event.sendReservedTokensToSplitsEvent.tokenCount}`
+  if (event.sendReservedTokensToSplitEvent)
+    return `reservedSplit:${event.sendReservedTokensToSplitEvent.tokenCount}:${event.sendReservedTokensToSplitEvent.beneficiary}:${event.sendReservedTokensToSplitEvent.splitProjectId}`
+  if (event.autoIssueEvent)
+    return `autoIssue:${event.autoIssueEvent.count}:${event.autoIssueEvent.beneficiary}`
+  if (event.borrowLoanEvent)
+    return `borrow:${event.borrowLoanEvent.collateral}:${event.borrowLoanEvent.borrowAmount}`
+  if (event.repayLoanEvent) return `repay:${event.repayLoanEvent.repayBorrowAmount}`
+  if (event.liquidateLoanEvent) return `liquidate:${event.liquidateLoanEvent.collateral}`
+  // A purchased tier links to one chain's shop, even when a collection has the same address elsewhere.
+  if (event.mintNftEvent) return `mintNft:${event.chainId}:${event.mintNftEvent.tierId}`
+  if (event.deployErc20Event) return `erc20:${event.deployErc20Event.symbol}`
+  if (event.setUriEvent) return 'setUri'
+  if (event.projectTransferEvent) return `transfer:${event.projectTransferEvent.owner}`
+  if (event.operatorPermissionsSetEvent)
+    return `permissions:${event.operatorPermissionsSetEvent.operator}:${event.operatorPermissionsSetEvent.isRevnetOperator}`
+  if (event.rulesetQueuedEvent) return 'rulesetQueued'
+  if (event.addNftTierEvent) return `addTier:${event.addNftTierEvent.tierId}`
+  if (event.removeNftTierEvent) return `removeTier:${event.removeNftTierEvent.tierId}`
+  if (event.swapEvent)
+    return `swap:${event.swapEvent.direction}:${event.swapEvent.projectTokenAmount}`
+  if (event.buybackPoolEvent) return 'buybackPool'
+  if (event.bridgeClaimEvent)
+    return `bridgeClaim:${event.bridgeClaimEvent.peerChainId}:${event.bridgeClaimEvent.projectTokenCount}`
+  if (event.bridgeToOutboxEvent)
+    return `bridgeSend:${event.bridgeToOutboxEvent.caller}:${event.bridgeToOutboxEvent.peerChainId}:${event.bridgeToOutboxEvent.projectTokenCount}`
+  return 'other'
+}
+
+export type CrossChainGroup<T extends BsActivityEvent> = {
+  group: T[]
+  /** Every chain this action ran on; the first is the group's home chain. */
+  chains: { chainId: number; txHash: string }[]
+}
+
+/**
+ * Folds same-tx groups that say the same thing by the same actor on OTHER
+ * chains into one item — a relayed deploy or setup runs once per chain and
+ * should read as one action, the way it was authored.
+ */
+export function mergeCrossChainGroups<T extends BsActivityEvent>(
+  groups: T[][],
+): CrossChainGroup<T>[] {
+  return mergeCrossChainActivityGroups(groups.map(group => ({
+    value: group,
+    signature: `${group[0].from}|${group
+      .map(eventDisplaySignature)
+      .sort()
+      .join('||')}`,
+    chainId: group[0].chainId,
+    txHash: group[0].txHash,
+    timestamp: group[0].timestamp,
+  }))).map(({ value: group, chains }) => ({ group, chains }))
 }
