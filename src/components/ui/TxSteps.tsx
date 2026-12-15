@@ -38,7 +38,10 @@ export function withUnconfirmedStep(steps: readonly TxStep[], index: number, unc
 }
 
 /** A signature is a completed authorization. Only the action's verified result confirms execution. */
-function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorOutcomes }: RelayrStepProgress, stopped: boolean) {
+function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, chainIds, priorOutcomes }: RelayrStepProgress, stopped: boolean) {
+  // Relayr reports one destination per chain entry; a chain's requests share it.
+  const entries = chainIds ? [...new Set(chainIds)] : null
+  const entryOf = (position: number) => entries && chainIds ? entries.indexOf(chainIds[position]) : position
   const signing = event.phase === 'signing' || event.phase === 'signed'
   const signedCount = signing ? event.current - (event.phase === 'signing' ? 1 : 0)
     : event.phase === 'executing' ? event.signedCount ?? 0 : callIndexes.length
@@ -50,7 +53,7 @@ function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorO
       return { ...step, state: prior === 'confirmed' || prior === 'executed' ? 'complete' : 'pending',
         status: prior[0].toUpperCase() + prior.slice(1) }
     }
-    const destination = event.phase === 'executing' ? event.destinations?.[position] : null
+    const destination = event.phase === 'executing' ? event.destinations?.[entryOf(position)] : null
     if (destination?.hash) {
       const confirmed = 'confirmed' in destination && destination.confirmed === true
       const label = confirmed ? 'Confirmed' : 'Confirming'
@@ -85,7 +88,28 @@ function relayWalletSteps(steps: readonly TxStep[], { event, callIndexes, priorO
       : event.phase === 'paying' ? (stopped ? 'Payment not confirmed' : 'Confirm in wallet')
       : receiptConfirmed ? 'Paid' : funded?.paymentStatus === 'submitted' ? 'Submitted' : funded?.paymentStatus === 'reverted' ? 'Reverted' : 'Checking payment',
   }
-  return { steps: [...requests, payment], funded, receiptConfirmed }
+  // Grouped by chain when each request's chain is known: the chain's transaction, then each request in it.
+  const groups = entries && chainIds ? entries.map((chainId, entry) => {
+    const positions = chainIds.flatMap((id, position) => id === chainId ? [position] : [])
+    const destination = event.phase === 'executing' ? event.destinations?.[entry] : null
+    const confirmed = !!destination && 'confirmed' in destination && destination.confirmed === true
+    const url = destination?.hash ? explorerTxUrl(destination.chainId, destination.hash) : null
+    const label = destination?.hash ? (confirmed ? 'Confirmed' : 'Confirming') : null
+    return {
+      chainId,
+      status: label && url ? <a href={url} target="_blank" rel="noreferrer" className="underline"
+        aria-label={`View ${confirmed ? 'confirmed' : 'reported'} transaction on ${displayChainName(chainId)}`}>{label}</a>
+        : label ?? (showsRelayrPayment(event) ? 'Pending' : undefined),
+      requests: positions.map(position => ({ index: callIndexes[position], step: withoutChain(requests[callIndexes[position]], chainId) })),
+    }
+  }) : null
+  return { steps: [...requests, payment], groups, funded, receiptConfirmed }
+}
+
+/** "Open items on Base (min 1)" under its Base heading reads "Open items (min 1)". Per-request statuses move to the heading once it has a transaction. */
+function withoutChain(step: TxStep, chainId: number): TxStep {
+  const title = typeof step.title === 'string' ? step.title.replace(` on ${displayChainName(chainId)}`, '') : step.title
+  return { ...step, title }
 }
 
 /**
@@ -114,6 +138,9 @@ export function TxSteps({
   const relay = relayrProgress ? relayWalletSteps(plannedSteps, relayrProgress, stopped) : null
   const steps = relay?.steps ?? plannedSteps
   const showIntro = activeIndex < steps.length && !showsRelayrPayment(relayrProgress?.event)
+  if (!steps.length) return null
+  const grouped = new Set(relay?.groups?.flatMap(group => group.requests.map(request => request.index)) ?? [])
+  const row = (step: TxStep, index: number) => <StepRow key={step.key ?? String(step.title)} step={step} index={index} total={steps.length} activeIndex={activeIndex} />
   return (
     <div className={className} aria-label={ariaLabel}>
       {showIntro && <p className="mb-3 text-xs leading-relaxed text-smoke-600">
@@ -123,59 +150,57 @@ export function TxSteps({
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}
       </p>}
       <ol className="space-y-2">
-        {steps.map((step, index) => {
-          const state = step.state ?? (activeIndex > index ? 'complete' : activeIndex === index ? 'active' : 'pending')
-          const complete = state === 'complete'
-          const active = state === 'active'
-          const failed = state === 'failed'
-          return (
-            <li
-              key={step.key ?? String(step.title)}
-              data-state={state}
-              aria-current={active ? 'step' : undefined}
-              className="flex items-start gap-2 text-sm"
-            >
-              <span
-                aria-hidden="true"
-                className={`flex h-6 w-6 shrink-0 items-center justify-center text-xs ${
-                  failed
-                    ? 'rounded-full border border-red-600 bg-red-50 text-red-700'
-                    : complete
-                    ? 'text-melon-700'
-                    : active
-                      ? 'rounded-full border border-bluebs-500 bg-bluebs-25 text-bluebs-700'
-                      : 'rounded-full border border-smoke-300 text-smoke-500'
-                }`}
-              >
-                {failed ? '×' : complete ? <CheckIcon className="h-5 w-5" /> : index + 1}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={step.status ? 'flex items-baseline justify-between gap-3' : undefined}>
-                  <span
-                    className={
-                      active ? 'font-medium text-ink' : 'block text-smoke-600'
-                    }
-                  >
-                    <span className="sr-only">
-                      Step {index + 1} of {steps.length}:{' '}
-                    </span>
-                    {step.title}
-                  </span>
-                  {step.status ? (
-                    <span className={`shrink-0 text-xs font-medium ${failed ? 'text-red-700' : 'text-ink'}`}>{step.status}</span>
-                  ) : null}
-                </span>
-                {step.detail ? (
-                  <span className="mt-0.5 block text-xs text-smoke-500">
-                    {step.detail}
-                  </span>
-                ) : null}
-              </span>
-            </li>
-          )
-        })}
+        {steps.map((step, index) => grouped.has(index) ? null : row(step, index)).slice(0, steps.length - (relay ? 1 : 0))}
+        {relay?.groups?.map(group => (
+          <li key={`chain-${group.chainId}`} className="text-sm">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-ink">{displayChainName(group.chainId)}</span>
+              {group.status ? <span className="shrink-0 text-xs font-medium text-ink">{group.status}</span> : null}
+            </span>
+            <ol className="mt-1.5 space-y-1.5 border-l border-smoke-200 pl-3">
+              {group.requests.map(({ index, step }) => row(group.status ? { ...step, status: undefined } : step, index))}
+            </ol>
+          </li>
+        ))}
+        {relay ? row(steps[steps.length - 1], steps.length - 1) : null}
       </ol>
       {relay?.funded ? <RelayrPaymentProgress {...relay.funded} stopped={stopped} receiptConfirmed={relay.receiptConfirmed} checkingDestinations={relayrProgress?.event.phase === 'executing' && showsRelayrPayment(relayrProgress.event)} /> : null}
     </div>
+  )
+}
+
+/** One step: its number or check, its title and, beside it, its status. */
+function StepRow({ step, index, total, activeIndex }: { step: TxStep; index: number; total: number; activeIndex: number }) {
+  const state = step.state ?? (activeIndex > index ? 'complete' : activeIndex === index ? 'active' : 'pending')
+  const complete = state === 'complete'
+  const active = state === 'active'
+  const failed = state === 'failed'
+  return (
+    <li data-state={state} aria-current={active ? 'step' : undefined} className="flex items-start gap-2 text-sm">
+      <span
+        aria-hidden="true"
+        className={`flex h-6 w-6 shrink-0 items-center justify-center text-xs ${
+          failed
+            ? 'rounded-full border border-red-600 bg-red-50 text-red-700'
+            : complete
+              ? 'text-melon-700'
+              : active
+                ? 'rounded-full border border-bluebs-500 bg-bluebs-25 text-bluebs-700'
+                : 'rounded-full border border-smoke-300 text-smoke-500'
+        }`}
+      >
+        {failed ? '×' : complete ? <CheckIcon className="h-5 w-5" /> : index + 1}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={step.status ? 'flex items-baseline justify-between gap-3' : undefined}>
+          <span className={active ? 'font-medium text-ink' : 'block text-smoke-600'}>
+            <span className="sr-only">Step {index + 1} of {total}: </span>
+            {step.title}
+          </span>
+          {step.status ? <span className={`shrink-0 text-xs font-medium ${failed ? 'text-red-700' : 'text-ink'}`}>{step.status}</span> : null}
+        </span>
+        {step.detail ? <span className="mt-0.5 block text-xs text-smoke-500">{step.detail}</span> : null}
+      </span>
+    </li>
   )
 }

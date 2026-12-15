@@ -2,6 +2,7 @@ import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessing
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrPendingSession, RelayrProgress } from '@/lib/relayr'
 import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
+import { LoadingText } from './LoadingText'
 
 export type RelayrPaymentState = Pick<RelayrPendingSession, 'paymentHash' | 'paymentChainId' | 'paymentStatus'>
 
@@ -29,15 +30,16 @@ export function RelayrPaymentProgress({
     status = RECEIPT_PENDING_LINE
   } else if (paymentStatus === 'confirmed') {
     summary = receiptConfirmed ? `Payment confirmed${network}.` : `Funding transaction${network}.`
-    status = 'Checking destination transactions.'
+    status = 'Checking destination transactions…'
   }
-  if (checking && paymentStatus !== 'submitted') status = 'Checking destination transactions.'
+  if (checking && paymentStatus !== 'submitted') status = 'Checking destination transactions…'
   if (stopped && status) status = 'Check again for the latest status.'
   return (
     <div className="mt-3 min-w-0 text-center text-sm text-bluebs-700">
       {(checking || paymentStatus !== 'reverted') && <PaymentProcessingArtwork />}
       <span role="status" className="mt-2 block">
-        {[summary, status].filter(Boolean).join(' ')}
+        {summary ? <span className="block">{summary}</span> : null}
+        {status ? <span className="mt-1 block"><LoadingText text={status} active={!stopped} /></span> : null}
       </span>
       {paymentHash && (href ? (
         <a href={href} target="_blank" rel="noreferrer" aria-label={`View payment on ${name}`} title={paymentHash}
