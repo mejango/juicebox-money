@@ -344,7 +344,7 @@ export function DefifaCheckout({ chainId, projectId, projectName = `Project ${pr
       Previous {previousFailedTransaction.kind === 'approval' ? 'payment approval' : 'NFT mint'} failed onchain, project {previousFailedTransaction.projectId}, chain {previousFailedTransaction.chainId}.{' '}
       {explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash) ? <a href={explorerTxUrl(previousFailedTransaction.chainId, previousFailedTransaction.hash)!} target="_blank" rel="noopener noreferrer" className="text-bluebs-600 underline">{previousFailedTransaction.hash}</a> : previousFailedTransaction.hash}
     </p> : null}
-    {!review && error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+    {!review && error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
     <TxProgress open={!!review} title={confirmingPayment ? "Confirming payment" : "Mint Defifa NFTs"} hideSteps={confirmingPayment} receiptPending={tx.receiptPending || (checking && !!active.receipt)} onClose={closeReview} rows={review ? [
       { label: 'Account', value: review.account, mono: true },
       { label: 'Chain ID', value: review.chainId },

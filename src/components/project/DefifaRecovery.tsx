@@ -135,7 +135,7 @@ export function DefifaRecovery({ chainId, projectId, projectName = `Project ${pr
       {held.exitAction && shownHeld ? <button type="button" className="btn-secondary px-4 py-2" disabled={!!checking} onClick={() => void exit()}>{held.exitAction.label}</button> : null}
     </div>
     {held.exitAction && shownHeld ? <p className="text-xs text-smoke-600">{held.warning || writeExitMessage(original.record.call, actionLabel[original.scope.action])}</p> : null}
-    {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+    {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
   </div>
   if (resolved?.payment) return <ProjectPaymentReceipt projectName={projectName} chainId={resolved.chainId}
     txHash={resolved.hash} onDone={() => setResolved(undefined)} />

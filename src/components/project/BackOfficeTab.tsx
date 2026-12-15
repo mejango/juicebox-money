@@ -55,7 +55,7 @@ export function BackOfficeTab({
   )
   return (
     <div className="space-y-5">
-      {line ? <p role="alert" className="text-xs text-error-500">{line}</p> : null}
+      {line ? <p role="alert" className="text-xs text-red-700">{line}</p> : null}
       <AuthorityOverview
         deployments={linked}
         isRevnet={isRevnet}

@@ -327,7 +327,7 @@ export function StageRulesEditor({
               />
             ) : null}
             {scheduledStartOk(stage, Math.floor(Date.now() / 1000)) ? null : (
-              <p className="mt-2 text-xs text-red-600">
+              <p className="mt-2 text-xs text-red-700">
                 Choose a start at least an hour from now.
               </p>
             )}
@@ -436,7 +436,7 @@ export function StageRulesEditor({
             </p>
             <DurationSelect fields={stage} onChange={set} disabled={disabled} />
             {!isLast && duration === 0 ? (
-              <p className="mt-2 text-xs text-red-600">
+              <p className="mt-2 text-xs text-red-700">
                 Give this ruleset a duration — the next ruleset needs to know
                 when to start.
               </p>

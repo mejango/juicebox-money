@@ -303,7 +303,7 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
       <div className="flex flex-wrap gap-3">{shop.phase === undefined || defifaPhaseAllowsCashOut(shop.phase) ? <button type="button" className="btn-primary px-4 py-2" disabled={busy || !!plan} onClick={() => void prepare('cash-out')}>Cash out Defifa NFTs</button> : <p className="text-sm">NFT cash out is not available in this phase.</p>}{transferOpen ? <button type="button" className="btn-secondary px-4 py-2" disabled={busy || !!plan} onClick={() => void prepare('transfer')}>Transfer Defifa NFT</button> : null}</div>
       </> : null}
     </>}
-    {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+    {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
     {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" aria-label="Try again: receipt verification" onClick={() => void verifyReceipt()}>Try again</button> : null}
     {tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
     {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}

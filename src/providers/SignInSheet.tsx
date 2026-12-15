@@ -184,7 +184,7 @@ export default function SignInSheet({ onClose }: { onClose: () => void }) {
         </>
       ) : null}
 
-      {error ? <p className="mt-3 text-xs text-error-500">{error}</p> : null}
+      {error ? <p className="mt-3 text-xs text-red-700">{error}</p> : null}
 
       {/* Looking without signing in. Folded away by default: it answers a
           different question from the ways in above. */}

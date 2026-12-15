@@ -216,7 +216,7 @@ export function SettlementSection({
   const { deployments: chains, line } = useLinkedDeployments([chainId, projectId], listed)
   return (
     <div className="space-y-5" data-flavor={isRevnet ? 'revnet' : 'custom'}>
-      {line ? <p role="alert" className="text-xs text-error-500">{line}</p> : null}
+      {line ? <p role="alert" className="text-xs text-red-700">{line}</p> : null}
       <CompositionCard chains={chains} />
       <GossipCard chainId={chainId} projectId={projectId} chains={chains} />
       <BridgesCard chains={chains} />

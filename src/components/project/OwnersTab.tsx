@@ -107,7 +107,7 @@ export function OwnersTab({
   const { deployments: chains, line, pending } = useLinkedDeployments([chainId, projectId], listed)
   return (
     <div className="space-y-5">
-      {line ? <p role="alert" className="text-xs text-error-500">{line}</p> : null}
+      {line ? <p role="alert" className="text-xs text-red-700">{line}</p> : null}
       <TokenPanel
         chainId={chainId}
         projectId={projectId}

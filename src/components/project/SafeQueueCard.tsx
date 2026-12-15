@@ -1616,12 +1616,12 @@ export function SafeQueueCard({
                       href={explorerTxUrl(row.chainId, hash)!}
                       target="_blank"
                       rel="noreferrer"
-                      className={failed ? "text-error-600 underline" : "text-bluebs-600 underline"}
+                      className={failed ? "text-red-700 underline" : "text-bluebs-600 underline"}
                     >
                       {status}
                     </a>
                   ) : (
-                    <span className={failed ? "text-error-600" : status === "Executed" ? "text-ink" : "text-smoke-600"}>
+                    <span className={failed ? "text-red-700" : status === "Executed" ? "text-ink" : "text-smoke-600"}>
                       {status}
                     </span>
                   )}

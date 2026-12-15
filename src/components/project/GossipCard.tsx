@@ -693,7 +693,7 @@ function GossipBlock({
 const STATUS_COLOR: Record<Staleness['level'], string> = {
   synced: 'text-emerald-600',
   slight: 'text-amber-600',
-  danger: 'text-red-600',
+  danger: 'text-red-700',
   unknown: 'text-smoke-500',
 }
 

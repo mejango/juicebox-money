@@ -56,7 +56,7 @@ export function ViewAsForm({ onDone }: { onDone: () => void }) {
           autoFocus
           className="input-well h-9 w-full px-3 text-sm"
         />
-        {error ? <p className="mt-1.5 text-xs text-error-500">{error}</p> : null}
+        {error ? <p className="mt-1.5 text-xs text-red-700">{error}</p> : null}
       </div>
       <div className="flex justify-end">
         <button type="submit" disabled={busy} className="btn-secondary h-8 px-4 text-xs disabled:opacity-60">

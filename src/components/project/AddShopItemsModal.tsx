@@ -243,7 +243,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
         <p
           className={`mt-4 rounded-lg px-3.5 py-2.5 text-xs leading-relaxed ${
             phase === 'failed' || phase === 'form'
-              ? 'bg-error-50 text-error-700'
+              ? 'border border-red-300 bg-red-50 text-red-700'
               : 'bg-bluebs-25 text-bluebs-700'
           }`}
           role={phase === 'failed' || phase === 'form' ? 'alert' : 'status'}
