@@ -192,3 +192,5 @@ When a treasury view summarizes multiple deployments, show the selected token’
 For treasury payout and allowance summaries, verify the vertical order within each chain row as well as the order between sections. The chain name, value and full-width recipient table each belong on their own line at desktop and mobile widths.
 
 For a treasury chain row, give the value 8px below the chain and the table 16px below the value. Measure both gaps on desktop and mobile.
+
+When a feed folds more events into one row, cut its pages by rows as drawn, not by the unit that was a row before. Test a page of folded rows; do not lean on "load more" to hide a short page. A selected field added to a cached API response is missing from copies cached before the deploy: check the route's stale window.
