@@ -24,9 +24,7 @@ import {
 export const SHOP_MEDIA_ACCEPT =
   'image/*,video/*,audio/*,application/pdf,text/*,.md,.markdown'
 
-export const MAX_MEDIA_BYTES = JBCENTER_MAX_MEDIA_BYTES
-
-export function mediaAllowed(file: File): boolean {
+function mediaAllowed(file: File): boolean {
   const type = file.type.trim().toLowerCase().split(';')[0]
   if (
     type.startsWith('image/') ||
@@ -41,6 +39,16 @@ export function mediaAllowed(file: File): boolean {
     return /\.(md|markdown|txt)$/i.test(file.name)
   }
   return false
+}
+
+/** Why a chosen file cannot be an item's media, or null when it can. */
+export function mediaProblem(file: File): string | null {
+  if (!file.size) return 'This file is empty. Choose another file.'
+  if (!mediaAllowed(file)) return 'Choose an image, video, audio, PDF, or text file.'
+  if (file.size > JBCENTER_MAX_MEDIA_BYTES) {
+    return `Media must be ${JBCENTER_MAX_MEDIA_BYTES / (1024 * 1024)} MB or smaller.`
+  }
+  return null
 }
 
 /** A friendly tile for non-image media. */

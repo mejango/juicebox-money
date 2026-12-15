@@ -54,7 +54,8 @@ import { loadProjectBatch, projectBatchScope, type ProjectBatch, type ProjectBat
 import { isSafeConnection } from '@/lib/safe-connector'
 import { splitHookProblem } from '@/lib/split-hook-check'
 import { draftSplitRecipient } from '@/lib/split-recipient'
-import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
+import { SHOP_ITEM_DESCRIPTION_MAX, SHOP_ITEM_NAME_MAX } from '@bananapus/nana-sdk-core/v6'
+import { SHOP_MEDIA_ACCEPT, mediaEmoji, mediaProblem, pinItemMedia } from '@/lib/store-items'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { chainName } from '@/lib/urn'
 import { SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
@@ -691,25 +692,12 @@ export function PostCommunityItemModal({
       setMessage(null)
       return
     }
-    if (chosen.size === 0) {
+    const problem = mediaProblem(chosen)
+    if (problem) {
       event.target.value = ''
       setFile(null)
       setPreview(null)
-      setMessage('This file is empty. Choose another file.')
-      return
-    }
-    if (!mediaAllowed(chosen)) {
-      event.target.value = ''
-      setFile(null)
-      setPreview(null)
-      setMessage('Choose an image, video, audio, PDF, or text file.')
-      return
-    }
-    if (chosen.size > MAX_MEDIA_BYTES) {
-      event.target.value = ''
-      setFile(null)
-      setPreview(null)
-      setMessage(`Media must be ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB or smaller.`)
+      setMessage(problem)
       return
     }
     setFile(chosen)
@@ -779,7 +767,7 @@ export function PostCommunityItemModal({
               aria-label="Item name"
               placeholder="Item name"
               value={name}
-              maxLength={80}
+              maxLength={SHOP_ITEM_NAME_MAX}
               onChange={event => { setName(event.target.value); setMessage(null) }}
               disabled={busy}
               className="input-well min-h-[44px] w-full px-3.5 text-sm font-medium placeholder:font-normal disabled:opacity-60"
@@ -839,7 +827,7 @@ export function PostCommunityItemModal({
           aria-label="Short description (optional)"
           placeholder="Short description (optional)"
           value={description}
-          maxLength={500}
+          maxLength={SHOP_ITEM_DESCRIPTION_MAX}
           rows={2}
           onChange={event => setDescription(event.target.value)}
           disabled={busy}
