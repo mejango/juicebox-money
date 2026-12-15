@@ -1804,7 +1804,7 @@ function TierDetailModal({
             {isCommunity && communityRaised > 0n ? (
               <div className="mt-3 rounded-lg border border-smoke-200 bg-white px-3.5 py-2.5">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-smoke-600">
-                  {isRevnet ? 'Contributed to revnet' : 'Contributed to campaign'}
+                  {isRevnet ? 'Generated for revnet' : 'Generated for campaign'}
                 </p>
                 <p className="mt-0.5 font-agrandir text-lg font-medium tabular-nums text-ink">
                   {/* Every paid copy contributes the same net amount. */}
