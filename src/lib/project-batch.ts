@@ -218,13 +218,20 @@ const fromRound = (batch: ProjectBatch, round: number) => batch.rounds.slice(rou
  * The calls one bundle forwards from `round` on: {@link relayGroupOf} over
  * `ahead` (the round's and later rounds' open calls), keeping on each chain
  * only the calls no other open call must run before. A later call never
- * overtakes an earlier one on its chain that goes another way.
+ * overtakes an earlier one on its chain that goes another way, and a call
+ * that carries value never shares its chain's entry.
  */
 async function relayGroupFrom(batch: ProjectBatch, ahead: ProjectBatchCall[], account: Address): Promise<ProjectBatchCall[]> {
   const group = await relayGroupOf(batch, ahead, account)
   const blocked = new Set<number>()
+  const heads = new Map<number, ProjectBatchCall>()
   const ordered = ahead.filter(call => {
-    if (!blocked.has(call.chainId) && group.includes(call)) return true
+    const head = heads.get(call.chainId)
+    // A call that carries value keeps its chain's entry to itself (see RELAYR_BATCH_VALUE_LINE).
+    if (!blocked.has(call.chainId) && group.includes(call) && !(head && ((head.value ?? 0n) > 0n || (call.value ?? 0n) > 0n))) {
+      if (!head) heads.set(call.chainId, call)
+      return true
+    }
     blocked.add(call.chainId)
     return false
   })

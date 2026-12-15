@@ -57,6 +57,7 @@ import {
   relayrBundleRequest,
   relayrDestinationHash,
   relayrDestinationHashes,
+  RELAYR_BATCH_VALUE_LINE,
   relayrForwardEntry,
   relayrForwardRequest,
   relayrForwardRequests,
@@ -1913,6 +1914,10 @@ async function executeRelayrCalls({
   if (calls.some((call, index) => index > 0 && call.chainId !== calls[index - 1].chainId &&
       calls.findIndex(other => other.chainId === call.chainId) < index)) {
     throw new Error('Relayed calls on one chain must be grouped together.')
+  }
+  // The forwarder sends a failed batched call's value to no one: a call that carries value keeps its chain to itself.
+  if (calls.some(call => (call.value ?? 0n) > 0n && calls.filter(other => other.chainId === call.chainId).length > 1)) {
+    throw new Error(RELAYR_BATCH_VALUE_LINE)
   }
   const destinations = calls.map(call => call.chainId)
   const fundingChains = relayrPaymentChains(destinations)

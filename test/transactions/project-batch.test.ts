@@ -260,7 +260,7 @@ describe('durable project batches', () => {
   it('keeps every allocation and relays repeated chain calls in order under one payment', async () => {
     // A wallet on a supported chain reviews the round's tags first: they keep each chain's calls together too.
     mocks.walletChainId = 1
-    const calls = [call(1, 'a'), call(1, 'b'), call(10, 'a'), call(10, 'b')]
+    const calls = [call(1, 'a'), call(1, 'b'), call(10, 'a'), call(10, 'b')].map(item => ({ ...item, value: 0n }))
     expect(projectBatchRounds(calls)).toEqual([['1:a', '10:a'], ['1:b', '10:b']])
     const batch = await run(calls)
     expect(batch.status).toBe('complete')
@@ -271,6 +271,14 @@ describe('durable project batches', () => {
     expect(loadProjectBatch(scope)).toBeNull()
     expect(loadProjectBatch(projectBatchScope(action, 10, 7))).toBeNull()
     expect(batch.calls[0].context).toEqual(calls[0].context)
+  })
+
+  it('keeps calls that carry value in separate rounds on their chain', async () => {
+    const calls = [call(1, 'a'), call(1, 'b'), call(10, 'a')]
+    const batch = await run(calls)
+    expect(batch.status).toBe('complete')
+    expect(mocks.relayr.mock.calls[0][0].calls.map((item: ProjectBatchCall) => item.id)).toEqual(['1:a', '10:a'])
+    expect(batch.completedIds).toHaveLength(3)
   })
 
   it('relays fresh calls across all four Sepolia chains in one saved bundle', async () => {

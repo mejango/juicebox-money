@@ -1889,13 +1889,21 @@ describe('Relayr funding choice and exact execution proof', () => {
       })) }],
     }))
     await declinedPayment(() => runRelayrCalls({
-      calls: [...calls, { ...calls[0], data: '0x5678' }, { chainId: 10, target: TARGET, data: '0x9abc' }], account: ALICE, pendingScope: 'same-chain',
+      calls: [{ ...calls[0], value: 0n }, { ...calls[0], value: 0n, data: '0x5678' }, { chainId: 10, target: TARGET, data: '0x9abc' }], account: ALICE, pendingScope: 'same-chain',
     }))
     expect(mocks.wallet.signTypedData.mock.calls.map(([typed]) => [Number(typed.domain.chainId), typed.message.nonce]))
       .toEqual([[1, 4n], [1, 5n], [10, 4n]])
     expect(posts.at(-1)!.map(entry => [entry.chain, relayrCore.relayrForwardRequests(entry)?.map(request => request.data)]))
       .toEqual([[1, ['0x1234', '0x5678']], [10, ['0x9abc']]])
     expect(loadRelayrPendingSession('same-chain')).toMatchObject({ expectedCount: 2, itemCount: 3, publishedNonces: ['4', '5', '4'] })
+  })
+
+  it('signs nothing for same-chain calls when one carries value', async () => {
+    await expect(runRelayrCalls({
+      calls: [...calls, { ...calls[0], data: '0x5678', value: 1n }], account: ALICE, pendingScope: 'same-chain-value',
+    })).rejects.toThrow(/native token/i)
+    expect(mocks.wallet.signTypedData).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('refuses a chain whose calls are not grouped together', async () => {
