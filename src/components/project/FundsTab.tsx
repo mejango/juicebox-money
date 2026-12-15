@@ -972,6 +972,7 @@ function FundsTxFlow({
   const dialog = review || quoting ? (
     <TxProgress
       receiptPending={tx.receiptPending}
+      receiptUrl={txUrl}
       open
       preparing={!review}
       onClose={closeReview}
@@ -1018,23 +1019,6 @@ function FundsTxFlow({
           'Checking what you can withdraw…'
         ) : tx.notice ? (
           tx.notice
-        ) : tx.phase === 'receipt' ? (
-          <>
-            Waiting for confirmation
-            {txUrl ? (
-              <>
-                {' — '}
-                <a
-                  href={txUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  view transaction
-                </a>
-              </>
-            ) : null}
-          </>
         ) : undefined
       }
       error={tx.error}

@@ -755,6 +755,7 @@ function MoveFlow({
 
       <TxProgress
         receiptPending={tx.receiptPending}
+        receiptUrl={txUrl}
         open={dialogOpen}
         preparing={preparing}
         onClose={() => {
@@ -777,18 +778,6 @@ function MoveFlow({
             'Checking the route and your balances…'
           ) : tx.notice ? (
             tx.notice
-          ) : tx.phase === 'receipt' && txUrl ? (
-            <>
-              Waiting for confirmation —{' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2"
-              >
-                view transaction
-              </a>
-            </>
           ) : null
         }
         error={flowError ?? tx.error}

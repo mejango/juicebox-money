@@ -59,6 +59,7 @@ export function TxProgress({
   relayrProgress,
   hideSteps = false,
   receiptPending = false,
+  receiptUrl,
   start,
   startKey,
   next,
@@ -85,6 +86,8 @@ export function TxProgress({
   hideSteps?: boolean
   /** A submitted onchain transaction is actively being confirmed. */
   receiptPending?: boolean
+  /** Where to view the submitted transaction while it confirms. */
+  receiptUrl?: string | null
   /** Starts the action once it is open and prepared; its review is the one confirmation. */
   start?: () => void
   /** A multi-step action's current step: a new key starts that step's review once it is ready. */
@@ -103,7 +106,11 @@ export function TxProgress({
   error?: ReactNode
 }) {
   const confirming = receiptPending && !relayrProgress && !complete && !error
-  const status = suppliedStatus ?? (confirming ? RECEIPT_PENDING_LINE : null)
+  const status = suppliedStatus ?? (confirming
+    ? receiptUrl
+      ? <>{RECEIPT_PENDING_LINE} <a href={receiptUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">View transaction</a></>
+      : RECEIPT_PENDING_LINE
+    : null)
   const titleId = useId()
   // Inside a ModalShell already, the confirm replaces that card's content in
   // place: one scrim, one card, and closing brings the form back.

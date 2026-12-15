@@ -265,8 +265,7 @@ export function BurnTokensFlow({
           status={
             !plan
               ? 'Reading your balance and the controller…'
-              : (tx.notice ??
-                (tx.phase === 'receipt' ? 'Waiting for confirmation…' : undefined))
+              : tx.notice
           }
           error={error ?? tx.error}
           start={() => void burn()}

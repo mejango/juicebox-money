@@ -1109,7 +1109,7 @@ function EditSplitsModal({
             <TxProgress
               open
               preparing={!plan}
-              title={success ? feedback.queued ? 'Multisig action recorded' : 'Splits saved' : 'Confirm splits'}
+              title={success ? feedback.queued ? 'Proposed to Safe' : 'Splits saved' : 'Confirm splits'}
               rows={reviewRows}
               steps={destinationSteps(plan?.destinations ?? [], `Edit ${title}`)}
               receiptPending={busy && feedback.receiptPending}

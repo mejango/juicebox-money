@@ -525,7 +525,7 @@ describe('metadata editor per-chain review and recovery', () => {
     })
     const renderer = await renderEditor(ROWS)
     await saveAndReadPin(renderer)
-    expect(renderer.root.findByType('h2').children).toEqual(['Multisig action recorded'])
+    expect(renderer.root.findByType('h2').children).toEqual(['Proposed to Safe'])
     await act(async () => renderer.unmount())
   })
 

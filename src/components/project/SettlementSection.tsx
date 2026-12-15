@@ -812,6 +812,7 @@ function MovementGroup({
 
       <TxProgress
         receiptPending={tx.receiptPending}
+        receiptUrl={txUrl}
         open={open}
         onClose={() => {
           setOpen(false)
@@ -834,18 +835,6 @@ function MovementGroup({
         status={
           tx.notice ? (
             tx.notice
-          ) : tx.phase === 'receipt' && txUrl ? (
-            <>
-              Waiting for confirmation —{' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2"
-              >
-                view transaction
-              </a>
-            </>
           ) : null
         }
         error={flowError ?? tx.error}
@@ -971,6 +960,7 @@ function ClaimButton({
       ) : null}
       <TxProgress
         receiptPending={tx.receiptPending}
+        receiptUrl={txUrl}
         open={open}
         onClose={() => {
           setOpen(false)
@@ -993,18 +983,6 @@ function ClaimButton({
         status={
           tx.notice ? (
             tx.notice
-          ) : tx.phase === 'receipt' && txUrl ? (
-            <>
-              Waiting for confirmation —{' '}
-              <a
-                href={txUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2"
-              >
-                view transaction
-              </a>
-            </>
           ) : null
         }
         error={flowError ?? tx.error}

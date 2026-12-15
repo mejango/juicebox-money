@@ -1147,7 +1147,7 @@ export function MetadataEditor({
       {reviewed ? (
         <TxProgress
           open
-          title={done ? feedback.queued ? 'Multisig action recorded' : 'Project metadata updated' : 'Confirm project metadata'}
+          title={done ? feedback.queued ? 'Proposed to Safe' : 'Project metadata updated' : 'Confirm project metadata'}
           rows={frozen?.rows ?? []}
           steps={destinationSteps(frozen?.destinations ?? [], 'Set project metadata')}
           receiptPending={busy && feedback.receiptPending}
@@ -1463,7 +1463,7 @@ export function TokenEditor({
         <TxProgress
           open
           title={state.status === 'done'
-            ? hasUnexecutedSafeCall(state.result) ? 'Multisig action recorded' : review.completed
+            ? hasUnexecutedSafeCall(state.result) ? 'Proposed to Safe' : review.completed
             : `Confirm ${review.subject}`}
           rows={review.rows}
           steps={review.calls.map(call => ({

@@ -703,6 +703,7 @@ export function CashOutPanel({
   const confirmDialog = plan ? (
     <TxProgress
       receiptPending={tx.receiptPending}
+      receiptUrl={txUrl}
       open
       title={
         success
@@ -722,18 +723,6 @@ export function CashOutPanel({
         approvalOnly ? 'Approval confirmed. Continue to the sale.'
         : tx.notice ? (
           tx.notice
-        ) : tx.phase === 'receipt' && txUrl ? (
-          <>
-            Waiting for confirmation —{' '}
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              view transaction
-            </a>
-          </>
         ) : null
       }
       error={errorMsg ?? tx.error}

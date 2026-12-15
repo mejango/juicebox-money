@@ -203,7 +203,7 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
 
   it.each([
     ['executed', 'ERC-20 deployed', 'ERC-20 deployed on 1 chain.'],
-    ['queued', 'Multisig action recorded', '1 queued'],
+    ['queued', 'Proposed to Safe', '1 queued'],
   ])('reviews deployment alone with the existing token chain deselected and the Safe action %s', async (status, heading, outcome) => {
     mocks.read.mockResolvedValue(OTHER)
     mocks.run.mockResolvedValue({ safeResults: [{ status }] })
@@ -231,7 +231,7 @@ describe('owner actions whose saved Relayr session can only be discarded', () =>
     await render(<TokenEditor rows={rows} fallbackName="Project" onCancel={vi.fn()} onDone={vi.fn()} />)
     await click('Edit token metadata')
     await click('Confirm dialog')
-    expect(text(renderer!.root.findByType('h2'))).toBe('Multisig action recorded')
+    expect(text(renderer!.root.findByType('h2'))).toBe('Proposed to Safe')
     expect(text(renderer!.root)).toContain('1 queued | 1 executed')
     expect(text(renderer!.root)).not.toContain('updated on 2 chains')
   })

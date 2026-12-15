@@ -1784,7 +1784,7 @@ function RulesetEditorForm({
       {review ? (
         <TxProgress
           open
-          title={success ? feedback.queued ? "Multisig action recorded" : "Rules queued" : "Confirm new rules"}
+          title={success ? feedback.queued ? "Proposed to Safe" : "Rules queued" : "Confirm new rules"}
           rows={reviewRows}
           steps={destinationSteps(review.destinations, "Queue new rules")}
           receiptPending={busy && feedback.receiptPending}
