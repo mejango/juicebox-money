@@ -145,7 +145,7 @@ beforeEach(() => {
   })
   mocks.identity.mockResolvedValue({ kind: 'eoa' })
   mocks.permissions.mockResolvedValue(false)
-  mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [] })
+  mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [], createdAt: Date.now() })
   mocks.resume.mockResolvedValue({ records: [] })
   for (const chainId of [1, 8453, 11155111, 11155420, 84532, 421614] as const) {
     live.set(chainId, snapshot(chainId))
@@ -546,6 +546,15 @@ describe('split replacement recovery', () => {
   it('never offers Discard while the saved signature could still run', async () => {
     const { renderer } = await mountSaved()
     expect(renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))).toEqual(['"Resume"'])
+  })
+
+  it('starts over once signatures that were never paid for expired', async () => {
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [], createdAt: 1 })
+    const { renderer } = await mountSaved()
+    mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
+    await act(async () => { await renderer.root.findAllByType('button').find(button => button.props.children === 'Start over')!.props.onClick() })
+    expect(mocks.discard).toHaveBeenCalledOnce()
+    expect(storage.size).toBe(0)
   })
 
   it('reloads the exact unpaid review from either project and validates every original call', async () => {

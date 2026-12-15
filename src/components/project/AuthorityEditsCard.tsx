@@ -61,6 +61,7 @@ import {
 import { fence, type TabLocks } from '@/lib/tab-locks'
 import { loadRelayrPendingSession, relayrCallsScope } from '@/lib/relayr'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
+import { RelayrStartOver } from '@/components/StartOver'
 import { useAuthorityFeedback } from '@/hooks/useAuthorityFeedback'
 import { SavedAuthorityProgress, destinationSteps } from './SavedAuthorityProgress'
 import { useAuthorityRun } from '@/hooks/useAuthorityRun'
@@ -1165,6 +1166,7 @@ export function MetadataEditor({
           {!done && !feedback.relayrProgress ? <SavedAuthorityProgress session={discardSession} stopped={!busy} /> : null}
           {/* Its retry stays beside Discard: the recheck refuses calls that ran, and a paid bundle that ran completes. */}
           {discardable && frozen ? <RelayrDiscard scope={frozen.scope} reason={discardable} paymentUnmatched={discardSession?.paymentUnmatched} onDiscarded={discarded} /> : null}
+          {frozen && !done ? <RelayrStartOver scope={frozen.scope} hidden={busy} onDone={() => void closeReview()} /> : null}
         </TxProgress>
       ) : null}
     </div>

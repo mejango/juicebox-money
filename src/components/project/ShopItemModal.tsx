@@ -13,6 +13,7 @@ import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { useWallet } from '@/hooks/useWallet'
 import { clientFor } from '@/lib/authority'
 import { shortError } from '@/lib/errors'
@@ -67,7 +68,8 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
   const [phase, setPhase] = useState<'form' | 'checking' | 'pinning' | 'writing' | 'done'>('form')
   const [message, setMessage] = useState<string | null>(null)
   // Discard abandons the saved batch, so the update is reviewed again from live state (ruling R114 (f)).
-  const discard = useRelayrDiscard(() => setMessage(null), () => { setBatch(null); setPlan(null); setPhase('form') })
+  const startOver = () => { setMessage(null); setBatch(null); setPlan(null); setPhase('form') }
+  const discard = useRelayrDiscard(() => setMessage(null), startOver)
   const pinnedRef = useRef<Hex | null>(null)
   const busy = ['checking', 'pinning', 'writing'].includes(phase)
   const chainTargets = useMemo(() => (targets ?? []).filter(target => target.hook && !target.error), [targets])
@@ -389,6 +391,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         >
           <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}
+        <ProjectBatchStartOver batch={batch} hidden={busy || discard.active} onDone={startOver} />
         </TxProgress>
       ) : null}
     </ModalShell>

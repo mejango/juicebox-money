@@ -9,6 +9,7 @@ import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
 import { formatRemainingLimit, formatTokenAmount, truncateAddress } from '@/lib/format'
@@ -90,7 +91,8 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
   // What each confirmed reserved distribution sent, by chain.
   const [distributed, setDistributed] = useState<Record<number, bigint>>({})
   // Discard abandons the saved batch, so the distributions are reviewed again from live state (ruling R114 (f)).
-  const discard = useRelayrDiscard(() => setError(null), () => { setBatch(null); setReview(null); setReviewAccount(null); setStatus(null) })
+  const startOver = () => { setError(null); setBatch(null); setReview(null); setReviewAccount(null); setStatus(null) }
+  const discard = useRelayrDiscard(() => setError(null), startOver)
   useEffect(() => {
     const saved = loadProjectBatch(scope)
     setBatch(saved?.status === 'pending' ? saved : null)
@@ -286,6 +288,7 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
       title: complete ? chainName(item.chainId) : `${title} on ${chainName(item.chainId)}`,
       ...(batch?.completedIds?.includes(batch.calls[index].id) ? { state: 'complete' as const, status: 'Confirmed' } : {}),
     }))} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Try again', onClick: () => void submit(), disabled: discard.active } : null}><ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
-        {discard.element}</TxProgress> : null}
+        {discard.element}
+        <ProjectBatchStartOver batch={batch} hidden={busy || discard.active} onDone={startOver} /></TxProgress> : null}
   </div>
 }

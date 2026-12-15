@@ -199,6 +199,7 @@ vi.mock('@/lib/project-draft-export', () => ({
 vi.mock('@/lib/project-batch', () => ({
   projectBatchScope: (action: string, chain: number, project: number) => `${action}:${chain}:${project}`,
   loadProjectBatch: () => null,
+  projectBatchStartOver: () => null, startOverProjectBatch: vi.fn(),
   runProjectBatch: mocks.runProjectBatch,
 }))
 vi.mock('@/lib/project-token-batch', () => ({

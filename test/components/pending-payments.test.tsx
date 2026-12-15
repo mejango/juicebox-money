@@ -59,6 +59,7 @@ vi.mock('@/lib/project-batch', () => ({
   runProjectBatch: mocks.run,
   loadProjectBatch: mocks.loadExact,
   isReplaceableProjectBatch: mocks.draft,
+  projectBatchStartOver: () => null, startOverProjectBatch: vi.fn(),
   projectBatchRecoveryReason: () => 'A saved attempt needs recovery.',
   recheckProjectBatch: mocks.recheckBatch,
 }))

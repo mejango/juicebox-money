@@ -11,6 +11,7 @@ import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { StoreEditor, itemOk, newDraftItem, type DraftItem, type StoreCategory } from '@/components/create/StoreEditor'
 import { useWallet } from '@/hooks/useWallet'
 import { shortError } from '@/lib/errors'
@@ -49,7 +50,8 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
   const [phase, setPhase] = useState<'form' | 'checking' | 'review' | 'pinning' | 'writing' | 'failed' | 'done'>('form')
   const [message, setMessage] = useState<string | null>(null)
   // Discard abandons the saved batch, so the items are reviewed again from live state (ruling R114 (f)).
-  const discard = useRelayrDiscard(() => setMessage(null), () => { setBatch(null); setReview(null); setPhase('form') })
+  const startOver = () => { setMessage(null); setBatch(null); setReview(null); setPhase('form') }
+  const discard = useRelayrDiscard(() => setMessage(null), startOver)
   const pinnedRef = useRef<PinnedStoreItemDraft[] | null>(null)
   const busy = phase === 'checking' || phase === 'pinning' || phase === 'writing'
   const hasSubmittedTransactions = !!batch
@@ -310,6 +312,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
         >
           <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}
+        <ProjectBatchStartOver batch={batch} hidden={busy || discard.active} onDone={startOver} />
         </TxProgress>
       ) : null}
     </ModalShell>

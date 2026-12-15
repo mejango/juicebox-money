@@ -211,6 +211,30 @@ describe('CommunitySettingsModal & CommunityShopSection', () => {
     expect(call.calls.map(item => item.id)).toEqual(['grant:1:13', 'criteria:1:13'])
   })
 
+  it('starts a saved settings update over when nothing was signed, and opens the form again', async () => {
+    const target = '0x2222222222222222222222222222222222222222' as Address
+    const saved = { version: 1, id: 'left', scope: 'community-settings:1:13', action: 'community-settings', account: OWNER, title: 'Open community items',
+      status: 'pending', completedIds: [], rounds: [['criteria:1:13']], submissions: {}, relayrRounds: [0], relayrCallIds: { 0: ['criteria:1:13'] },
+      calls: [{ id: 'criteria:1:13', chainId: 1, projectId: 13, authority: OWNER, target, data: '0x1234', label: 'Open community items', context: { kind: 'open' } }] }
+    window.localStorage.setItem('jb-project-batch:v1:journal:left', JSON.stringify(saved))
+    window.localStorage.setItem('jb-project-batch:v1:alias:community-settings:1:13', 'left')
+    const status: CommunityStatus = { owner: OWNER, publisherAllowed: true, configured: false, open: false, minimumPrice: 0n,
+      minimumTotalSupply: 0, maximumTotalSupply: 0, maximumSplitPercent: 0, viewerCanConfigure: true, viewerCanGrant: true }
+    await act(async () => {
+      root = createRoot(host)
+      root.render(<QueryClientProvider client={queries}><CommunitySettingsModal shop={SHOP} status={status} isRevnet={false} onClose={() => {}} /></QueryClientProvider>)
+    })
+    const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent === label)
+    expect(button('Resume saved update')).toBeTruthy()
+    expect(host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.disabled).toBe(true)
+    await act(async () => { button('Start over')!.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(button('Start over')).toBeUndefined()
+    expect(button('Turn on')).toBeTruthy()
+    expect(host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.disabled).toBe(false)
+    expect(mocks.batchRun).not.toHaveBeenCalled()
+    window.localStorage.clear()
+  })
+
   it('uses one-action progress wording when the publisher is already granted', async () => {
     const status: CommunityStatus = {
       owner: OWNER,

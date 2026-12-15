@@ -21,7 +21,7 @@ import {
   waitForSafeExecutionHash,
 } from '@/lib/safe-connector'
 import {
-  hasRelayrPendingEvidence, loadRelayrPendingSession, MAX_RELAYR_SESSION_ENTRIES, MAX_RELAYR_SESSION_ENTRY_DATA_BYTES, relayrForwardGas, relayrTargetSupportsForwarder,
+  discardRelayrSession, hasRelayrPendingEvidence, loadRelayrPendingSession, MAX_RELAYR_SESSION_ENTRIES, MAX_RELAYR_SESSION_ENTRY_DATA_BYTES, relayrForwardGas, relayrTargetSupportsForwarder, relayrUnpaidUntil,
   runRelayrCalls, withRelayrScopeLock, type RelayrPendingSession, type RelayrProgress, type RelayrStepProgress,
 } from '@/lib/relayr'
 import { isDefiniteWalletRejection, writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
@@ -249,10 +249,13 @@ async function relayGroupFrom(batch: ProjectBatch, ahead: ProjectBatchCall[], ac
 /** A round the batch review showed as one Relayr round: its scope, the chain its fee bound is on, and its calls. */
 type RelayedRound = { round: string; chainId: number; ids: string[]; raw: boolean }
 
-/** No relay session or journal entry shows that anything left this browser. */
+/**
+ * No relay session or publication marker shows that anything left this browser.
+ * `relayrRounds` and `relayrCallIds` only plan a round: they are saved before its
+ * first signature, and its session is saved before anything is posted.
+ */
 function withoutRelayEvidence(batch: ProjectBatch): boolean {
-  return (batch.relayrPublished?.length ?? 0) === 0 && batch.relayrRounds.length === 0 &&
-    Object.keys(batch.relayrCallIds ?? {}).length === 0 &&
+  return (batch.relayrPublished?.length ?? 0) === 0 &&
     batch.rounds.every((_round, index) => !hasRelayrPendingEvidence(relayrScopeOf(batch, index)) &&
       !loadRawRelayrSession(relayrScopeOf(batch, index)))
 }
@@ -279,6 +282,48 @@ export function isReplaceableProjectBatch(batch: ProjectBatch): boolean {
       attempts.length > 0 && attempts.every(attempt => attempt.kind === 'direct' && !attempt.hash) &&
       withoutRelayEvidence(batch)
   } catch { return false }
+}
+
+/**
+ * Whether a saved batch can be dropped for a fresh review: `ready` when nothing
+ * of it can still run, or `until` (milliseconds) when only signatures that were
+ * never paid for hold it. Null while an outcome is unknown: resuming it decides.
+ * Completed calls stay done, and a fresh review reads live state.
+ */
+export function projectBatchStartOver(batch: ProjectBatch, nowMs = Date.now()): 'ready' | { until: number } | null {
+  const done = (id: string) => batch.completedIds.includes(id)
+  if (batch.status !== 'pending' || batch.abandoned || !Object.keys(batch.submissions).every(done)) return null
+  try {
+    let until = 0
+    for (let round = 0; round < batch.rounds.length; round++) {
+      const scope = relayrScopeOf(batch, round)
+      if (loadRawRelayrSession(scope)) return null
+      if (hasRelayrPendingEvidence(scope)) {
+        const session = loadRelayrPendingSession(scope)
+        const expires = session && (session.discardable ? nowMs : relayrUnpaidUntil(session))
+        if (!expires) return null
+        until = Math.max(until, expires)
+      } else if (batch.relayrPublished?.includes(round) && !(batch.relayrCallIds?.[String(round)] ?? batch.rounds[round]).every(done)) return null
+    }
+    return until > nowMs ? { until } : 'ready'
+  } catch { return null }
+}
+
+/** Drop a saved batch that {@link projectBatchStartOver} clears, decided again under its locks. */
+export async function startOverProjectBatch(scope: string, expectedId: string): Promise<void> {
+  const original = readBatch(scope)
+  // Finished or replaced in another tab: nothing is left to drop.
+  if (original?.id !== expectedId) return
+  return locked(aliases(original), async locks => {
+    const batch = readBatch(scope)
+    if (batch?.id !== expectedId || batch.status !== 'pending' || batch.abandoned) return
+    if (projectBatchStartOver(batch) !== 'ready') throw new Error('Part of this action may still go through. Resume it to check.')
+    for (let round = 0; round < batch.rounds.length; round++) {
+      if (hasRelayrPendingEvidence(relayrScopeOf(batch, round))) await discardRelayrSession(relayrScopeOf(batch, round))
+    }
+    batch.abandoned = true
+    await fence(locks, persist)(batch)
+  })
 }
 
 /** Explain persisted evidence, never infer unpaid status from a zero completion count. */

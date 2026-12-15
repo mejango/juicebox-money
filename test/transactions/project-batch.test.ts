@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   walletChainId: undefined as number | undefined,
   safe: false,
   relayr: vi.fn(), rawRelayr: vi.fn(), authority: vi.fn(), identity: vi.fn(), review: vi.fn(), waitForExecution: vi.fn(),
-  releaseRaw: vi.fn(), reportedExecution: vi.fn(), beforeLock: vi.fn(),
+  releaseRaw: vi.fn(), discard: vi.fn(), reportedExecution: vi.fn(), beforeLock: vi.fn(),
   client: { getTransaction: vi.fn(), getTransactionReceipt: vi.fn(), getBlock: vi.fn(),
     getBlockNumber: vi.fn(), getLogs: vi.fn() },
   pending: new Map<string, unknown>(),
@@ -39,6 +39,8 @@ vi.mock('@/lib/relayr', () => ({
   hasRelayrPendingEvidence: (scope: string) => mocks.pending.has(scope) || window.localStorage.getItem(`jb-relayr-pending-v1:${scope}`) !== null,
   loadRelayrPendingSession: (scope: string) => mocks.pending.get(scope) ?? null,
   relayrForwardGas: () => 500_000n,
+  discardRelayrSession: mocks.discard,
+  relayrUnpaidUntil: (session: { paymentStatus?: string; until?: number }) => session.paymentStatus === 'unpaid' ? session.until ?? null : null,
   MAX_RELAYR_SESSION_ENTRIES: 16,
   MAX_RELAYR_SESSION_ENTRY_DATA_BYTES: 16_384,
   relayrTargetSupportsForwarder: async () => true,
@@ -54,7 +56,7 @@ vi.mock('@/lib/raw-relayr', () => ({
 import { RawQuoteNotObtainedError } from '@/lib/raw-relayr-lifecycle'
 import { writeIntentKey } from '@bananapus/nana-sdk-core/review'
 import { savedAttempts, writeHolds } from '@/lib/write-holds'
-import { projectBatchFees, projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, runProjectBatch,
+import { projectBatchFees, projectBatchRecoveryReason, recheckProjectBatch, isProjectBatchDraft, isReplaceableProjectBatch, loadProjectBatch, loadProjectBatches, projectBatchRounds, projectBatchScope, projectBatchStartOver, runProjectBatch, startOverProjectBatch,
   type ProjectBatch, type ProjectBatchCall } from '@/lib/project-batch'
 
 /** A flow that never ends, for runs whose signal is not under test. */
@@ -1026,6 +1028,7 @@ describe('untouched draft replacement', () => {
   }
   it('releases only a raw quote proven expired and unfunded under the batch and raw locks', async () => {
     const draft = seed({ relayrRounds: [0], relayrCallIds: { '0': [call().id] } })
+    mocks.rawPending.set('project-batch:draft:0', { phase: 'quoted' })
     mocks.releaseRaw.mockResolvedValue(true)
     expect(await recheckProjectBatch(scope, draft.id)).toBe(true)
     expect(loadProjectBatch(scope)).toBeNull()
@@ -1061,9 +1064,7 @@ describe('untouched draft replacement', () => {
     { submissions: { [call().id]: { kind: 'direct' as const } } },
     { submissions: { [call().id]: { kind: 'safe' as const, hash: HASH } } },
     { completedIds: [call().id] },
-    { relayrRounds: [0] },
     { relayrPublished: [0] },
-    { relayrCallIds: { '0': [call().id] } },
   ])('preserves potentially exposed journals despite zero or few receipts: %j', async changes => {
     const draft = seed(changes)
     expect(isProjectBatchDraft(draft)).toBe(false)
@@ -1104,6 +1105,71 @@ describe('untouched draft replacement', () => {
   })
 })
 
+describe('starting a saved batch over', () => {
+  const two = () => [call(1, 'a'), call(10, 'b')]
+  const journal = (id: string) => JSON.parse(window.localStorage.getItem(`jb-project-batch:v1:journal:${id}`)!)
+  /** A run whose wallet left `session` (or nothing) behind when it stopped. */
+  async function stopped(session?: Record<string, unknown>) {
+    mocks.relayr.mockImplementation(async options => {
+      if (session) mocks.pending.set(options.pendingScope, session)
+      throw new Error('User rejected the request.')
+    })
+    await expect(run(two())).rejects.toThrow('User rejected')
+    return loadProjectBatch(scope)
+  }
+
+  it('leaves nothing saved when the first signature is declined, so edited calls are reviewed at once', async () => {
+    expect(await stopped()).toBeNull()
+    mocks.review.mockRejectedValueOnce(new Error('stop at review'))
+    await expect(run([{ ...call(1, 'a'), data: '0x9999' }, call(10, 'b')])).rejects.toThrow('stop at review')
+    expect(mocks.review).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops a batch left behind by a page closed before its first signature', async () => {
+    const left = { version: 1, id: 'left', scope, action, account: ACCOUNT, title: 'Left', status: 'pending',
+      calls: [{ ...call(), value: undefined, context: undefined }], completedIds: [], rounds: [[call().id]], submissions: {},
+      relayrRounds: [0], relayrCallIds: { 0: [call().id] } }
+    window.localStorage.setItem('jb-project-batch:v1:journal:left', JSON.stringify(left))
+    window.localStorage.setItem(`jb-project-batch:v1:alias:${scope}`, 'left')
+    expect(projectBatchStartOver(loadProjectBatch(scope)!)).toBe('ready')
+    await startOverProjectBatch(scope, 'left')
+    expect(loadProjectBatch(scope)).toBeNull()
+    expect(journal('left').abandoned).toBe(true)
+    // A second click, or another tab, finds nothing to drop.
+    await startOverProjectBatch(scope, 'left')
+  })
+
+  it('waits for signatures that were never paid for to expire, then discards them with the batch', async () => {
+    const until = Date.now() + 60_000
+    const batch = (await stopped({ paymentStatus: 'unpaid', until }))!
+    expect(projectBatchStartOver(batch)).toEqual({ until })
+    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('may still go through')
+    expect(mocks.discard).not.toHaveBeenCalled()
+    mocks.pending.set(`project-batch:${batch.id}:0`, { paymentStatus: 'unpaid', until: 1 })
+    mocks.discard.mockRejectedValueOnce(new Error('still expiring'))
+    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('still expiring')
+    expect(loadProjectBatch(scope)?.id).toBe(batch.id)
+    mocks.discard.mockImplementation(async key => { mocks.pending.delete(key) })
+    await startOverProjectBatch(scope, batch.id)
+    expect(loadProjectBatch(scope)).toBeNull()
+  })
+
+  it.each(['sending', 'submitted', 'confirmed', 'reverted'])('never offers it while a payment is %s', async paymentStatus => {
+    const batch = (await stopped({ paymentStatus }))!
+    expect(projectBatchStartOver(batch)).toBeNull()
+    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('may still go through')
+    expect(loadProjectBatch(scope)?.id).toBe(batch.id)
+  })
+
+  it('keeps an unproven wallet send, and lets go of the rest once every sent call is proven', async () => {
+    const batch = (await stopped({ paymentStatus: 'unpaid', until: 1 }))!
+    mocks.pending.clear()
+    const sent = { ...batch, relayrPublished: [], submissions: { [batch.calls[0].id]: { kind: 'direct' as const, hash: HASH } } }
+    expect(projectBatchStartOver(sent)).toBeNull()
+    expect(projectBatchStartOver({ ...sent, completedIds: [batch.calls[0].id] })).toBe('ready')
+  })
+})
+
 describe('routing attempts that must not strand the user', () => {
   const routing = (suffix = 'a') => ({ ...call(1, suffix), value: 0n, relayr: 'permissionless' as const })
   function seed(overrides: Partial<ProjectBatch> = {}) {
@@ -1132,6 +1198,7 @@ describe('routing attempts that must not strand the user', () => {
     ['a paid bundle is saved', { submissions: { [routing().id]: { kind: 'direct' as const } }, relayrRounds: [0] }],
   ])('keeps holding when %s', async (_name, changes) => {
     const draft = seed(changes)
+    if ('relayrRounds' in changes) mocks.pending.set('project-batch:hashless:0', { paymentStatus: 'submitted' })
     expect(isReplaceableProjectBatch(draft)).toBe(false)
     await expect(run([routing()], { replaceDraft: { scope, id: draft.id } })).rejects.toThrow('may already be underway')
   })

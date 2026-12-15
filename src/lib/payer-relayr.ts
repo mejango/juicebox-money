@@ -17,8 +17,8 @@ import { SAFE_EXEC_ABI, safeExecutionResult } from '@/lib/safe-service-config'
 import { isSafeExecutionSuccessLog } from '@/lib/safe'
 import { withRelayrScopeLock, type RelayrProgress } from '@/lib/relayr'
 import { fence, type TabLocks } from '@/lib/tab-locks'
-import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSentPaymentsSnapshot, relayrSupportsChains, type RelayrEntry, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
-import { isRawRelayrPhase, runRawRelayrLifecycle, type RawRelayrState, type RawRelayrPhase } from '@/lib/raw-relayr-lifecycle'
+import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSentPaymentsSnapshot, relayrQuotedOptions, relayrSupportsChains, type RelayrEntry, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
+import { isExpiredUnfundedRawQuote, isRawRelayrPhase, runRawRelayrLifecycle, type RawRelayrState, type RawRelayrPhase } from '@/lib/raw-relayr-lifecycle'
 
 const PREFIX = 'jb-payer-deploy-v1:'
 const MAX_JOURNAL_BYTES = 100_000
@@ -60,7 +60,7 @@ export type PayerDeploymentSession = {
   version: 1
   id: string
   archived?: boolean
-  /** The SDK retired its saved send (the user's check or exit): archived unresolved, so a new review may replace it. */
+  /** The SDK retired its saved send (the user's check or exit), or the user started over: archived unresolved, so a new review may replace it. */
   retired?: true
   scope: string
   account: Address
@@ -676,6 +676,42 @@ export async function runPayerDeployments(review: PayerDeploymentSession, onUpda
     session.phase = 'complete'
     await persist()
     return session
+  })
+}
+
+/**
+ * Whether a saved attempt can be dropped for a fresh review: now, once its
+ * unpaid quote's payment deadline passes, or not (null). Nothing of it may have
+ * reached a wallet unresolved or been paid. A quote is released only once its
+ * deadlines are past at a finalized block and Relayr reports it unpaid (R104),
+ * and an attempt whose quote response was lost is kept: another bundle could
+ * deploy duplicate addresses. Deployed addresses stay deployed.
+ */
+export function payerStartOver(session: PayerDeploymentSession): 'ready' | { until: number } | null {
+  if (session.archived || session.payments?.length || session.paymentHash ||
+      !session.outcomes.every(outcome => ['ready', 'failed', 'verified'].includes(outcome.state))) return null
+  if (session.phase === 'reviewed') return 'ready'
+  if (session.phase !== 'quoted' || !session.quote) return null
+  const deadlines = relayrQuotedOptions(session.quote, chainsOf(session)).map(({ details }) => Number(details.deadline) * 1_000)
+  if (!deadlines.length) return null
+  const until = Math.max(...deadlines)
+  return until > Date.now() ? { until } : 'ready'
+}
+
+const chainsOf = (session: PayerDeploymentSession) => session.calls.map(call => call.chainId)
+
+/** Drop an attempt {@link payerStartOver} clears, decided again under its locks. */
+export async function startOverPayerDeployment(expectedId: string): Promise<void> {
+  const displayed = readJournal(expectedId)
+  if (!displayed) return
+  return locked(aliases(displayed), async locks => {
+    const session = readJournal(expectedId)
+    if (!session || session.archived) return
+    if (payerStartOver(session) !== 'ready') throw new Error('Part of this deployment may still go through. Resume it to check.')
+    if (session.phase === 'quoted' && !await isExpiredUnfundedRawQuote(session, chainsOf(session))) {
+      throw new Error('The quote is still expiring. Try again in a few minutes.')
+    }
+    await fence(locks, save)({ ...session, archived: true, retired: true }, true)
   })
 }
 

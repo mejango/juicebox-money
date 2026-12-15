@@ -9,6 +9,7 @@ import { formatUnits, isAddressEqual, type Address } from 'viem'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { useWallet } from '@/hooks/useWallet'
 import { chainName } from '@/lib/urn'
 import { getProjectsByRefs } from '@/lib/bendystraw'
@@ -56,7 +57,8 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
   const recovery = saved && !isReplaceableProjectBatch(saved) ? saved : null
   const [error, setError] = useState<string | null>(null)
   // Discard abandons the saved batch, so the payments are reviewed again from live state (ruling R114 (f)).
-  const discard = useRelayrDiscard(() => setError(null), () => { setOpen(false); setCalls(null); setSaved(null) })
+  const startOver = () => { setError(null); setOpen(false); setCalls(null); setSaved(null); setSavedSelection(null) }
+  const discard = useRelayrDiscard(() => setError(null), startOver)
   const [status, setStatus] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<Record<string, string>>({})
   const [attempts, setAttempts] = useState<Record<string, RawAttempt>>({})
@@ -281,6 +283,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       {needsReview && !complete && !busy ? <button type="button" className="btn-secondary min-h-[40px] px-3 text-sm" onClick={() => { setOpen(false); discard.reset(); begin(available) }}>Review again</button> : null}
       <ProjectBatchTransactions active={!!batchRun.progress} batch={complete ? batchRun.finished : savedSelection} />
       {discard.element}
+      <ProjectBatchStartOver batch={savedSelection} hidden={busy || complete || discard.active} onDone={startOver} />
     </TxProgress>
   </section>
 }

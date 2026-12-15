@@ -19,6 +19,7 @@ vi.mock('@/lib/authority', () => ({ toggleInSet: (set: Set<number>, value: numbe
 } }))
 vi.mock('@/lib/project-batch', () => ({
   projectBatchScope: () => 'claim-test-scope', loadProjectBatch: () => mocks.saved, runProjectBatch: mocks.run,
+  projectBatchStartOver: () => null, startOverProjectBatch: vi.fn(),
 }))
 vi.mock('@/lib/project-token-batch', () => ({
   readClaimCalls: mocks.claim, readAutoIssueCalls: mocks.auto, readAutoIssueAllocationCall: mocks.allocation,

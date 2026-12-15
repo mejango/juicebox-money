@@ -45,6 +45,7 @@ import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
+import { RelayrStartOver } from '@/components/StartOver'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { splitHookProblem } from '@/lib/split-hook-check'
@@ -464,12 +465,13 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
     } catch (err) { onError?.(); setError(err instanceof Error ? err.message : 'Could not resume the split update.') }
     finally { setBusy(false) }
   }
+  const discarded = () => { setDiscards(count => count + 1); setError(null); feedback.setStatus(null); onDiscard() }
   const showStatus = !busy || !showsRelayrPayment(feedback.relayrProgress?.event)
   const progress = <SavedAuthorityProgress session={session} progress={feedback.relayrProgress} stopped={!busy} steps={destinationSteps(journal.review.destinations, `Edit ${journal.review.title}`)} />
   if (session?.discardable) {
     // Resuming stays beside Discard: a paid bundle that ran completes, and the recheck refuses calls that ran.
     return <div className="mt-3 space-y-3 rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
-      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={() => { setDiscards(count => count + 1); feedback.setStatus(null); onDiscard() }} />
+      <RelayrDiscard scope={journal.scope} reason={session.discardable} paymentUnmatched={session.paymentUnmatched} onDiscarded={discarded} />
       {busy && feedback.receiptPending ? <PaymentProcessingArtwork /> : null}
       {showStatus && status ? <p className="text-sm text-smoke-700">{status}</p> : null}
       {progress}
@@ -491,6 +493,7 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
       {session ? null : <button className="btn-secondary min-h-[44px] px-5 text-sm" disabled={busy}
         onClick={() => { clearSplitJournal(journal); onDiscard() }}>Edit recipients</button>}
     </div>
+    <RelayrStartOver scope={journal.scope} hidden={busy} onDone={() => { clearSplitJournal(journal); discarded() }} />
   </div>
 }
 
