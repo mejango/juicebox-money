@@ -10,8 +10,16 @@ export function useCopy() {
     const timer = setTimeout(() => setState('idle'), 1500)
     return () => clearTimeout(timer)
   }, [state])
-  const copy = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => setState('copied'), () => setState('failed'))
+  const copy = async (text: string, onCopied?: () => void) => {
+    try {
+      // Throws too where the browser has no clipboard.
+      await navigator.clipboard.writeText(text)
+    } catch {
+      setState('failed')
+      return
+    }
+    setState('copied')
+    onCopied?.()
   }
   return { state, copy }
 }

@@ -1,3 +1,19 @@
+# Project share link: easy to tap, always answers (2026-12-15)
+
+jango: the project link is hard to tap on mobile, and a tap should show feedback.
+
+- [x] 44 by 44 px tap area around the same icon position; a pressed state
+- [x] The button uses `useCopy`, so a refused copy says "Couldn't copy"; the hook also handles a browser with no clipboard
+- [x] Component test for copied, refused and missing clipboard; browser test for the tap area
+
+## Plan refinement
+- **Objective:** A phone tap on or near the header's link icon copies the link and visibly answers, on success and on failure. The icon does not move.
+- **System fit:** `useCopy` stays the owner of copy state; `CopyButton` becomes its consumer. The versioned link, its analytics event and the other copy buttons' wording are unaffected. revnet.money's project header has no share link.
+- **Reuse and simplicity:** Reuse `useCopy` and its "Couldn't copy" wording; the button's own timer and catch are removed.
+- **Evidence and unknowns:** Live page at an iPhone 13 size: the button is 24 by 28 px and nothing covers it. Whether jango's browser also refused the copy is unknown; both cases are handled.
+- **Verification:** `test/components/project-share-link.test.tsx`, the header checks in `test/browser/site.spec.ts`, then `npm run check`.
+- **Resource budget:** One worktree, one commit, one full gate.
+
 # Home Latest feed folds one action across chains (2026-12-15)
 
 jango: the home Latest feed shows an omnichain project create once per chain; fold it into one row the way the project feed does.

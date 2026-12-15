@@ -1,33 +1,23 @@
 'use client'
 
-import { Suspense, use, useRef, useState } from 'react'
+import { Suspense, use } from 'react'
 import { projectAuditPrompt } from '@/lib/project-audit-prompt'
 import { track, type AnalyticsEvent } from '@/lib/analytics'
 import { LinkIcon } from '@/components/LinkIcon'
+import { useCopy } from '@/hooks/useCopy'
 
-/** The link icon (Share) or a blue text link named by `label`; either reads "Copied" for two seconds after a copy. */
+/** The link icon (Share) or a blue text link named by `label`; either briefly says whether the copy worked. */
 function CopyButton({ label, text, icon = false, event }: { label: string; text: () => string; icon?: boolean; event: AnalyticsEvent }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { state, copy } = useCopy()
   return (
     <button
       type="button"
-      aria-label={icon && !copied ? label : undefined}
+      aria-label={icon && state === 'idle' ? label : undefined}
       title={icon ? label : undefined}
-      className={`inline-flex items-center text-xs text-bluebs-600 hover:text-bluebs-700 ${icon ? 'min-h-7 min-w-6 justify-center px-1' : 'font-medium hover:underline'}`}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text())
-          track(event)
-          setCopied(true)
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => setCopied(false), 2000)
-        } catch {
-          // Clipboard unavailable; leave the label unchanged.
-        }
-      }}
+      className={`inline-flex items-center whitespace-nowrap text-xs text-bluebs-600 hover:text-bluebs-700 active:opacity-50 ${icon ? 'min-h-11 min-w-11 justify-center px-1' : 'font-medium hover:underline'}`}
+      onClick={() => copy(text(), () => track(event))}
     >
-      {copied ? 'Copied' : icon ? <LinkIcon /> : label}
+      {state === 'copied' ? 'Copied' : state === 'failed' ? "Couldn't copy" : icon ? <LinkIcon /> : label}
     </button>
   )
 }
@@ -39,10 +29,10 @@ function VersionedShareLink({ path, version }: { path: string; version: Promise<
   return <CopyButton icon event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}?v=${encodeURIComponent(v)}`} />
 }
 
-/** The project header's share link, at its top right. */
+/** The project header's share link, at its top right. Its tap area reaches past the corner so the icon lines up with the content. */
 export function ProjectShareLink({ path, version }: { path: string; version: Promise<string> }) {
   return (
-    <div className="absolute right-0 top-0">
+    <div className="absolute -right-2.5 -top-2">
       <Suspense fallback={<CopyButton icon event="Share Link Copied" label="Share" text={() => `${window.location.origin}${path}`} />}>
         <VersionedShareLink path={path} version={version} />
       </Suspense>
