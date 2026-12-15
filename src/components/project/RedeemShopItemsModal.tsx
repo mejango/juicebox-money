@@ -524,7 +524,7 @@ export function RedeemShopItemsModal({
         ) : quoteLoading || preparing ? (
           'Estimating your redemption…'
         ) : quoteError ? (
-          <span className="text-red-600">
+          <span className="text-red-700">
             {quoteError instanceof Error
               ? quoteError.message
               : 'Could not estimate this redemption.'}

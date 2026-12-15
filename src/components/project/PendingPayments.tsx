@@ -240,7 +240,7 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
     <details>
       <summary className="cursor-pointer text-sm font-medium">{rows.length ? `${rows.length} ${rows.length === 1 ? 'payment needs' : 'payments need'} processing.` : 'Saved payment batch'}</summary>
       <p className="mt-3 text-sm text-smoke-500">These payments did not have sufficient gas to process automatically.</p>
-      {line ? <p role="alert" className="mt-2 text-xs text-error-500">{line}</p> : null}
+      {line ? <p role="alert" className="mt-2 text-xs text-red-700">{line}</p> : null}
       {recovery ? <p className="mt-2 text-sm text-smoke-500">Saved batch: {recovery.completedIds.length} of {recovery.calls.length} attempts handled. {projectBatchRecoveryReason(recovery)}</p> : null}
       {recovery ? <button type="button" className="mt-2 text-sm underline" disabled={busy} onClick={() => void recheckSaved()}>Re-check saved batch</button> : null}
       {status && !open ? <p className="mt-2 text-sm text-smoke-500" role="status"><LoadingText text={transactionMessage(status)} /></p> : null}
@@ -248,22 +248,22 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       {recovery || rows.length > 1 ? <button type="button" className="btn-secondary mt-3 min-h-[40px] px-3 text-sm" disabled={busy || (!recovery && (unreadable || checking || !available.length))} onClick={() => begin(available)}>
         {recovery ? 'Resume' : 'Retry all'}
       </button> : null}
-      {pending.error ? <p className="mt-2 text-sm text-red-600">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
-      {unreadable ? <p className="mt-2 text-sm text-red-600">Some payments could not be checked. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
+      {pending.error ? <p className="mt-2 text-sm text-red-700">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
+      {unreadable ? <p className="mt-2 text-sm text-red-700">Some payments could not be checked. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
       <ul className="mt-3 divide-y divide-smoke-200">
         {rows.map(item => <li key={pendingPaymentId(item.payment)} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{item.review ? amountLabel(item.review) : <LoadingText text={item.error || verification.error ? 'Amount unavailable' : 'Checking payment amount…'} />}</p>
             <p className="text-smoke-500">To {projectLabel(item.payment, item.payment.projectId)} on {chainName(item.payment.chainId)}</p>
             {!verified.has(pendingPaymentId(item.payment)) ? <p className="mt-1 text-smoke-500"><LoadingText text={verification.error ? 'Could not check this payment.' : 'Checking payment status…'} /></p> : null}
-            {item.error ? <p className="mt-1 text-red-600">{transactionMessage(item.error)}</p> : item.review && !item.review.ready ? <p className="mt-1 text-smoke-500">Available {formatDateTime(Number(item.review.readyAt))}</p> : null}
+            {item.error ? <p className="mt-1 text-red-700">{transactionMessage(item.error)}</p> : item.review && !item.review.ready ? <p className="mt-1 text-smoke-500">Available {formatDateTime(Number(item.review.readyAt))}</p> : null}
           </div>
           <button type="button" className="min-h-8 text-xs font-medium text-bluebs-700 underline underline-offset-2 hover:text-bluebs-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bluebs-400 disabled:opacity-50" disabled={busy || !item.review?.ready} onClick={() => item.review && begin([item.review])}>
             Try again
           </button>
         </li>)}
       </ul>
-      {error && !open ? <p className="mt-2 text-sm text-red-600">{transactionMessage(error)}</p> : null}
+      {error && !open ? <p className="mt-2 text-sm text-red-700">{transactionMessage(error)}</p> : null}
     </details>
     <TxProgress {...batchRun.txProgress} open={open} title={complete ? 'Payments finished' : 'Retry payments'} rows={reviewedRows}
       steps={(calls ?? []).map(call => {

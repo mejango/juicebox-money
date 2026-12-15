@@ -998,9 +998,9 @@ describe('cash out write flow', () => {
 describe('holder dialogs', () => {
   const VIEWED = '0x7777777777777777777777777777777777777777'
   const flows = [
-    ['Exit View as to cash out', 'You hold 5 JBT', () => createElement(CashOutPanel, { chainId: 1, projectId: 42 })],
-    ['Exit View as to burn', 'You hold 5 JBT', () => createElement(BurnTokensFlow, { chainId: 1, projectId: 42, tokenSymbol: 'JBT' })],
-    ['Exit View as to get a loan', 'You hold 5 JBT', () => createElement(GetLoanFlow, { chainId: 1, projectId: 42, collateralSymbol: 'JBT' })],
+    ['Exit View as to cash out', 'Balance: 5 JBT', () => createElement(CashOutPanel, { chainId: 1, projectId: 42 })],
+    ['Exit View as to burn', 'Balance: 5 JBT', () => createElement(BurnTokensFlow, { chainId: 1, projectId: 42, tokenSymbol: 'JBT' })],
+    ['Exit View as to get a loan', 'Balance: 5 JBT', () => createElement(GetLoanFlow, { chainId: 1, projectId: 42, collateralSymbol: 'JBT' })],
   ] as const
 
   it.each(flows)('show the viewed balance and %s, with no wallet connected', async (label, balanceLine, flow) => {

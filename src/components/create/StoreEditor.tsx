@@ -509,7 +509,7 @@ export function StoreEditor({
                   <span className="text-sm text-smoke-700">% off</span>
                 </div>
                 {!itemDiscountOk(item.discountPct) ? (
-                  <p role="alert" className="mt-1.5 text-xs text-error-600">
+                  <p role="alert" className="mt-1.5 text-xs text-red-700">
                     Use 0 to 100 in steps of 0.5.
                   </p>
                 ) : item.price && Number(item.discountPct) > 0 ? (
@@ -696,7 +696,7 @@ export function StoreEditor({
               .join(", ")}
           </p>
           {itemOk(item, chainIds) ? null : (
-            <p className="mt-1 text-xs text-error-600">Not finished</p>
+            <p className="mt-1 text-xs text-red-700">Not finished</p>
           )}
         </div>
       </div>

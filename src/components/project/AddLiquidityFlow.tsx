@@ -1188,7 +1188,7 @@ function AddLiquidityForm({
 
       {balances ? (
         <p className="mt-1 text-xs text-smoke-500">
-          Your balance: {formatTokenAmount(balances.tok, 18)} {sym} |{' '}
+          Balance: {formatTokenAmount(balances.tok, 18)} {sym} |{' '}
           {formatTokenAmount(balances.pair, pairDec)} {pairSym}
         </p>
       ) : null}

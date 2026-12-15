@@ -196,7 +196,7 @@ export function BurnTokensFlow({
           ? 'Sign in to see your balance.'
           : balance === undefined
             ? 'Checking your balance…'
-            : `You hold ${formatTokenAmount(balance, 18)} ${tokenSymbol}.`}
+            : `Balance: ${formatTokenAmount(balance, 18)} ${tokenSymbol}`}
       </p>
       <label className="mt-3 flex min-h-[28px] cursor-pointer items-center gap-2 text-sm font-medium text-smoke-700">
         <input
@@ -219,7 +219,7 @@ export function BurnTokensFlow({
         />
       ) : null}
       {exceedsBalance ? (
-        <p className="mt-2 text-sm text-red-600">That is more than you hold.</p>
+        <p className="mt-2 text-sm text-red-700">That is more than you hold.</p>
       ) : null}
       <TxError error={plan ? null : error} />
       <div className="mt-4 flex justify-end">

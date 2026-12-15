@@ -216,7 +216,7 @@ export function MintShopItemModal({
           <p className="mt-1 text-xs text-smoke-500">Up to {maxQuantity} at a time.</p>
         </label>
       </div>
-      {message && !review ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
+      {message && !review ? <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{message}</p> : null}
       {review || phase === 'checking' ? (
         <TxProgress
           receiptPending={tx.receiptPending}

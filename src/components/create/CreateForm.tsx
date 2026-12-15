@@ -3100,7 +3100,7 @@ export function CreateForm() {
           Your draft saves as you go.
         </span>
         {importError ? (
-          <span className="text-[11px] text-red-600">{importError}</span>
+          <span className="text-[11px] text-red-700">{importError}</span>
         ) : null}
       </div>
 
@@ -3228,7 +3228,7 @@ export function CreateForm() {
             className="mt-2.5"
           />
           {selected.length === 0 ? (
-            <p className="mt-3 text-sm text-red-600">
+            <p className="mt-3 text-sm text-red-700">
               Pick at least one chain.
             </p>
           ) : null}
@@ -3276,7 +3276,7 @@ export function CreateForm() {
                 </div>
               ) : null}
               {!bridgeOk ? (
-                <p className="mt-1.5 text-sm text-red-600">
+                <p className="mt-1.5 text-sm text-red-700">
                   Native bridges only connect Ethereum with one L2 and only
                   carry ETH — pick exactly Ethereum plus one L2 with ETH
                   accounting, or choose CCIP or Native and CCIP.
@@ -3347,7 +3347,7 @@ export function CreateForm() {
                   verified on {selected.map((id) => chainName(id)).join(", ")}
                 </p>
               ) : customChainError ? (
-                <p className="mt-1.5 text-xs text-red-600">
+                <p className="mt-1.5 text-xs text-red-700">
                   {customChainError}
                 </p>
               ) : resolvedAddress(customAddress) ? (
@@ -3362,7 +3362,7 @@ export function CreateForm() {
               </p>
             </div>
           ) : feedBlock ? (
-            <div className="mt-3 text-xs leading-relaxed text-red-600">
+            <div className="mt-3 text-xs leading-relaxed text-red-700">
               <p>{feedBlock}</p>
               {feedCheck?.status === "unavailable" ? (
                 <button
@@ -3642,7 +3642,7 @@ export function CreateForm() {
                   : "Markdown supported. Drop or paste images to embed them."}
               </span>
               {descriptionImageError ? (
-                <span className="mt-1 block text-xs text-red-600">
+                <span className="mt-1 block text-xs text-red-700">
                   {descriptionImageError}
                 </span>
               ) : null}
@@ -3689,7 +3689,7 @@ export function CreateForm() {
                     Square works best. Up to 25 MB. Optional.
                   </p>
                   {logoError ? (
-                    <p className="mt-1 text-xs text-red-600">{logoError}</p>
+                    <p className="mt-1 text-xs text-red-700">{logoError}</p>
                   ) : null}
                 </div>
               </div>
@@ -3735,7 +3735,7 @@ export function CreateForm() {
               ) : null}
             </div>
             {coverError ? (
-              <p className="mt-1 text-xs text-red-600">{coverError}</p>
+              <p className="mt-1 text-xs text-red-700">{coverError}</p>
             ) : null}
           </SubSection>
 
@@ -3931,7 +3931,7 @@ export function CreateForm() {
           ))}
 
           {badStage !== -1 ? (
-            <p className="mt-3 text-sm text-red-600">
+            <p className="mt-3 text-sm text-red-700">
               Ruleset #{badStage + 1} needs a duration so Ruleset #
               {badStage + 2} knows when to start.
             </p>

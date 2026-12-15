@@ -1811,7 +1811,7 @@ export function PayPanel({
 
   const addBalanceAction = <button type="button" className="btn-secondary px-4 py-2" disabled={busy} onClick={() => setMode('addbalance')}>Add to balance</button>;
   if (mode === 'pay' && nativeMarket && !pairCheck.linked) {
-    return pairCheck.line ? <p role="alert" className="text-sm text-red-600">{pairCheck.line}</p> : <ProjectPayPanelSkeleton embedded />;
+    return pairCheck.line ? <p role="alert" className="text-sm text-red-700">{pairCheck.line}</p> : <ProjectPayPanelSkeleton embedded />;
   }
   if (mode === 'pay' && nativeMarket && inventory.data?.protocol === 'defifa') {
     return <div className="space-y-4"><DefifaCheckout chainId={chainId} projectId={projectId} projectName={projectName} shop={inventory.data} />{addBalanceAction}</div>;
@@ -1850,7 +1850,7 @@ export function PayPanel({
   const nftChain = chainName(chainId);
   // What the payer is told once items cannot be bought here. A failed read is never a verdict.
   const nftNotice = mode !== "pay" || (!hasShopItems && cartCount === 0) ? null : nftStatus === "unreadable" ? (
-    <p role="alert" className="text-xs leading-relaxed text-red-600">
+    <p role="alert" className="text-xs leading-relaxed text-red-700">
       Couldn&apos;t check whether NFT purchases are available on {nftChain}.{" "}
       <button
         type="button"
@@ -1906,7 +1906,7 @@ export function PayPanel({
       aria-label="Loading checkout currencies"
     />
   ) : supportedShopContextIndexes.length === 0 ? (
-    <p className="mt-1 text-xs leading-relaxed text-red-600">
+    <p className="mt-1 text-xs leading-relaxed text-red-700">
       {shopRouteCheckFailed
         ? `Couldn't check which payment tokens have a price feed for these items on ${chainName(chainId)}. Try again in a moment.`
         : `No directly accepted payment token has a verified price feed for these items on ${chainName(chainId)}.`}
@@ -2098,7 +2098,7 @@ export function PayPanel({
         <div className="mt-1.5 flex min-h-4 items-start">
           <div className="min-w-0 flex-1 pr-3">
             {pairCheck.line ? (
-              <p role="alert" className="text-xs text-error-500">{pairCheck.line}</p>
+              <p role="alert" className="text-xs text-red-700">{pairCheck.line}</p>
             ) : null}
             {amountUsd !== null ? (
               <p className={`text-xs text-smoke-500 ${receiptPendingClass}`}>
@@ -2111,7 +2111,7 @@ export function PayPanel({
               </p>
             ) : null}
             {insufficientBalance ? (
-              <p className="text-xs text-error-500">
+              <p className="text-xs text-red-700">
                 You don&apos;t have enough {symbol} on {payChainName(chainId)}.
               </p>
             ) : null}
@@ -2166,7 +2166,7 @@ export function PayPanel({
       </div>
 
       {mode === "pay" && cartCount > 0 && shopCreditsFailed ? (
-        <p role="alert" className="mt-4 text-sm text-red-600">
+        <p role="alert" className="mt-4 text-sm text-red-700">
           Couldn&apos;t read your shop credit.{" "}
           <button
             type="button"
@@ -2179,7 +2179,7 @@ export function PayPanel({
       ) : null}
       {/* Selected shop items share the payment receipt shown above. */}
       {mode === "pay" && cartCount > 0 && shopFailed ? (
-        <p role="alert" className="mt-4 text-sm text-red-600">
+        <p role="alert" className="mt-4 text-sm text-red-700">
           Couldn&apos;t read this project&apos;s shop.{" "}
           <button
             type="button"
@@ -2244,7 +2244,7 @@ export function PayPanel({
           </ul>
         </div>
       ) : null}
-      {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-error-500">{suggestionAmountError}</p> : null}
+      {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-red-700">{suggestionAmountError}</p> : null}
 
       {mode === "pay" && amountRaw > 0n && previewFailure instanceof PaySwapQuoteFailedError ? (
         <p className="mt-2 text-sm text-smoke-700" aria-live="polite">
@@ -2262,7 +2262,7 @@ export function PayPanel({
           )}
         </p>
       ) : mode === "pay" && amountRaw > 0n && previewError ? (
-        <p className="mt-2 text-sm text-red-600">
+        <p className="mt-2 text-sm text-red-700">
           Couldn&apos;t verify what this payment returns — paying is disabled
           until the preview works.{" "}
           <button
@@ -2367,14 +2367,14 @@ export function PayPanel({
             ×
           </button>
           {media.error ? (
-            <p role="alert" className="mt-1 text-xs text-error-500">{media.error}</p>
+            <p role="alert" className="mt-1 text-xs text-red-700">{media.error}</p>
           ) : !media.uri ? (
             <p role="status" className="mt-1 text-xs text-smoke-500">Uploading…</p>
           ) : null}
         </div>
       ) : null}
       {amountTooFine ? (
-        <p className="mt-3 text-sm text-error-500" role="alert">
+        <p className="mt-3 text-sm text-red-700" role="alert">
           {symbol} amounts go to {decimals} decimal place{decimals === 1 ? "" : "s"}. Shorten the amount to continue.
         </p>
       ) : null}
@@ -2398,7 +2398,7 @@ export function PayPanel({
         </p>
       ) : null}
       {payDetailsFailed && !payDetailsRetrying ? (
-        <p role="alert" className="mt-3 text-sm text-red-600">
+        <p role="alert" className="mt-3 text-sm text-red-700">
           Couldn&apos;t load this project&apos;s payment details.{" "}
           <button
             type="button"
@@ -2420,7 +2420,7 @@ export function PayPanel({
         </p>
       ) : null}
       {terminalBlocked ? (
-        <p className="mt-3 text-sm text-red-600">
+        <p className="mt-3 text-sm text-red-700">
           This project hasn&apos;t approved the selected payment contract on{" "}
           {chainName(chainId)}. Review the project contracts before paying.
         </p>
@@ -2435,7 +2435,7 @@ export function PayPanel({
         </p>
       ) : null}
       {panelTxError ? (
-        <p className="mt-3 text-sm text-red-600" role={dismissibleFeedback ? "alert" : undefined}>
+        <p className="mt-3 text-sm text-red-700" role={dismissibleFeedback ? "alert" : undefined}>
           {panelTxError}{" "}
           {dismissibleFeedback ? (
             <button

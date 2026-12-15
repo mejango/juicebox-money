@@ -646,7 +646,7 @@ export function ShopTab({
   return (
     <>
     {missingItem}
-    {pairLine ? <p role="alert" className="mb-3 text-xs text-error-500">{pairLine}</p> : null}
+    {pairLine ? <p role="alert" className="mb-3 text-xs text-red-700">{pairLine}</p> : null}
     <SubTabs
       hashParent="shop"
       tabs={[

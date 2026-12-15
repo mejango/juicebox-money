@@ -969,7 +969,7 @@ export function PostCommunityItemModal({
           <p className="mt-2 text-xs text-smoke-600">Couldn’t read the shop on {unreadableChains.join(', ')}.</p>
         ) : null}
       </div>
-      {message && !review ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
+      {message && !review ? <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{message}</p> : null}
       {review || (resumingBatch && pendingSaved) ? (
         <TxProgress
           receiptPending={multiChain ? batchRun.txProgress.receiptPending : tx.receiptPending}
@@ -1658,7 +1658,7 @@ export function CommunitySettingsModal({
           </div>
         ) : null}
       </div>
-      {message && !runPlan && !resumingBatch ? <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">{message}</p> : null}
+      {message && !runPlan && !resumingBatch ? <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{message}</p> : null}
       {(runPlan && (busy || settled || tx.error || failure)) || (resumingBatch && (busy || settled || failure)) ? (
         <TxProgress
           receiptPending={usingBatch ? batchRun.txProgress.receiptPending : tx.receiptPending}

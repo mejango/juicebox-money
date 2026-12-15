@@ -378,13 +378,13 @@ describe('Safe batch tray', () => {
     await settle()
 
     expect(button('Submit batch').disabled).toBe(true)
-    expect(document.querySelector('dialog .text-red-600')?.textContent).toBe(reason)
+    expect(document.querySelector('dialog .text-red-700')?.textContent).toBe(reason)
 
     mocks.wallet.address = signer
     render(client)
     await settle()
     expect(button('Propose batch to Safe').disabled).toBe(false)
-    expect(document.querySelector('dialog .text-red-600')).toBeNull()
+    expect(document.querySelector('dialog .text-red-700')).toBeNull()
   })
 
   it('adds the resolved preset steps for checked chains and reports it', async () => {

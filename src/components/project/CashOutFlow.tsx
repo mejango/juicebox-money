@@ -815,7 +815,7 @@ export function CashOutPanel({
             "You don't hold this project's tokens yet."
           )
         ) : balance !== undefined ? (
-          `You hold ${formatTokenAmount(balance, 18)} ${holdingsSymbol}.`
+          `Balance: ${formatTokenAmount(balance, 18)} ${holdingsSymbol}`
         ) : (
           'Checking your balance…'
         )}
@@ -844,7 +844,7 @@ export function CashOutPanel({
 
       <div className="mt-4 min-h-[20px] text-sm text-smoke-700" aria-live="polite">
         {exceedsBalance ? (
-          <span className="text-red-600">That&apos;s more than you hold.</span>
+          <span className="text-red-700">That&apos;s more than you hold.</span>
         ) : failedQuoteRead ? (
           <>
             Quote unavailable.{' '}

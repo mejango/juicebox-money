@@ -1088,7 +1088,7 @@ function EditSplitsModal({
           ) : null}
 
           {overAllocated ? (
-            <p className="mt-2 text-xs font-medium text-red-600">
+            <p className="mt-2 text-xs font-medium text-red-700">
               Locked plus new shares add up to{' '}
               {billionthsToPct(totalPercent, 6)}% — over 100%.
             </p>

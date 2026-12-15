@@ -285,8 +285,7 @@ export function MoveCard({
               </label>
               {src ? (
                 <p className="text-xs text-smoke-700">
-                  {formatTokenAmount(src.erc20Balance)} ERC-20 available on{' '}
-                  {chainName(from)}.
+                  Balance: {formatTokenAmount(src.erc20Balance)} ERC-20
                 </p>
               ) : null}
             </>
@@ -302,7 +301,7 @@ export function MoveCard({
           parsedAmount > 0n &&
           address ? !(fromCheck.linked && toCheck.linked) ? (
             pairLine ? (
-              <p role="alert" className="text-xs text-error-500">{pairLine}</p>
+              <p role="alert" className="text-xs text-red-700">{pairLine}</p>
             ) : (
               <div className="flex justify-end">
                 <button disabled className="btn-primary min-h-[44px] px-5 text-sm">Checking…</button>

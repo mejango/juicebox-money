@@ -426,7 +426,7 @@ export function GetLoanFlow({
       {contextsLoading || (contextsFetching && !contexts) ? (
         <FormFieldsSkeleton rows={3} label="Loading loan terms" />
       ) : contextsError && !contexts ? (
-        <p role="alert" className="mt-3 text-sm leading-relaxed text-red-600">
+        <p role="alert" className="mt-3 text-sm leading-relaxed text-red-700">
           Couldn&apos;t read this revnet&apos;s loan token.{' '}
           <button
             type="button"
@@ -482,7 +482,7 @@ export function GetLoanFlow({
             </div>
             {mounted && balance !== undefined ? (
               <span className="mt-1 block text-xs text-smoke-700">
-                You hold {formatTokenAmount(balance)} {collateralSymbol} here.
+                Balance: {formatTokenAmount(balance)} {collateralSymbol}
               </span>
             ) : null}
           </label>

@@ -306,7 +306,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
                       {chainName(target.chainId)}
                     </label>
                     {status ? (
-                      <span className={`text-xs ${status.phase === 'failed' ? 'text-error-700' : status.phase === 'done' ? 'text-melon-700' : 'text-smoke-500'}`}>
+                      <span className={`text-xs ${status.phase === 'failed' ? 'text-red-700' : status.phase === 'done' ? 'text-melon-700' : 'text-smoke-500'}`}>
                         {status.phase === 'signing'
                           ? 'Awaiting signature…'
                           : status.phase === 'confirming'
@@ -334,7 +334,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
         </div>
       </div>
       {message && !plan ? (
-        <p role="alert" className="mt-4 rounded-lg bg-error-50 px-3.5 py-2.5 text-xs text-error-700">
+        <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
           {message}
         </p>
       ) : null}

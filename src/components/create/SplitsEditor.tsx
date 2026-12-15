@@ -409,7 +409,7 @@ export function SplitsEditor({
                     ariaLabel="Recipient address"
                   />
                   {resolvedAddress(split.recipient) && !walletOk(split.recipient) ? (
-                    <p role="alert" className="mt-1.5 text-[11px] leading-relaxed text-error-600">
+                    <p role="alert" className="mt-1.5 text-[11px] leading-relaxed text-red-700">
                       {allowCaller
                         ? `The zero address is not a wallet. To pay whoever sends the distribution, choose ${CALLER_LABEL}.`
                         : 'The zero address is not a wallet. Enter the recipient’s address.'}
@@ -426,7 +426,7 @@ export function SplitsEditor({
                       : 'Goes to whoever sends this distribution permissionlessly'}
                   </p>
                 ) : (
-                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-error-600">
+                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-red-700">
                     A shop sale has no distribution caller to pay. Pick another recipient.
                   </p>
                 )
@@ -440,7 +440,7 @@ export function SplitsEditor({
 
               {isStickyRow(split) ? (
                 stickyReason ? (
-                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-error-600">
+                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-red-700">
                     {stickyReason}
                   </p>
                 ) : (
@@ -462,7 +462,7 @@ export function SplitsEditor({
                     one.
                   </p>
                 ) : split.hookKind === 'fundmarket' && !allowFundMarket ? (
-                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-error-600">
+                  <p role="alert" className="mt-2 text-[11px] leading-relaxed text-red-700">
                     The Market maker only takes reserved tokens and payouts. Pick another hook.
                   </p>
                 ) : split.hookKind === 'fundmarket' ? (
@@ -492,7 +492,7 @@ export function SplitsEditor({
                       </p>
                     ) : null}
                     {lpGapChains.length > 0 ? (
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-error-600">
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-red-700">
                         No market hook is deployed on{' '}
                         {lpGapChains.map(chainName).join(', ')} — remove this
                         recipient or deselect{' '}
@@ -743,7 +743,7 @@ export function SplitsEditor({
           <span className="w-20 shrink-0 px-3 tabular-nums">{remainder}%</span>
           <span className="shrink-0 text-smoke-700">to</span>
           <span className="shrink-0 font-medium text-ink">{remainderTo.name}</span>
-          <span className={`min-w-0 break-all text-xs ${remainderTo.lost ? 'text-error-600' : 'text-smoke-700'}`}>
+          <span className={`min-w-0 break-all text-xs ${remainderTo.lost ? 'text-red-700' : 'text-smoke-700'}`}>
             {remainderTo.detail}
           </span>
         </div>
@@ -759,7 +759,7 @@ export function SplitsEditor({
         {splits.length > 0 ? (
           mode === 'percent' ? (
             <span
-              className={`text-xs tabular-nums ${overCap ? 'font-medium text-red-600' : 'text-smoke-700'}`}
+              className={`text-xs tabular-nums ${overCap ? 'font-medium text-red-700' : 'text-smoke-700'}`}
             >
               {overCap ? (
                 cap < 100
