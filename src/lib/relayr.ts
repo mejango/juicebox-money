@@ -323,8 +323,9 @@ const relayrPendingMemory = new Map<string, RelayrPendingSession>()
 const relayrClearedMemory = new Set<string>()
 /** Scopes whose newest write exists only in memory after storage failed. */
 const relayrMemoryAuthoritative = new Set<string>()
-const MAX_RELAYR_SESSION_ENTRIES = 16
-const MAX_RELAYR_SESSION_ENTRY_DATA_BYTES = 16_384
+/** What one saved session holds: this many entries and signed requests, each entry's calldata this long at most. */
+export const MAX_RELAYR_SESSION_ENTRIES = 16
+export const MAX_RELAYR_SESSION_ENTRY_DATA_BYTES = 16_384
 const MAX_UINT256 = (1n << 256n) - 1n
 
 /**

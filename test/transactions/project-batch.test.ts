@@ -39,6 +39,8 @@ vi.mock('@/lib/relayr', () => ({
   hasRelayrPendingEvidence: (scope: string) => mocks.pending.has(scope) || window.localStorage.getItem(`jb-relayr-pending-v1:${scope}`) !== null,
   loadRelayrPendingSession: (scope: string) => mocks.pending.get(scope) ?? null,
   relayrForwardGas: () => 500_000n,
+  MAX_RELAYR_SESSION_ENTRIES: 16,
+  MAX_RELAYR_SESSION_ENTRY_DATA_BYTES: 16_384,
   relayrTargetSupportsForwarder: async () => true,
   runRelayrCalls: mocks.relayr,
   withRelayrScopeLock: async (_scope: string, run: (locks: readonly never[]) => Promise<unknown>) => { mocks.beforeLock(_scope); return run([]) },
@@ -271,6 +273,15 @@ describe('durable project batches', () => {
     expect(loadProjectBatch(scope)).toBeNull()
     expect(loadProjectBatch(projectBatchScope(action, 10, 7))).toBeNull()
     expect(batch.calls[0].context).toEqual(calls[0].context)
+  })
+
+  it('leaves calls past what one saved session holds for the next round', async () => {
+    const calls = Array.from({ length: 20 }, (_item, index) => ({ ...call(1, String(index)), value: 0n }))
+    const batch = await run([...calls, { ...call(10, 'a'), value: 0n }])
+    expect(batch.status).toBe('complete')
+    expect(mocks.relayr.mock.calls[0][0].calls).toHaveLength(16)
+    expect(mocks.relayr.mock.calls[0][0].calls.at(-1).id).toBe('10:a')
+    expect(batch.completedIds).toHaveLength(21)
   })
 
   it('keeps calls that carry value in separate rounds on their chain', async () => {
