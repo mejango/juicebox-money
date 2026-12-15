@@ -963,8 +963,10 @@ function FundsTxFlow({
   }
 
   const closeReview = () => {
+    // The dialog showed the result: closing it ends the withdrawal.
+    if (tx.phase === 'done') return closeAndReset()
     setReview(null)
-    if (tx.phase !== 'done') tx.dismiss()
+    tx.dismiss()
   }
 
   if (!line) return null
@@ -972,6 +974,7 @@ function FundsTxFlow({
   const dialog = review || quoting ? (
     <TxProgress
       receiptPending={tx.receiptPending}
+      receiptUrl={txUrl}
       open
       preparing={!review}
       onClose={closeReview}
@@ -1018,23 +1021,6 @@ function FundsTxFlow({
           'Checking what you can withdraw…'
         ) : tx.notice ? (
           tx.notice
-        ) : tx.phase === 'receipt' ? (
-          <>
-            Waiting for confirmation
-            {txUrl ? (
-              <>
-                {' — '}
-                <a
-                  href={txUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  view transaction
-                </a>
-              </>
-            ) : null}
-          </>
         ) : undefined
       }
       error={tx.error}
@@ -1055,35 +1041,6 @@ function FundsTxFlow({
       >
         {label}
       </button>
-    )
-  }
-
-  if (tx.phase === 'done') {
-    return (
-      <div className="rounded-xl border border-smoke-200 p-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:pb-0">
-        <p className="text-sm font-medium text-ink">
-          Funds sent to your wallet.
-        </p>
-        <div className="mt-2 flex gap-3 text-sm font-semibold">
-          {txUrl ? (
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-          <button
-            onClick={closeAndReset}
-            className="text-smoke-700 hover:text-ink"
-          >
-            Done
-          </button>
-        </div>
-        {dialog}
-      </div>
     )
   }
 

@@ -695,14 +695,16 @@ export function CashOutPanel({
 
   const closeReview = () => {
     setPlan(null)
+    // The dialog showed the result: closing it ends the cash out.
+    if (success) return reset()
     setErrorMsg(null)
-    if (success) return
     run.clear()
   }
 
   const confirmDialog = plan ? (
     <TxProgress
       receiptPending={tx.receiptPending}
+      receiptUrl={txUrl}
       open
       title={
         success
@@ -720,20 +722,11 @@ export function CashOutPanel({
       complete={success || tx.phase === 'proposed' || tx.phase === 'held'}
       status={
         approvalOnly ? 'Approval confirmed. Continue to the sale.'
+        : success ? (usedDirectSell
+          ? `Your ${holdingsSymbol} were sold on the market.`
+          : `Your cash out from ${projectName ?? 'the project'} is confirmed.`)
         : tx.notice ? (
           tx.notice
-        ) : tx.phase === 'receipt' && txUrl ? (
-          <>
-            Waiting for confirmation —{' '}
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              view transaction
-            </a>
-          </>
         ) : null
       }
       error={errorMsg ?? tx.error}
@@ -753,51 +746,6 @@ export function CashOutPanel({
       onClose={closeReview}
     />
   ) : null
-
-  if (success) {
-    return (
-      <div className="flex flex-col items-center py-4 text-center">
-        {confirmDialog}
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-melon-400">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-7 w-7 text-ink"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="m5 13 4 4L19 7" />
-          </svg>
-        </span>
-        <h3 className="mt-4 font-agrandir text-lg font-medium">
-          {usedDirectSell ? 'Sold on the pool!' : 'Cashed out!'}
-        </h3>
-        <p className="mt-1 text-sm text-smoke-700">
-          {usedDirectSell
-            ? `Your ${holdingsSymbol} were sold on the market.`
-            : `Your cash out from ${projectName ?? 'the project'} is confirmed.`}
-        </p>
-        <div className="mt-5 flex gap-3 text-sm font-semibold">
-          {txUrl ? (
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-          <button onClick={reset} className="text-smoke-700 hover:text-ink">
-            Cash out again
-          </button>
-        </div>
-      </div>
-    )
-  }
 
   const taxNotice = cashOutOff ? (
     <p className="mt-3 text-sm text-smoke-700" role="status">

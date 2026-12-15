@@ -969,7 +969,7 @@ describe('cash out write flow', () => {
       renderer.update(createElement(CashOutPanel, { chainId: 1, projectId: 42 }))
     })
 
-    expect(renderedText(renderer.root)).toContain('Cashed out!')
+    expect(renderedText(renderer.root)).toContain('Cashed out')
     expect(renderedText(renderer.root)).toContain(
       "Your cash out from the project is confirmed.",
     )
@@ -990,7 +990,7 @@ describe('cash out write flow', () => {
       "Your cash out from Safe Project is confirmed.",
     )
 
-    await act(async () => buttonWith(renderer, 'Cash out again').props.onClick())
+    await act(async () => buttonWith(renderer, 'Done').props.onClick())
     expect(mocks.reset).toHaveBeenCalled()
   })
 })

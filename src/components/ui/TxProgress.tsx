@@ -59,6 +59,7 @@ export function TxProgress({
   relayrProgress,
   hideSteps = false,
   receiptPending = false,
+  receiptUrl,
   start,
   startKey,
   next,
@@ -85,6 +86,8 @@ export function TxProgress({
   hideSteps?: boolean
   /** A submitted onchain transaction is actively being confirmed. */
   receiptPending?: boolean
+  /** Where to view the submitted transaction while it confirms. */
+  receiptUrl?: string | null
   /** Starts the action once it is open and prepared; its review is the one confirmation. */
   start?: () => void
   /** A multi-step action's current step: a new key starts that step's review once it is ready. */
@@ -103,7 +106,11 @@ export function TxProgress({
   error?: ReactNode
 }) {
   const confirming = receiptPending && !relayrProgress && !complete && !error
-  const status = suppliedStatus ?? (confirming ? RECEIPT_PENDING_LINE : null)
+  const status = suppliedStatus ?? (confirming
+    ? receiptUrl
+      ? <>{RECEIPT_PENDING_LINE} <a href={receiptUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">View transaction</a></>
+      : RECEIPT_PENDING_LINE
+    : null)
   const titleId = useId()
   // Inside a ModalShell already, the confirm replaces that card's content in
   // place: one scrim, one card, and closing brings the form back.
@@ -188,6 +195,7 @@ export function TxProgress({
                 className="rounded-xl border border-smoke-200 bg-white p-3"
               /> : null}
               {confirming ? <PaymentProcessingArtwork /> : null}
+              {complete && receiptUrl ? <a href={receiptUrl} target="_blank" rel="noopener noreferrer" className="block text-sm font-semibold text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700">View transaction</a> : null}
               {showStatus ? <div role={typeof status === 'string' ? 'status' : undefined} className={`text-sm ${complete ? 'text-smoke-700' : 'text-bluebs-700'}${hideSteps || confirming ? ' text-center' : ''}`}>{typeof status === 'string' ? <StatusLines text={transactionMessage(status)} active={!complete && (busy || confirming)} /> : status}</div> : null}
             </>
           )}
