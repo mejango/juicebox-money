@@ -1,5 +1,6 @@
 "use client";
 
+import { SHOP_ITEM_DESCRIPTION_MAX, SHOP_ITEM_NAME_MAX } from "@bananapus/nana-sdk-core/v6";
 import { useRef, useState, type ReactNode } from "react";
 import { AddressField } from "./AddressField";
 import { SplitsEditor } from "./SplitsEditor";
@@ -9,9 +10,8 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { chainName } from "@/lib/urn";
 import { ipfsUrl } from "@/lib/format";
 import {
-  MAX_MEDIA_BYTES,
   SHOP_MEDIA_ACCEPT,
-  mediaAllowed,
+  mediaProblem,
   mediaEmoji,
   pinItemMedia,
 } from "@/lib/store-items";
@@ -110,6 +110,7 @@ export function StoreEditor({
   inDialog?: boolean;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<{ itemId: string; message: string } | null>(null);
   // The item whose "+ Add category…" field is open, and what has been typed into it.
   const [newCategory, setNewCategory] = useState<{ itemId: string; name: string } | null>(null);
   // A category typed here and then left unused drops off the list.
@@ -139,7 +140,9 @@ export function StoreEditor({
   const onMediaChange = (id: string, file: File | null) => {
     const item = items.find((i) => i.id === id);
     if (item?.mediaPreview) URL.revokeObjectURL(item.mediaPreview);
-    if (!file || !mediaAllowed(file) || file.size > MAX_MEDIA_BYTES) {
+    const problem = file ? mediaProblem(file) : null;
+    setMediaError(problem ? { itemId: id, message: problem } : null);
+    if (!file || problem) {
       update(id, { mediaFile: null, mediaPreview: null, mediaUri: "", mediaType: "" });
       return;
     }
@@ -246,6 +249,9 @@ export function StoreEditor({
                   }
                 />
               </label>
+              {mediaError?.itemId === item.id ? (
+                <p role="alert" className="max-w-32 text-xs text-red-700">{mediaError.message}</p>
+              ) : null}
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">
@@ -253,7 +259,7 @@ export function StoreEditor({
                 type="text"
                 value={item.name}
                 onChange={(e) =>
-                  update(item.id, { name: e.target.value.slice(0, 100) })
+                  update(item.id, { name: e.target.value.slice(0, SHOP_ITEM_NAME_MAX) })
                 }
                 disabled={disabled}
                 placeholder="Item name"
@@ -380,7 +386,7 @@ export function StoreEditor({
             type="text"
             value={item.description}
             onChange={(e) =>
-              update(item.id, { description: e.target.value.slice(0, 1000) })
+              update(item.id, { description: e.target.value.slice(0, SHOP_ITEM_DESCRIPTION_MAX) })
             }
             disabled={disabled}
             placeholder="Short description (optional)"

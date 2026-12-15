@@ -16,7 +16,8 @@ import { useRelayrDiscard } from '@/components/RelayrDiscard'
 import { useWallet } from '@/hooks/useWallet'
 import { clientFor } from '@/lib/authority'
 import { shortError } from '@/lib/errors'
-import { JBCENTER_MAX_IMAGE_BYTES, JBCENTER_MAX_MEDIA_BYTES, jbCenterIpfs } from '@/lib/jbcenter-ipfs'
+import { jbCenterIpfs } from '@/lib/jbcenter-ipfs'
+import { SHOP_MEDIA_ACCEPT, mediaProblem, pinItemMedia } from '@/lib/store-items'
 import { loadProjectBatch, projectBatchScope, type ProjectBatch } from '@/lib/project-batch'
 import { discountUnits, itemDiscountOk } from '@/components/create/store-draft'
 import { buildShopItemCalls, distinctShopTargets, editShopMetadataDetails, pendingShopBatch, readOriginalShopMetadata, readShopSnapshot, readShopTier, replaceShopMetadataMedia, reverifyShopCall, SHOP_ITEM_DESCRIPTION_MAX, SHOP_ITEM_NAME_MAX, type ShopCallContext, type ShopItemChange, type ShopSnapshot } from '@/lib/shop-batch'
@@ -33,9 +34,6 @@ const MODES = {
 } as const
 function percentOff(units: number): string { return `${units / 2}% off` }
 const PROBE_URI = `0x${'1'.repeat(64)}` as Hex
-function mediaAllowed(file: File): boolean {
-  return ['image/', 'video/', 'audio/', 'text/'].some(prefix => file.type.startsWith(prefix)) || file.type === 'application/pdf'
-}
 
 /** Change one existing item (its media, its name and description, its discount,
  * or remove it) after proving the linked shops still contain the same item.
@@ -115,9 +113,8 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
     if (preview) URL.revokeObjectURL(preview)
     setMessage(null); pinnedRef.current = null
     if (!next) { setFile(null); setPreview(null); return }
-    if (!mediaAllowed(next)) { setMessage('Images, video, audio, PDF, or text only.'); return }
-    if (!next.size) { setMessage(`“${next.name}” is empty. Download it to this device first.`); return }
-    if (next.size > JBCENTER_MAX_MEDIA_BYTES) { setMessage('That file is larger than the 500 MB limit.'); return }
+    const problem = mediaProblem(next)
+    if (problem) { setMessage(problem); return }
     setFile(next); setPreview(next.type.startsWith('image/') ? URL.createObjectURL(next) : null)
   }
   const changeOf = (item: ItemPlan, uri: Hex): ShopItemChange =>
@@ -179,8 +176,9 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
           setPhase('pinning')
           let metadata = frozen.metadata
           if (frozen.file) {
-            const media = frozen.file.type.startsWith('image/') && frozen.file.size <= JBCENTER_MAX_IMAGE_BYTES ? await jbCenterIpfs.pinImage(frozen.file) : await jbCenterIpfs.pinMedia(frozen.file)
-            metadata = replaceShopMetadataMedia(metadata, media.uri, frozen.file.type)
+            const media = await pinItemMedia(frozen.file)
+            // Some browsers give .md and .txt files no type.
+            metadata = replaceShopMetadataMedia(metadata, media.uri, media.type || 'text/plain')
           }
           pinnedRef.current = cidV0ToBytes32((await jbCenterIpfs.pinJson(metadata)).cid)
         }
@@ -243,7 +241,7 @@ export function ShopItemModal({ mode, chainId, hook, tierId, current, discountPe
               {file ? 'Change media' : 'Upload media'}
               <input
                 type="file"
-                accept="image/*,video/*,audio/*,application/pdf,text/*"
+                accept={SHOP_MEDIA_ACCEPT}
                 disabled={busy || !!plan}
                 onChange={event => pick(event.target.files?.[0] ?? null)}
                 className="sr-only"
