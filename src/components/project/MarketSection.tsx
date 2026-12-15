@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
 import {
@@ -1165,18 +1166,9 @@ export function MarketSection({
         {lpLoading ? (
           <LiquidityBodySkeleton />
         ) : lpError ? (
-          <p className="mt-3 text-sm leading-relaxed text-smoke-700">
-            Couldn&apos;t read the pool&apos;s liquidity right now. The market
-            price above is still live.{' '}
-            <button
-              type="button"
-              className="underline disabled:opacity-50"
-              disabled={lpFetching}
-              onClick={() => void refetchLp()}
-            >
-              Try again
-            </button>
-          </p>
+          <ReadFailed retry={refetchLp} fetching={lpFetching}>
+            Couldn&apos;t read the pool&apos;s liquidity right now. The market price above is still live.
+          </ReadFailed>
         ) : !lp || lp.status === 'unavailable' ? (
           <p className="mt-3 text-sm leading-relaxed text-smoke-700">
             The detailed liquidity breakdown isn&apos;t available on this chain.

@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { legacyClaimFeesKey, legacyRemoveLpKey } from '@/lib/legacy-intents'
 import { liquidityIntent, ReviewLineError } from '@bananapus/nana-sdk-core/review'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
@@ -308,10 +309,7 @@ function MovableLpRows({
   // A failed scan is not "nothing to move".
   if (movable.isError) {
     return (
-      <p role="status" className="mb-3 text-xs text-red-700">
-        Could not check for liquidity left in the old pool.{' '}
-        <button type="button" className="underline" onClick={() => void movable.refetch()}>Try again</button>
-      </p>
+      <ReadFailed retry={movable.refetch}>Could not check for liquidity left in the old pool.</ReadFailed>
     )
   }
   if (!movable.data?.length) return null

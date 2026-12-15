@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { projectDisplayQuery } from '@/lib/project-display-queries'
 import {
   JB_CHAINS,
@@ -846,11 +847,7 @@ export function CashOutPanel({
         {exceedsBalance ? (
           <span className="text-red-700">That&apos;s more than you hold.</span>
         ) : failedQuoteRead ? (
-          <>
-            Quote unavailable.{' '}
-            <button type="button" className="underline underline-offset-2" disabled={failedQuoteRead.isFetching}
-              onClick={() => void failedQuoteRead.refetch()}>Try again</button>
-          </>
+          <ReadFailed retry={failedQuoteRead.refetch} fetching={failedQuoteRead.isFetching}>Quote unavailable.</ReadFailed>
         ) : contextRead.isSuccess && !context ? (
           'This project has no accounting token for cash outs.'
         ) : cashOutOff ? (

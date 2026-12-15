@@ -78,8 +78,8 @@ describe('a failed shop read', () => {
     queries.setQueryData(shop721QueryKey(1, 4, false), shop, { updatedAt: 1 })
     mocks.readShop.mockRejectedValue(new Error('fetch failed'))
     await mount()
-    await vi.waitFor(() => expect(retry()).toBeTruthy(), { timeout: 8_000 })
-    expect(host.textContent).toContain("Couldn't refresh the shop.")
+    // The artwork note offers Try again too, so wait for this message.
+    await vi.waitFor(() => expect(host.textContent).toContain("Couldn't refresh the shop."), { timeout: 8_000 })
     expect(host.textContent).toContain('0.01 ETH')
     expect(host.textContent).toContain('50 left')
   })

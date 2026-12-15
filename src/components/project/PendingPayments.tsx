@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { transactionMessage } from '@/lib/transaction-message'
 import { type JBChainId } from '@bananapus/nana-sdk-core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -248,8 +249,8 @@ export function PendingPayments({ chainId, projectId, chains: listed }: {
       {recovery || rows.length > 1 ? <button type="button" className="btn-secondary mt-3 min-h-[40px] px-3 text-sm" disabled={busy || (!recovery && (unreadable || checking || !available.length))} onClick={() => begin(available)}>
         {recovery ? 'Resume' : 'Retry all'}
       </button> : null}
-      {pending.error ? <p className="mt-2 text-sm text-red-700">Pending payments could not be loaded. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
-      {unreadable ? <p className="mt-2 text-sm text-red-700">Some payments could not be checked. <button type="button" className="underline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Try again</button></p> : null}
+      {pending.error ? <ReadFailed retry={() => queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Pending payments could not be loaded.</ReadFailed> : null}
+      {unreadable ? <ReadFailed retry={() => queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })}>Some payments could not be checked.</ReadFailed> : null}
       <ul className="mt-3 divide-y divide-smoke-200">
         {rows.map(item => <li key={pendingPaymentId(item.payment)} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 text-sm">

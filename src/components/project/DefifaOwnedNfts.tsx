@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { AddressField } from '@/components/create/AddressField'
 import { resolvedAddress } from '@/lib/ens'
 import { ReviewLineError } from '@bananapus/nana-sdk-core/review'
@@ -280,7 +281,7 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
   return <DefifaRecovery chainId={chainId} projectId={projectId} account={address} hook={shop.hook} actions={['cash-out', 'transfer']} active={!!plan}><div className="card mt-5 space-y-4 p-5">
     <span className="field-label">Your Defifa NFTs</span>
     {!address ? <><p className="text-sm">Sign in to see and manage your NFTs.</p><button type="button" onClick={openSignIn} className="btn-primary px-4 py-2">Connect wallet</button></> : <>
-      {holdings.isLoading ? <p role="status" className="text-sm">Checking NFT ownership…</p> : holdings.isError ? <div role="alert" className="text-sm">{message(holdings.error)} <button type="button" className="font-medium text-bluebs-600 hover:text-bluebs-700 disabled:opacity-40" onClick={() => void holdings.refetch()} disabled={busy}>Try again</button></div> : holdings.data ? <>
+      {holdings.isLoading ? <p role="status" className="text-sm">Checking NFT ownership…</p> : holdings.isError ? <ReadFailed retry={holdings.refetch} fetching={busy}>{message(holdings.error)}</ReadFailed> : holdings.data ? <>
         <p className="text-sm">{empty ? 'You do not own any NFTs from this collection.' : `${holdings.data.totalOwned.toString()} NFTs owned. ${holdings.data.complete ? 'Ownership scan complete.' : 'Partial ownership scan. Load more candidates to find remaining NFTs.'}`}</p>
         {!empty ? <div className="flex max-h-64 flex-wrap gap-3 overflow-y-auto">
           {holdings.data.tokens.map(token => <label key={token.tokenId.toString()} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || !!plan} checked={selected.has(token.tokenId.toString())} onChange={() => setSelected(previous => {
