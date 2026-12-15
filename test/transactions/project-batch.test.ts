@@ -1108,7 +1108,7 @@ describe('routing attempts that must not strand the user', () => {
   const routing = (suffix = 'a') => ({ ...call(1, suffix), value: 0n, relayr: 'permissionless' as const })
   function seed(overrides: Partial<ProjectBatch> = {}) {
     const draft: ProjectBatch = { version: 1, id: 'hashless', scope, action, account: ACCOUNT,
-      title: 'Retry', status: 'pending', calls: [routing()], completedIds: [], rounds: [[routing().id]],
+      title: 'Try again', status: 'pending', calls: [routing()], completedIds: [], rounds: [[routing().id]],
       submissions: {}, relayrRounds: [], ...overrides }
     const encoded = JSON.stringify(draft, (_key, value) => typeof value === 'bigint' ? { $projectBatchBigInt: String(value) } : value)
     window.localStorage.setItem('jb-project-batch:v1:journal:hashless', encoded)

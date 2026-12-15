@@ -220,7 +220,7 @@ export function MoveCard({
           {srcFailed && !src ? (
             <p role="alert" className="text-xs text-smoke-700">
               Couldn&apos;t read this project&apos;s linked chains.{' '}
-              <button type="button" className="underline" onClick={() => void retrySrc()}>Retry</button>
+              <button type="button" className="underline" onClick={() => void retrySrc()}>Try again</button>
             </p>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
@@ -694,7 +694,7 @@ function MoveFlow({
     : []
 
   const stepRun = step === 'prepare' ? () => void sendPrepare() : () => void sendToRemote()
-  const stepIdle = step === 'prepare' ? 'Retry' : `Send to ${chainName(to)}`
+  const stepIdle = step === 'prepare' ? 'Try again' : `Send to ${chainName(to)}`
   const activeIndex = step === 'prepare' ? (run.steps ? run.index : 0) : steps.length - 1
 
   return (
@@ -720,7 +720,7 @@ function MoveFlow({
               onClick={() => setOpen(true)}
               className="btn-primary min-h-[44px] px-5 text-sm"
             >
-              Resume move
+              Resume
             </button>
           </div>
         </div>

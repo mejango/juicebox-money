@@ -315,13 +315,13 @@ describe('queue recovery after cancellation or partial execution', () => {
     expect(links).toContain(`https://basescan.org/tx/${hash}`)
     expect(renderer.root.findAllByType('img').some(img => img.props.src?.includes('orange-juice-yoyo'))).toBe(true)
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
-    expect(button(renderer, 'Resume ruleset update').props.disabled).toBe(false)
+    expect(button(renderer, 'Resume').props.disabled).toBe(false)
   })
 
   it('resumes only under the destinations\' locks: another tab holding one sends nothing', async () => {
     const { renderer, completed, failed } = await mountSaved()
     vi.stubGlobal('navigator', { locks: { request: async (_name: string, options: { ifAvailable?: boolean }, run: (lock: object | null) => Promise<unknown>) => run(options.ifAvailable ? null : {}) } })
-    await act(async () => { await button(renderer, 'Resume ruleset update').props.onClick() })
+    await act(async () => { await button(renderer, 'Resume').props.onClick() })
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
     expect(JSON.stringify(renderer.toJSON())).toContain('already running in another tab')
     expect(failed).toHaveBeenCalledOnce()
@@ -331,7 +331,7 @@ describe('queue recovery after cancellation or partial execution', () => {
 
   it('hands the destinations\' locks to the resumed send', async () => {
     const { renderer, completed } = await mountSaved()
-    await act(async () => { await button(renderer, 'Resume ruleset update').props.onClick() })
+    await act(async () => { await button(renderer, 'Resume').props.onClick() })
     expect(mocks.runAuthorityCalls.mock.calls[0][0].locks).toHaveLength(currentReview.destinations.length)
     expect(completed).toHaveBeenCalledOnce()
     await act(async () => renderer.unmount())
@@ -340,7 +340,7 @@ describe('queue recovery after cancellation or partial execution', () => {
   it('notifies the query owner after a failed recovery without claiming completion or discarding it', async () => {
     const { renderer, completed, failed } = await mountSaved()
     mocks.runAuthorityCalls.mockRejectedValue(new Error('The next destination is unavailable.'))
-    await act(async () => { await button(renderer, 'Resume ruleset update').props.onClick() })
+    await act(async () => { await button(renderer, 'Resume').props.onClick() })
     expect(failed).toHaveBeenCalledOnce()
     expect(completed).not.toHaveBeenCalled()
     expect(storage.size).toBe(2)
@@ -350,7 +350,7 @@ describe('queue recovery after cancellation or partial execution', () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', discardable: 'ran' })
     const { renderer, completed, discarded, journal } = await mountSaved()
     expect(JSON.stringify(renderer.toJSON())).toContain('may already have run. Check the project, then discard it to review it again.')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume ruleset update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
     mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
     await act(async () => { await button(renderer, 'Discard').props.onClick() })
     expect(mocks.discard).toHaveBeenCalledWith(journal.scope)
@@ -375,14 +375,14 @@ describe('queue recovery after cancellation or partial execution', () => {
     const text = JSON.stringify(renderer.toJSON())
     expect(text).toContain('The saved payment couldn\'t be matched to this action and isn\'t refunded. Discard it to review it again.')
     expect(text).not.toContain('expired without running')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume ruleset update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
     await act(async () => renderer.unmount())
   })
   it('offers Discard after the changed line, and sets the saved review aside only when asked', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', discardable: 'changed' })
     const { renderer, discarded, journal } = await mountSaved()
     expect(JSON.stringify(renderer.toJSON())).toContain('The project changed since this review.')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume ruleset update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
     mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
     await act(async () => { await button(renderer, 'Discard').props.onClick() })
     expect(mocks.discard).toHaveBeenCalledWith(journal.scope)
@@ -407,7 +407,7 @@ describe('queue recovery after cancellation or partial execution', () => {
   })
   it('never offers Discard while the saved signature could still run', async () => {
     const { renderer } = await mountSaved()
-    expect(labels(renderer)).toEqual(['"Resume ruleset update"'])
+    expect(labels(renderer)).toEqual(['"Resume"'])
     await act(async () => renderer.unmount())
   })
   it('reloads the exact unpaid review from either peer and resumes original calls after live validation', async () => {

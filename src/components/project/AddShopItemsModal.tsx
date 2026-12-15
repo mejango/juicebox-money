@@ -53,7 +53,6 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
   const pinnedRef = useRef<PinnedStoreItemDraft[] | null>(null)
   const busy = phase === 'checking' || phase === 'pinning' || phase === 'writing'
   const hasSubmittedTransactions = !!batch
-  const hasUncertainTransactions = batch?.status === 'pending'
   const savedContext = batch?.calls[0]?.context as ShopCallContext | undefined
   const review = freshReview ?? (batch && savedContext ? { account: batch.account, items: savedContext.items, chainIds: batch.calls.map(call => call.chainId) } : null)
   const statuses = Object.fromEntries((batch?.calls ?? []).map(call => [call.chainId, { phase: batch!.completedIds.includes(call.id) ? 'done' : 'pending', error: undefined }]))
@@ -307,7 +306,7 @@ export function AddShopItemsModal({ targets, activePricing, existingCategories, 
             phase === 'done' || hasSubmittedTransactions ? close : backToForm
           }
           start={() => void handleConfirm()}
-          next={phase === 'failed' ? { label: hasUncertainTransactions ? 'Continue saved update' : 'Continue update', onClick: () => void handleConfirm(), disabled: discard.active } : null}
+          next={phase === 'failed' ? { label: 'Resume', onClick: () => void handleConfirm(), disabled: discard.active } : null}
         >
           <ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}

@@ -451,7 +451,7 @@ describe('split replacement recovery', () => {
     expect(links).toContain(`https://basescan.org/tx/${hash}`)
     expect(renderer.root.findAllByType('img').some(img => img.props.src?.includes('orange-juice-yoyo'))).toBe(true)
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
-    expect(button(renderer, 'Resume split update').props.disabled).toBe(false)
+    expect(button(renderer, 'Resume').props.disabled).toBe(false)
   })
 
   it('carries the resumed signature stage to its actual destination before reporting completion', async () => {
@@ -465,7 +465,7 @@ describe('split replacement recovery', () => {
       await new Promise<void>(resolve => { finish = resolve })
       return { directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] }
     })
-    await act(async () => { void button(renderer, 'Resume split update').props.onClick() })
+    await act(async () => { void button(renderer, 'Resume').props.onClick() })
     const steps = renderer.root.findAllByType('li')
     expect(steps.map(step => step.props['data-state'])).toEqual(['complete', 'active', 'pending'])
     expect(steps[0].findAllByType('span').some(span => span.props.children === 'Signed')).toBe(true)
@@ -478,7 +478,7 @@ describe('split replacement recovery', () => {
   it('notifies the query owner after a failed recovery without claiming completion or discarding it', async () => {
     const { renderer, completed, failed } = await mountSaved()
     mocks.runAuthorityCalls.mockRejectedValue(new Error('The next destination is unavailable.'))
-    await act(async () => { await button(renderer, 'Resume split update').props.onClick() })
+    await act(async () => { await button(renderer, 'Resume').props.onClick() })
     expect(failed).toHaveBeenCalledOnce()
     expect(completed).not.toHaveBeenCalled()
     expect(storage.size).toBe(2)
@@ -488,7 +488,7 @@ describe('split replacement recovery', () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [], discardable: 'ran' })
     const { journal, renderer, completed, discarded } = await mountSaved()
     expect(JSON.stringify(renderer.toJSON())).toContain('may already have run. Check the project, then discard it to review it again.')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume split update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
     mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
     await act(async () => { await button(renderer, 'Discard').props.onClick() })
     expect(mocks.discard).toHaveBeenCalledWith(journal.scope)
@@ -514,14 +514,14 @@ describe('split replacement recovery', () => {
     const text = JSON.stringify(renderer.toJSON())
     expect(text).toContain('The saved payment couldn\'t be matched to this action and isn\'t refunded. Discard it to review it again.')
     expect(text).not.toContain('expired without running')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume split update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
   })
 
   it('offers Discard after the changed line, and sets the saved review aside only when asked', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [], discardable: 'changed' })
     const { journal, renderer, discarded } = await mountSaved()
     expect(JSON.stringify(renderer.toJSON())).toContain('The project changed since this review.')
-    expect(labels(renderer)).toEqual(['"Discard"', '"Resume split update"'])
+    expect(labels(renderer)).toEqual(['"Discard"', '"Resume"'])
     mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
     await act(async () => { await button(renderer, 'Discard').props.onClick() })
     expect(mocks.discard).toHaveBeenCalledWith(journal.scope)
@@ -536,7 +536,7 @@ describe('split replacement recovery', () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'confirmed', records: [], discardable: 'ran' })
     const { renderer, completed } = await mountSaved()
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
-    await act(async () => { await button(renderer, 'Resume split update').props.onClick() })
+    await act(async () => { await button(renderer, 'Resume').props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.discard).not.toHaveBeenCalled()
     expect(completed).toHaveBeenCalledOnce()
@@ -545,7 +545,7 @@ describe('split replacement recovery', () => {
 
   it('never offers Discard while the saved signature could still run', async () => {
     const { renderer } = await mountSaved()
-    expect(renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))).toEqual(['"Resume split update"'])
+    expect(renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))).toEqual(['"Resume"'])
   })
 
   it('reloads the exact unpaid review from either project and validates every original call', async () => {

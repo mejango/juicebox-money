@@ -900,7 +900,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
       {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? "Checking saved update…" : "Resume ruleset update"}
+        {busy ? "Checking saved update…" : "Resume"}
       </button>
     </div>;
   }
@@ -911,7 +911,7 @@ export function QueueRecovery({ journal, onComplete, onDiscard, onError }: { jou
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? "Checking saved update…" : journal.result ? "Verify queued rules" : session ? "Resume ruleset update" : "Review again"}
+        {busy ? "Checking saved update…" : journal.result ? "Verify queued rules" : session ? "Resume" : "Review again"}
       </button>
       {session || journal.result ? null : <button className="btn-secondary min-h-[44px] px-5 text-sm" disabled={busy}
         onClick={() => { clearQueueJournal(journal); onDiscard(); }}>Edit rules</button>}
@@ -1796,7 +1796,7 @@ function RulesetEditorForm({
           busy={busy}
           complete={success}
           start={() => void handleConfirm()}
-          next={flowError ? { label: 'Retry', onClick: () => void handleConfirm() } : null}
+          next={flowError ? { label: 'Try again', onClick: () => void handleConfirm() } : null}
           onClose={() => {
             if (busy) return;
             setReview(null);

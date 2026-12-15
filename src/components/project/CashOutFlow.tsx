@@ -848,7 +848,7 @@ export function CashOutPanel({
           <>
             Quote unavailable.{' '}
             <button type="button" className="underline underline-offset-2" disabled={failedQuoteRead.isFetching}
-              onClick={() => void failedQuoteRead.refetch()}>Retry</button>
+              onClick={() => void failedQuoteRead.refetch()}>Try again</button>
           </>
         ) : contextRead.isSuccess && !context ? (
           'This project has no accounting token for cash outs.'

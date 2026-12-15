@@ -109,7 +109,7 @@ function ProjectDataStatusContents({
               router.refresh()
             })}
           >
-            {refreshing ? 'Retrying…' : 'Retry'}
+            {refreshing ? 'Retrying…' : 'Try again'}
           </button>
         ) : null}
         <button

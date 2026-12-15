@@ -1159,7 +1159,7 @@ export function MetadataEditor({
           busy={busy}
           complete={done}
           start={autoStart ? () => void submit() : undefined}
-          next={!busy && !done ? { label: error ? 'Retry' : autoStart ? 'Review again' : 'Continue saved update', onClick: () => void submit() } : null}
+          next={!busy && !done ? { label: error ? 'Try again' : autoStart ? 'Review again' : 'Resume', onClick: () => void submit() } : null}
           onClose={closeReview}
         >
           {!done && !feedback.relayrProgress ? <SavedAuthorityProgress session={discardSession} stopped={!busy} /> : null}

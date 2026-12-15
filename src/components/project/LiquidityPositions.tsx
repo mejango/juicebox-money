@@ -310,7 +310,7 @@ function MovableLpRows({
     return (
       <p role="status" className="mb-3 text-xs text-red-700">
         Could not check for liquidity left in the old pool.{' '}
-        <button type="button" className="underline" onClick={() => void movable.refetch()}>Retry</button>
+        <button type="button" className="underline" onClick={() => void movable.refetch()}>Try again</button>
       </p>
     )
   }
@@ -465,7 +465,7 @@ function MovableLpRows({
           error={tx.error}
           onClose={close}
           start={() => run(pending)}
-          next={tx.stopped ? { label: 'Retry', onClick: () => { tx.reset(); void review(pending.movable) } } : null}
+          next={tx.stopped ? { label: 'Try again', onClick: () => { tx.reset(); void review(pending.movable) } } : null}
         />
       ) : null}
     </div>
@@ -1059,7 +1059,7 @@ function ChainLpRows({
                   error={tx.error}
                   onClose={closePending}
                   start={() => { if (pending.kind === 'claim') runClaim(pending); else runRemove(pending) }}
-                  next={tx.stopped ? { label: 'Retry', onClick: () => { tx.reset(); if (pending.kind === 'claim') runClaim(pending); else runRemove(pending) } } : null}
+                  next={tx.stopped ? { label: 'Try again', onClick: () => { tx.reset(); if (pending.kind === 'claim') runClaim(pending); else runRemove(pending) } } : null}
                 />
               )
             })(),

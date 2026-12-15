@@ -1174,7 +1174,7 @@ export function MarketSection({
               disabled={lpFetching}
               onClick={() => void refetchLp()}
             >
-              Retry
+              Try again
             </button>
           </p>
         ) : !lp || lp.status === 'unavailable' ? (

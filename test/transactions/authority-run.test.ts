@@ -52,7 +52,7 @@ describe('useAuthorityRun', () => {
     })
     await act(async () => { await send(run()) })
     expect(run().state).toMatchObject({ status: 'failed', step: 1, line: 'Confirming 2/2', error: 'Rejected in wallet.' })
-    expect(run().progress(() => {})).toMatchObject({ activeIndex: 1, error: 'Rejected in wallet.', next: { label: 'Retry', disabled: false } })
+    expect(run().progress(() => {})).toMatchObject({ activeIndex: 1, error: 'Rejected in wallet.', next: { label: 'Try again', disabled: false } })
     expect(run().progress(() => {}, { retryable: false }).next).toMatchObject({ disabled: true })
 
     authority.run.mockResolvedValueOnce(result)

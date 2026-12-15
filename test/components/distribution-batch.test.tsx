@@ -190,7 +190,7 @@ describe('distribution batch reviews and recovery', () => {
     mocks.load.mockReturnValue({ id: 'original-review', status: 'pending', account: ACCOUNT, calls, completedIds: [calls[0].id] })
     mocks.reserved.mockRejectedValue(new Error('A completed chain now has zero pending'))
     const renderer = await mount('reserved')
-    expect(text(renderer)).toContain('Resume saved distributions')
+    expect(text(renderer)).toContain('Resume')
     await click(renderer, 'Confirm test distributions')
     expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({ calls, expectedBatchId: 'original-review' }))
     expect(mocks.reserved).not.toHaveBeenCalled()
@@ -252,7 +252,7 @@ describe('distribution batch reviews and recovery', () => {
       expect(queryClient.getQueryState(homeKey)?.isInvalidated).toBe(true)
     })
     expect(queryClient.getQueryState(peerKey)?.isInvalidated).toBe(false)
-    expect(text(renderer)).toContain('Resume saved distributions')
+    expect(text(renderer)).toContain('Resume')
   })
 
   it('does not invalidate display evidence when a receipt fails distribution verification', async () => {
@@ -305,7 +305,7 @@ describe('distribution batch reviews and recovery', () => {
     expect(mocks.discard).toHaveBeenCalledWith('project-batch:saved-review:0')
     expect(text(renderer)).not.toContain('may already have run')
     expect(text(renderer)).not.toContain('Confirm test distributions')
-    expect(text(renderer)).not.toContain('Resume saved distributions')
+    expect(text(renderer)).not.toContain('Resume')
     expect(mocks.run).toHaveBeenCalledOnce()
   })
 
@@ -317,6 +317,6 @@ describe('distribution batch reviews and recovery', () => {
     await click(renderer, 'Confirm test distributions')
     expect(text(renderer)).toContain('pending amount changed')
     expect(text(renderer)).toContain('Review selected distributions')
-    expect(text(renderer)).not.toContain('Resume saved distributions')
+    expect(text(renderer)).not.toContain('Resume')
   })
 })

@@ -202,7 +202,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
           if (allocation && !saved) void prepare()
         } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not read the saved batch.') }
       }}>
-        {savedForDisplay ? 'Resume saved batch' : title}
+        {savedForDisplay ? 'Resume' : title}
       </button>
       {!open ? <TxError error={error} className="mt-2 text-xs text-red-700" /> : null}
       {open ? <TxProgress {...batchRun.txProgress}
@@ -224,7 +224,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
         startKey={review}
         next={!review
           ? { label: allocation ? 'Review allocation' : 'Review selected chains', onClick: () => void prepare(), disabled: discard.active }
-          : error || savedForDisplay ? { label: 'Resume original batch', onClick: () => void submit(), disabled: discard.active } : null}
+          : error || savedForDisplay ? { label: 'Resume', onClick: () => void submit(), disabled: discard.active } : null}
       >
         {!review && !allocation ? <ChainPicker label="Apply on" rows={chains.map(([chainId, projectId]) => ({ chainId, name: `${chainName(chainId)}, Project ${projectId}` }))}
           selected={selected} onChange={setSelected} disabled={busy} /> : null}

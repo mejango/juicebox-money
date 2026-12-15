@@ -278,14 +278,14 @@ export function DistributionBatchFlow({ kind, chainId, projectId, chains, homeTo
     </div>
   )
   return <div className="mt-4 space-y-3">
-    <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" disabled={busy} onClick={begin}>{batch?.status === 'pending' ? 'Resume saved distributions' : title}</button>
+    <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" disabled={busy} onClick={begin}>{batch?.status === 'pending' ? 'Resume' : title}</button>
     {fields && (kind === 'payouts'
       ? <ModalShell title={title} subtitle="Choose the chains to distribute on." onClose={() => setOpen(false)} busy={busy} footer={footer}>{fields}</ModalShell>
       : <div className="space-y-4"><p className="text-sm text-smoke-700">Choose the chains to distribute on.</p>{fields}{footer}</div>)}
     {open && reviewed ? <TxProgress {...batchRun.txProgress} open title={complete ? 'Distributions confirmed' : batch?.status === 'pending' ? 'Resume saved distributions' : 'Confirm distributions'} rows={distributionReviewRows(reviewed, complete ? distributed : {})} steps={reviewed.map((item, index) => ({
       title: complete ? chainName(item.chainId) : `${title} on ${chainName(item.chainId)}`,
       ...(batch?.completedIds?.includes(batch.calls[index].id) ? { state: 'complete' as const, status: 'Confirmed' } : {}),
-    }))} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Retry', onClick: () => void submit(), disabled: discard.active } : null}><ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
+    }))} activeIndex={busy ? 0 : -1} busy={busy} complete={complete} status={batchRun.progress ? undefined : status} error={discard.active ? null : error} onClose={() => { if (busy) return; setOpen(false); discard.reset(); if (!batch || batch.status === 'complete') { setReview(null); setBatch(null) } }} start={batch?.status === 'pending' ? undefined : () => void submit()} next={!complete && !busy ? { label: batch?.status === 'pending' ? 'Resume saved distributions' : 'Try again', onClick: () => void submit(), disabled: discard.active } : null}><ProjectBatchTransactions active={!!batchRun.progress} batch={batch} />
         {discard.element}</TxProgress> : null}
   </div>
 }

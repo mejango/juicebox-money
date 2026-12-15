@@ -110,7 +110,7 @@ describe('pending payment review above activity', () => {
       mocks.draft.mockReturnValue(true)
     }
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     mocks.run.mockImplementationOnce(async options => {
       const saved = { id: 'submitted', scope: options.scope, action: options.action, account: mocks.address,
         calls: options.calls, completedIds: [], status: 'pending' } as unknown as ProjectBatch
@@ -122,7 +122,7 @@ describe('pending payment review above activity', () => {
       return saved
     })
     await act(async () => proceed())
-    expect(dialog().next?.label).toBe('Resume saved batch')
+    expect(dialog().next?.label).toBe('Resume')
     expect(dialog().complete).toBe(false)
     expect((dialog().next?.disabled ?? true)).toBe(false)
     if (outcome === 'uncertain') expect(dialog().error).toContain('Do not pay again')
@@ -139,10 +139,10 @@ describe('pending payment review above activity', () => {
     mocks.load.mockReturnValue(saved)
     mocks.draft.mockReturnValue(true)
     await render()
-    expect(button('Resume saved batch')).toBeUndefined()
+    expect(button('Resume')).toBeUndefined()
     await act(async () => button('Retry all').props.onClick())
     expect(dialog().steps).toHaveLength(2)
-    expect(dialog().next?.label).toBe('Retry')
+    expect(dialog().next?.label).toBe('Try again')
     mocks.run.mockResolvedValue({ ...saved, status: 'complete' })
     await act(async () => proceed())
     expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({
@@ -157,7 +157,7 @@ describe('pending payment review above activity', () => {
     mocks.load.mockReturnValue({ id: 'draft', scope: 'legacy', calls: [], completedIds: [] })
     mocks.draft.mockReturnValue(true)
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     mocks.run.mockRejectedValue(new Error('preflight failed'))
     await act(async () => proceed())
     expect((dialog().next?.disabled ?? true)).toBe(true)
@@ -176,7 +176,7 @@ describe('pending payment review above activity', () => {
       calls: [{ id: 'call', chainId: 1, context: mocks.rows[0].review }], completedIds: [], status: 'pending' }
     mocks.load.mockReturnValue(saved)
     await render()
-    await act(async () => button('Resume saved batch').props.onClick())
+    await act(async () => button('Resume').props.onClick())
     mocks.run.mockImplementation(async options => {
       mocks.load.mockReturnValue({ ...saved, id: 'different', scope: 'different' })
       options.onProgress({ message: 'checking' })
@@ -199,7 +199,7 @@ describe('pending payment review above activity', () => {
   it('lets the user cancel a slow fee quote until the payment step', async () => {
     mocks.rows = [row()]
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     expect(dialog().onCancel).toBeUndefined()
     let signal: AbortSignal | undefined
     let release: () => void = () => {}
@@ -222,7 +222,7 @@ describe('pending payment review above activity', () => {
   it('keeps a retry after a cancel busy when the cancelled quote winds down', async () => {
     mocks.rows = [row()]
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     const releases: Array<() => void> = []
     mocks.run.mockImplementation(async () => {
       await new Promise<void>(resolve => { releases.push(resolve) })
@@ -242,7 +242,7 @@ describe('pending payment review above activity', () => {
   it('stops offering cancel once the fee payment is next', async () => {
     mocks.rows = [row()]
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     let release: () => void = () => {}
     mocks.run.mockImplementation(async options => {
       options.onBeforePayment()
@@ -279,7 +279,7 @@ describe('pending payment review above activity', () => {
     await render()
     expect(mocks.recheckBatch).toHaveBeenCalledWith('legacy', 'saved')
     expect(button('Re-check saved batch')).toBeUndefined()
-    expect(button('Retry')).toBeDefined()
+    expect(button('Try again')).toBeDefined()
   })
 
   it('keeps persisted pending rows out of server markup until hydration', async () => {
@@ -288,7 +288,7 @@ describe('pending payment review above activity', () => {
     await render()
     expect(text(tree!.root.findByType('summary'))).toBe('1 payment needs processing.')
     expect(tree!.root.findByType('details').props.open).toBeUndefined()
-    expect(tree!.root.findAllByType('button').filter(item => text(item) === 'Retry')).toHaveLength(1)
+    expect(tree!.root.findAllByType('button').filter(item => text(item) === 'Try again')).toHaveLength(1)
   })
 
   it('keeps raw amounts hidden until token metadata is checked', async () => {
@@ -358,7 +358,7 @@ describe('pending payment review above activity', () => {
     expect(tree!.root.findAllByType('li')).toHaveLength(7)
     expect(text(tree!.root)).toContain('7 payments need processing.')
     expect(text(tree!.root)).toContain('Saved batch: 0 of 3 attempts handled')
-    expect(button('Resume saved batch').props.disabled).toBe(false)
+    expect(button('Resume').props.disabled).toBe(false)
     expect(tree!.root.findAllByType('li').flatMap(item => item.findAllByType('button')).every(item => item.props.disabled)).toBe(true)
     expect(text(tree!.root)).toContain('Checking payment status')
   })
@@ -475,7 +475,7 @@ describe('pending payment review above activity', () => {
     if (state === 'nonzero') mocks.review.mockResolvedValue(row().review)
     else mocks.review.mockRejectedValue(new Error('Commitment unavailable'))
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     mocks.run.mockImplementation(async options => {
       expect(await options.reconcileObsoleteSafe(options.calls[0], { nonce: 3, safeTxHash: zeroHash })).toBe(false)
       return { status: 'pending', calls: options.calls, completedIds: [] }
@@ -490,7 +490,7 @@ describe('pending payment review above activity', () => {
     mocks.rows = [row()]
     mocks.review.mockResolvedValue(null)
     await render()
-    await act(async () => button('Retry').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     mocks.run.mockImplementation(async options => {
       expect(await options.reconcileObsoleteSafe(options.calls[0], { nonce: 3, safeTxHash: zeroHash })).toBe(true)
       return { status: 'complete' }
@@ -553,7 +553,7 @@ describe('pending payment review above activity', () => {
     mocks.names = [{ chainId: 1, projectId: 6, version: 6, name: 'Saved source' }, { chainId: 1, projectId: 17, version: 6, name: 'Saved destination' }]
     await render()
     expect(text(tree!.root.findByType('summary'))).toBe('Saved payment batch')
-    await act(async () => button('Resume saved batch').props.onClick())
+    await act(async () => button('Resume').props.onClick())
     await mocks.namesFn!({ signal: new AbortController().signal })
     expect(mocks.projects).toHaveBeenCalledWith([{ chainId: 1, projectId: 6, version: 6 }, { chainId: 1, projectId: 17, version: 6 }], { signal: expect.any(AbortSignal) })
     expect(dialog().rows?.find(item => item.label === 'Source')?.value).toBe('Saved source')

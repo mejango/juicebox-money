@@ -1821,7 +1821,7 @@ export function PayPanel({
     return <div className="space-y-2 text-sm text-smoke-600">
       <p>Could not read Defifa NFT tiers.</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-secondary px-4 py-2" onClick={() => void inventory.refetch()}>Retry</button>
+        <button type="button" className="btn-secondary px-4 py-2" onClick={() => void inventory.refetch()}>Try again</button>
         {addBalanceAction}
       </div>
     </div>;
@@ -1857,7 +1857,7 @@ export function PayPanel({
         onClick={() => void authority.refetch()}
         className="font-medium underline underline-offset-2 disabled:opacity-60"
       >
-        Retry
+        Try again
       </button>
     </p>
   ) : nftStatus === "inactive" ? (
@@ -2255,7 +2255,7 @@ export function PayPanel({
                 onClick={retryQuote}
                 className="font-medium underline underline-offset-2"
               >
-                Retry
+                Try again
               </button>
             </>
           )}
@@ -2404,7 +2404,7 @@ export function PayPanel({
             onClick={retryPayDetails}
             className="font-medium underline underline-offset-2"
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : null}

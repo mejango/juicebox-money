@@ -2834,7 +2834,7 @@ export function CreateForm() {
     ? canAbandonRelayrLaunch(activeLaunchSession)
     : canAbandonDirectLaunch(activeLaunchSession));
   const recoveryAction = usesRelayr
-    ? journal?.abandonable ? "Retry launch" : journal?.published ? "Check again" : "Resume launch"
+    ? journal?.abandonable ? "Try again" : journal?.published ? "Check again" : "Resume"
     : stalledChain?.phase === "uncertain" ? "Check again" : "Try again";
   const launchCancellation = (
     <>
@@ -3369,7 +3369,7 @@ export function CreateForm() {
                   onClick={() => setFeedRetry((n) => n + 1)}
                   className="mt-1 font-medium underline underline-offset-2"
                 >
-                  Retry
+                  Try again
                 </button>
               ) : null}
             </div>

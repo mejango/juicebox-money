@@ -611,7 +611,7 @@ describe('metadata editor per-chain review and recovery', () => {
     expect(renderedText(renderer.root)).toContain('Payment canceled')
     expect(onDone).not.toHaveBeenCalled()
 
-    await act(async () => buttonWith(renderer, 'Retry').props.onClick())
+    await act(async () => buttonWith(renderer, 'Try again').props.onClick())
 
     expect(mocks.runAuthorityCalls).toHaveBeenCalledTimes(2)
     expect(submittedCalls().map(({ chainId, target, data }) => ({ chainId, target, data }))).toEqual(original)
@@ -658,7 +658,7 @@ describe('metadata editor per-chain review and recovery', () => {
     expect(funding).toContain(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
-    await act(async () => buttonWith(renderer, 'Continue saved update').props.onClick())
+    await act(async () => buttonWith(renderer, 'Resume').props.onClick())
 
     // The router resumes a paid bundle before any live read; its action can sign the
     // calls again once every request expired unused (amended ruling R114).
@@ -693,7 +693,7 @@ describe('metadata editor per-chain review and recovery', () => {
 
     const onDone = vi.fn()
     const renderer = await renderEditor([PEER], onDone)
-    await act(async () => buttonWith(renderer, 'Continue saved update').props.onClick())
+    await act(async () => buttonWith(renderer, 'Resume').props.onClick())
 
     expect(submittedCalls().map(call => call.data)).toEqual(originalData)
     expect(renderedText(renderer.root)).toMatch(/changed after review/i)
@@ -719,7 +719,7 @@ describe('metadata editor per-chain review and recovery', () => {
     await act(async () => first.unmount())
 
     const renderer = await renderEditor([PEER])
-    await act(async () => buttonWith(renderer, 'Continue saved update').props.onClick())
+    await act(async () => buttonWith(renderer, 'Resume').props.onClick())
     expect(submittedCalls().map(call => call.data)).toEqual(originalData)
     expect(mocks.runAuthorityCalls).toHaveBeenCalledTimes(2)
     expect(mocks.resumeRelayrSession).not.toHaveBeenCalled()
@@ -758,7 +758,7 @@ describe('metadata editor per-chain review and recovery', () => {
     const text = renderedText(renderer.root)
     expect(text.match(/may already have run/g)).toHaveLength(1)
     // Its retry stays beside Discard: the editor's recheck refuses calls that already ran, and a paid bundle that ran completes.
-    expect(buttonWith(renderer, 'Retry').props.disabled).toBeFalsy()
+    expect(buttonWith(renderer, 'Try again').props.disabled).toBeFalsy()
     await act(async () => buttonWith(renderer, 'Discard').props.onClick())
     expect(loadRelayrPendingSession(scope)).toBeNull()
     // The saved review is the draft: confirmed again, it signs afresh.
@@ -814,7 +814,7 @@ describe('metadata editor per-chain review and recovery', () => {
 
     const onDone = vi.fn()
     const renderer = await renderEditor(ROWS, onDone)
-    await act(async () => buttonWith(renderer, 'Continue saved update').props.onClick())
+    await act(async () => buttonWith(renderer, 'Resume').props.onClick())
 
     expect(renderedText(renderer.root)).toMatch(/wallet that reviewed/i)
     expect(mocks.resumeRelayrSession).not.toHaveBeenCalled()

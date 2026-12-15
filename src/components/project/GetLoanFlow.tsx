@@ -404,7 +404,7 @@ export function GetLoanFlow({
       error={reviewError}
       onClose={closeReview}
       start={handleConfirm}
-      next={!busy && (reviewError || permissionOnly) ? { label: permissionOnly ? 'Continue' : 'Retry', onClick: handleConfirm } : null}
+      next={!busy && (reviewError || permissionOnly) ? { label: permissionOnly ? 'Continue' : 'Try again', onClick: handleConfirm } : null}
     >
       <p className="text-xs leading-relaxed text-smoke-700">
         At least 99% of the live quote must be borrowed or the transaction
@@ -432,7 +432,7 @@ export function GetLoanFlow({
             onClick={() => void refetchContexts()}
             className="font-medium underline underline-offset-2"
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : ctxs.length === 0 ? (

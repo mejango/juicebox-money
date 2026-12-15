@@ -475,7 +475,7 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
       {progress}
       <TxError error={error} />
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? 'Checking saved update…' : 'Resume split update'}
+        {busy ? 'Checking saved update…' : 'Resume'}
       </button>
     </div>
   }
@@ -486,7 +486,7 @@ export function SplitRecovery({ journal, onComplete, onDiscard, onError }: { jou
     <TxError error={error} />
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !address} onClick={resume}>
-        {busy ? 'Checking saved update…' : session ? 'Resume split update' : 'Review again'}
+        {busy ? 'Checking saved update…' : session ? 'Resume' : 'Review again'}
       </button>
       {session ? null : <button className="btn-secondary min-h-[44px] px-5 text-sm" disabled={busy}
         onClick={() => { clearSplitJournal(journal); onDiscard() }}>Edit recipients</button>}
@@ -1121,7 +1121,7 @@ function EditSplitsModal({
               busy={busy}
               complete={success}
               start={() => void submit()}
-              next={flowError ? { label: 'Retry', onClick: () => void submit() } : null}
+              next={flowError ? { label: 'Try again', onClick: () => void submit() } : null}
               onClose={() => {
                 if (busy) return
                 setPlan(null)

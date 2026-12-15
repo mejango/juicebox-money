@@ -1009,7 +1009,7 @@ export function PostCommunityItemModal({
           activeIndex={busy ? 0 : -1}
           start={() => void handleConfirm()}
           next={!busy && !settled && (multiChain ? batchPhase === 'failed' || !!failure : (tx.error || failure))
-            ? { label: pendingSaved ? 'Continue' : 'Try again', onClick: () => void handleConfirm() }
+            ? { label: pendingSaved ? 'Resume' : 'Try again', onClick: () => void handleConfirm() }
             : null}
           busy={busy}
           complete={settled}
@@ -1675,7 +1675,7 @@ export function CommunitySettingsModal({
           steps={runPlan?.steps ?? (pendingSaved?.calls.map(call => ({ title: call.label ?? '' })) ?? [])}
           activeIndex={busy ? (usingBatch ? 0 : tx.step) : -1}
           next={usingBatch && !busy && !settled && (batchPhase === 'failed' || !!failure) && pendingSaved
-            ? { label: 'Continue', onClick: () => void resumeSavedBatch() }
+            ? { label: 'Resume', onClick: () => void resumeSavedBatch() }
             : null}
           busy={busy}
           awaitsReview={usingBatch && busy && !resumingBatch}

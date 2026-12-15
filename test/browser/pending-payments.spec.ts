@@ -145,9 +145,9 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     const retry = panel.getByRole('listitem').filter({ hasText: '0.125 ETH' })
     const finalization = panel.getByRole('listitem').filter({ hasText: '0.25 ETH' })
     const cooling = panel.getByRole('listitem').filter({ hasText: '0.375 ETH' })
-    await expect(retry.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled()
-    await expect(finalization.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled()
-    await expect(cooling.getByRole('button', { name: 'Retry', exact: true })).toBeDisabled()
+    await expect(retry.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled()
+    await expect(finalization.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled()
+    await expect(cooling.getByRole('button', { name: 'Try again', exact: true })).toBeDisabled()
     await expect(cooling.getByText(/^Available /)).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Retry all', exact: true })).toBeEnabled()
     expect(verifiedCalls.filter(name => name === 'pendingCallCommitmentOf')).toHaveLength(3)
@@ -168,7 +168,7 @@ for (const viewport of [{ name: 'mobile', width: 390, height: 844 }, { name: 'de
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1)
     // The deterministic build has no connected wallet. Both controls must
     // remain behind sign-in and the standard review instead of sending calls.
-    await retry.getByRole('button', { name: 'Retry', exact: true }).click()
+    await retry.getByRole('button', { name: 'Try again', exact: true }).click()
     await panel.getByRole('button', { name: 'Retry all', exact: true }).click()
     expect(writes).toEqual([])
     expect(browserErrors).toEqual([])

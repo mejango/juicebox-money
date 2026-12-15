@@ -52,6 +52,11 @@ async function render(auto = false, home: readonly [number, number] = chains[0])
     : createElement(ClaimCreditsAcrossChains, { home, chains, holder: ACCOUNT })) })
   return renderer
 }
+// The dialog's own button, when the card behind it carries the same label.
+const last = (renderer: TestRenderer.ReactTestRenderer, label: string) => renderer.root.findAllByType('button').filter(item => text(item) === label).at(-1)!
+async function clickLast(renderer: TestRenderer.ReactTestRenderer, label: string) {
+  await act(async () => { last(renderer, label).props.onClick() })
+}
 async function click(renderer: TestRenderer.ReactTestRenderer, label: string) {
   await act(async () => { button(renderer, label).props.onClick() })
 }
@@ -119,7 +124,7 @@ describe('aggregate token action reviews', () => {
     mocks.saved = { id: 'batch-1', status: 'pending', account: ACCOUNT, calls: [call(1, 42), call(10, 84, 2)] }
     const renderer = await render()
     expect(text(renderer.root)).toContain('Confirm claims')
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.claim).not.toHaveBeenCalled()
     expect(mocks.run.mock.calls[0][0].calls).toEqual(mocks.saved.calls)
     expect(mocks.run.mock.calls[0][0].expectedBatchId).toBe('batch-1')
@@ -159,11 +164,11 @@ describe('aggregate token action reviews', () => {
     })
     await click(renderer, 'Review selected chains')
     // The saved batch is never started for it: its own button shows it first.
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.run).not.toHaveBeenCalled()
     expect(text(renderer.root)).toContain('9 TWO')
     expect(text(renderer.root)).toContain('different calls')
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.run).toHaveBeenCalledOnce()
     expect(mocks.run.mock.calls[0][0].calls).toEqual(mocks.saved!.calls)
     expect(mocks.run.mock.calls[0][0].expectedBatchId).toBe('batch-2')
@@ -174,7 +179,7 @@ describe('aggregate token action reviews', () => {
     const renderer = await render()
     mocks.saved = null
     mocks.run.mockRejectedValueOnce(new Error('The original batch already completed.'))
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.run.mock.calls[0][0].expectedBatchId).toBe('batch-1')
     expect(mocks.run.mock.calls[0][0].calls).toEqual([call(1, 42)])
     expect(text(renderer.root)).toContain('already completed')
@@ -200,9 +205,9 @@ describe('aggregate token action reviews', () => {
     await act(async () => { renderer = TestRenderer.create(createElement(AutoIssueAllocation,
       { home: chains[0], chainId: 1, projectId: 42, stageId: '1', beneficiary: BENEFICIARY })) })
     expect(text(renderer.root)).not.toContain('Confirm auto issuance')
-    await click(renderer, 'Resume saved batch')
+    await click(renderer, 'Resume')
     expect(text(renderer.root)).toContain('Project 84')
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.allocation).not.toHaveBeenCalled()
     expect(mocks.auto).not.toHaveBeenCalled()
     expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({
@@ -216,7 +221,7 @@ describe('aggregate token action reviews', () => {
     mocks.run.mockRejectedValueOnce(new Error('Wallet rejected before submission.'))
     await click(renderer, 'Review selected chains')
     expect(text(renderer.root)).toContain('Review selected chains')
-    expect(text(renderer.root)).not.toContain('Resume original batch')
+    expect(text(renderer.root)).not.toContain('Resume')
     mocks.claim.mockResolvedValueOnce([call(1, 42, 8)])
     await click(renderer, 'Review selected chains')
     expect(mocks.run.mock.calls[1][0].calls).toEqual([call(1, 42, 8)])
@@ -227,15 +232,15 @@ describe('aggregate token action reviews', () => {
     mocks.saved = { id: 'batch-1', status: 'pending', account: ACCOUNT, calls: [call(1, 42), call(10, 84, 2)] }
     mocks.run.mockRejectedValueOnce(new RelayrDiscardError('project-batch:batch-1:0', 'ran'))
     const renderer = await render()
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(text(renderer.root).match(/may already have run/g)).toHaveLength(1)
-    expect(button(renderer, 'Resume original batch').props.disabled).toBe(true)
+    expect(last(renderer, 'Resume').props.disabled).toBe(true)
     // Discard abandons the saved batch, so its calls go out again only after a fresh review (ruling R114 (f)).
     mocks.discard.mockImplementation(async () => { mocks.saved = null })
     await act(async () => { await button(renderer, 'Discard').props.onClick() })
     expect(mocks.discard).toHaveBeenCalledWith('project-batch:batch-1:0')
     expect(text(renderer.root)).not.toContain('may already have run')
-    expect(button(renderer, 'Resume original batch')).toBeUndefined()
+    expect(last(renderer, 'Resume')).toBeUndefined()
     expect(text(renderer.root)).toContain('Review selected chains')
     expect(mocks.run).toHaveBeenCalledOnce()
   })
@@ -243,7 +248,7 @@ describe('aggregate token action reviews', () => {
   it('refuses recovery with a wallet different from the original batch account', async () => {
     mocks.saved = { id: 'batch-1', status: 'pending', account: OTHER, calls: [call(1, 42, 1, true)] }
     const renderer = await render(true)
-    await click(renderer, 'Resume original batch')
+    await clickLast(renderer, 'Resume')
     expect(mocks.run).not.toHaveBeenCalled()
     expect(text(renderer.root)).toContain('wallet that started')
   })

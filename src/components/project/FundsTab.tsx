@@ -442,7 +442,7 @@ export function FundsTab({
     return <FundsTabSkeleton />
   }
   if (descriptorsQuery.isError && !matrix.length) {
-    return <div className="card p-6"><p>Funds could not be loaded. <button className="underline" onClick={() => void descriptorsQuery.refetch()}>Retry</button></p></div>
+    return <div className="card p-6"><p>Funds could not be loaded. <button className="underline" onClick={() => void descriptorsQuery.refetch()}>Try again</button></p></div>
   }
   if (!matrix.length) {
     return (
@@ -575,7 +575,7 @@ export function FundsTab({
         </table>
       </div>
 
-      {!allReadsVerified && !anyPending ? <p className="mt-3 text-sm text-smoke-700">Some chains could not be verified. <button className="underline" onClick={() => void refetch()}>Retry</button></p> : null}
+      {!allReadsVerified && !anyPending ? <p className="mt-3 text-sm text-smoke-700">Some chains could not be verified. <button className="underline" onClick={() => void refetch()}>Try again</button></p> : null}
 
       <section aria-label="Current payout limit remaining" className="mt-6 border-t border-smoke-200 pt-6">
         <h3 className="font-agrandir text-lg font-medium text-ink">Current payout limit remaining</h3>
@@ -1025,7 +1025,7 @@ function FundsTxFlow({
       }
       error={tx.error}
       start={handleConfirm}
-      next={tx.stopped ? { label: 'Retry', onClick: handleConfirm } : null}
+      next={tx.stopped ? { label: 'Try again', onClick: handleConfirm } : null}
     >
       <p className="text-xs text-smoke-700">
         The amount you receive is shown after the 2.5% withdrawal fee.

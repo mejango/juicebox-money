@@ -579,7 +579,7 @@ function RepayFlow({
       error={error}
       onClose={closeDialog}
       start={() => void handleConfirm()}
-      next={(!!error || approvalOnly) && !busy ? { label: approvalOnly ? 'Continue' : 'Retry', onClick: () => void handleConfirm() } : null}
+      next={(!!error || approvalOnly) && !busy ? { label: approvalOnly ? 'Continue' : 'Try again', onClick: () => void handleConfirm() } : null}
     >
       <p className="text-xs leading-relaxed text-smoke-700">
         The limit covers the amount borrowed plus the current repayment cost in {plan?.meta.symbol ?? 'the loan token'},

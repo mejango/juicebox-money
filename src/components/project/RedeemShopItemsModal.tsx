@@ -616,7 +616,7 @@ export function RedeemShopItemsModal({
             if (tx.phase !== 'done') tx.dismiss()
           }}
           start={() => void redeem()}
-          next={tx.stopped ? { label: 'Retry', onClick: () => void redeem() } : null}
+          next={tx.stopped ? { label: 'Try again', onClick: () => void redeem() } : null}
         />
       ) : null}
     </ModalShell>

@@ -269,8 +269,8 @@ describe('the transaction confirm while a read-only phase runs', () => {
   })
 
   it('brings the buttons back when a next step returns', () => {
-    render(<TxProgress {...base} next={{ label: 'Retry', onClick: () => {} }} />)
-    expect([...only().querySelectorAll('footer button')].map(button => button.textContent)).toEqual(['Cancel', 'Retry'])
+    render(<TxProgress {...base} next={{ label: 'Try again', onClick: () => {} }} />)
+    expect([...only().querySelectorAll('footer button')].map(button => button.textContent)).toEqual(['Cancel', 'Try again'])
   })
 })
 
@@ -374,7 +374,7 @@ describe('a confirm error that carries a link', () => {
 
 describe('TxSteps failed steps', () => {
   it('shows × and a status on the failed step, and keeps earlier steps done', () => {
-    render(<TxProgress open title="Confirm" next={{ label: 'Retry', onClick: () => {} }} onClose={() => {}} activeIndex={1}
+    render(<TxProgress open title="Confirm" next={{ label: 'Try again', onClick: () => {} }} onClose={() => {}} activeIndex={1}
       steps={withFailedStep([{ title: 'Approve' }, { title: 'Mint' }, { title: 'Done' }], 1, true)} />)
     const items = [...only().querySelectorAll('li[data-state]')]
     expect(items.map(item => item.getAttribute('data-state'))).toEqual(['complete', 'failed', 'pending'])

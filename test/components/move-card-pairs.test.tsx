@@ -52,7 +52,7 @@ describe('moving tokens to a deployment the indexer lists', () => {
       await renderWithAmount()
       const text = () => JSON.stringify(renderer!.toJSON())
       await vi.waitFor(() => expect(text()).toContain('linked chains.'), { timeout: 8_000 })
-      expect(text()).toContain('Retry')
+      expect(text()).toContain('Try again')
       expect(text()).not.toContain('No linked chains')
     } finally {
       m.pairsFail = false

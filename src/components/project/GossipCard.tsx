@@ -942,7 +942,7 @@ function GossipRow({
           }
           error={flowError ?? tx.error}
           start={() => void sync()}
-          next={tx.stopped ? { label: 'Retry', onClick: () => void sync() } : null}
+          next={tx.stopped ? { label: 'Try again', onClick: () => void sync() } : null}
         />
       </td>
       <td className="whitespace-nowrap py-1.5 text-right tabular-nums">
