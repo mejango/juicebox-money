@@ -57,6 +57,7 @@ import { draftSplitRecipient } from '@/lib/split-recipient'
 import { MAX_MEDIA_BYTES, SHOP_MEDIA_ACCEPT, mediaAllowed, mediaEmoji, pinItemMedia } from '@/lib/store-items'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
 import { chainName } from '@/lib/urn'
+import { SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
 import { captureWalletContext } from '@/lib/wallet-context'
 import { SUPPORTED_CHAINS, wagmiConfig } from '@/providers/Providers'
 
@@ -1662,7 +1663,7 @@ export function CommunitySettingsModal({
         <TxProgress
           receiptPending={usingBatch ? batchRun.txProgress.receiptPending : tx.receiptPending}
           relayrProgress={usingBatch ? batchRun.txProgress.relayrProgress : undefined}
-          stepsIntro={usingBatch ? batchRun.txProgress.stepsIntro : (tx.isSafe && (runPlan?.steps.length ?? 0) > 1 ? 'Your wallet will ask for one action: both steps are one Safe proposal.' : undefined)}
+          stepsIntro={usingBatch ? batchRun.txProgress.stepsIntro : (tx.isSafe && (runPlan?.steps.length ?? 0) > 1 ? SAFE_ONE_PROPOSAL_INTRO : undefined)}
           open
           title={usingBatch
             ? (batchPhase === 'done'

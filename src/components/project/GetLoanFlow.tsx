@@ -37,7 +37,8 @@ import { recoveringRead } from '@/lib/read-recovery'
 import { revLoansAddress, tokenMeta } from '@/components/project/LoansSection'
 import { contextRows, TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
-import { etherscanTxUrl, formatDate, formatTokenAmount } from '@/lib/format'
+import { formatDate, formatTokenAmount } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { MAX_PREPAID_FEE_PERCENT, MIN_PREPAID_FEE_PERCENT, netLoanProceeds } from '@/lib/loanFees'
 import { chainName } from '@/lib/urn'
 import { ConceptTerm } from '@/components/project/ConceptTerm'
@@ -352,7 +353,7 @@ export function GetLoanFlow({
   const permissionOnly = (borrowTx.phase === 'done' && !borrowSent) || borrowTx.settledStep != null
 
   const borrowTxUrl = borrowTx.hash
-    ? etherscanTxUrl(chainId, borrowTx.hash)
+    ? explorerTxUrl(chainId, borrowTx.hash)
     : null
 
   const closeReview = () => {

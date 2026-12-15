@@ -1,5 +1,4 @@
 import { formatUnits, maxUint224, parseUnits } from 'viem'
-import { explorerHostname } from './chainDisplay'
 
 export function formatTokenAmount(
   wei: bigint | string,
@@ -192,12 +191,6 @@ export function projectLogoUrl(uri: string | null | undefined): string | null {
     return appIpfsUrl(value)
   }
   return null
-}
-
-/** Block-explorer transaction URL, or null when the chain has no explorer. */
-export function etherscanTxUrl(chainId: number, hash: string): string | null {
-  const host = explorerHostname(chainId)
-  return host ? `https://${host}/tx/${hash}` : null
 }
 
 /** A 0-100 percent → trimmed display percent: 38 → "38%", 2.5 → "2.5%". */

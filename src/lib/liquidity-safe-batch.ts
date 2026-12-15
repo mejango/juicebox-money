@@ -34,10 +34,6 @@ export function liquidityBatchApplies(steps: readonly LiquidityStep[]): boolean 
   return steps.length > 1 && isSafeConnection(wagmiConfig)
 }
 
-export function liquidityBatchIntro(count: number): string {
-  return `Goes to your Safe as one batch of ${count} calls: approved once, executed together.`
-}
-
 export const LIQUIDITY_BATCH_PROPOSED =
   'Proposed to Safe as one batch. Once its signers approve and it executes, the position shows under Your liquidity.'
 

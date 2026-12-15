@@ -49,10 +49,10 @@ import type { BridgeMovement } from '@/lib/suckers-queries'
 import { buildClaim } from '@/lib/sucker-claims'
 import { addrOf } from '@/lib/contracts'
 import {
-  etherscanTxUrl,
   formatTokenAmount,
   timeAgo,
 } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { isKnownController } from '@/lib/manage'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { chainName } from '@/lib/urn'
@@ -633,7 +633,7 @@ function MovementGroup({
   const busy = checking || tx.busy
 
   const pending = group.rows.filter(r => r.status === 'pending')
-  const txUrl = tx.hash ? etherscanTxUrl(group.sourceChainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(group.sourceChainId, tx.hash) : null
 
   const openConfirm = () => {
     if (busy) return
@@ -848,7 +848,7 @@ function ClaimButton({
   const [flowError, setFlowError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const busy = building || tx.busy
-  const txUrl = tx.hash ? etherscanTxUrl(m.destChainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(m.destChainId, tx.hash) : null
 
   const openConfirm = () => {
     if (busy) return

@@ -51,7 +51,8 @@ import {
 import { buildErc20ApproveRequest as buildTokenApproval } from '@/lib/transaction-builders'
 import { approvalIntent, cashOutIntent } from '@bananapus/nana-sdk-core/review'
 import { legacyCashOutKeys } from '@/lib/legacy-intents'
-import { formatDate, etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatDate, formatTokenAmount } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { resolveMarket } from '@/components/project/MarketSection'
 import { AllowedDecreaseField } from '@/components/project/AllowedDecreaseField'
@@ -423,7 +424,7 @@ export function CashOutPanel({
     if (success) refetchBalance()
   }, [success, refetchBalance])
 
-  const txUrl = tx.hash ? etherscanTxUrl(chainId, tx.hash) : null
+  const txUrl = tx.hash ? explorerTxUrl(chainId, tx.hash) : null
 
   // Each approval is its own wallet prompt and its own click, so the whole
   // queue is named before the first one.

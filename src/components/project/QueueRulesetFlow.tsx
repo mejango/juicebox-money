@@ -68,10 +68,10 @@ import { relayrDestinationHash, relayrRecordChain, relayrSupportsChain, relayrSu
 import {
   billionthsToPct,
   cashOutTaxValue,
-  etherscanTxUrl,
   formatDuration,
   toLocalDateTimeInput,
 } from "@/lib/format";
+import { explorerTxUrl } from "@/lib/chainDisplay";
 import { AddButton, OptionRow, TaxValueInput } from "@/components/create/ui";
 import { safeAccountQueryOptions } from "@/lib/safe-account-query";
 import { invalidateConfirmedPreparation, invalidateProjectPreparation } from "@/lib/preparation-query";
@@ -1294,7 +1294,7 @@ function RulesetEditorForm({
     setFlowError(null);
   };
 
-  const txUrl = txHash ? etherscanTxUrl(chainId, txHash) : null;
+  const txUrl = txHash ? explorerTxUrl(chainId, txHash) : null;
 
   // Which rows changed (old → new), for the confirm diff.
   const changes = useMemo(() => diffRows(baseline, state), [baseline, state]);

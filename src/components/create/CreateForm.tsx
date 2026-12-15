@@ -36,7 +36,7 @@ import { AddressLabel } from "@/components/ui/AddressLabel";
 import { ProjectLink } from "@/components/ProjectLink";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useWallet } from "@/hooks/useWallet";
-import { byChainOrder } from "@/lib/chainDisplay";
+import { byChainOrder, explorerTxUrl } from "@/lib/chainDisplay";
 import { friendlyError } from "@/lib/errors";
 import { captureWalletContext } from "@/lib/wallet-context";
 import { revertedReceipt } from "@/lib/reviewed-call";
@@ -53,7 +53,7 @@ import {
   useSafeConnection,
   waitForSafeExecutionHash,
 } from "@/lib/safe-connector";
-import { etherscanTxUrl, exactUnits, formatDateTime, formatTokenAmount, ipfsUrl } from "@/lib/format";
+import { exactUnits, formatDateTime, formatTokenAmount, ipfsUrl } from "@/lib/format";
 import { pinnedItemMedia } from "@/lib/store-items";
 import { cidV0ToBytes32 } from "@bananapus/nana-sdk-core";
 import { randomSalt } from "@/lib/manage";
@@ -2825,7 +2825,7 @@ export function CreateForm() {
   const launchTxLinks = selected.flatMap((id) => {
     const s = statuses[id];
     const url =
-      s?.txHash && !s.safeProposalHash ? etherscanTxUrl(id, s.txHash) : null;
+      s?.txHash && !s.safeProposalHash ? explorerTxUrl(id, s.txHash) : null;
     return url ? [{ chainId: id, txHash: s!.txHash!, url }] : [];
   });
   const launchLocked = phase === "pinning" || phase === "launching";

@@ -21,7 +21,8 @@ import {
   type PublicClient,
 } from 'viem'
 import { usePublicClient } from 'wagmi'
-import { etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 import { FlowError, shortError } from '@/lib/errors'
 import {
   buildErc20ApproveRequest,
@@ -40,7 +41,6 @@ import { useWallet } from '@/hooks/useWallet'
 import {
   LIQUIDITY_BATCH_PROPOSED,
   liquidityBatchApplies,
-  liquidityBatchIntro,
   proposeLiquidityBatch,
 } from '@/lib/liquidity-safe-batch'
 import { isSafeConnection, swapDeadline } from '@/lib/safe-connector'
@@ -59,6 +59,7 @@ import { formatPrice } from './chartUtils'
 import { resolveMarket, type MarketResult } from './MarketSection'
 import { buildMint, type Mint } from '@/lib/lp-mint'
 import { buildMarketMint, type MarketMint } from '@/lib/market-liquidity'
+import { SAFE_ONE_PROPOSAL_INTRO } from '@/lib/tx-lines'
 
 /**
  * "Add liquidity" — a Uniswap V4 PositionManager MINT (real funds).
@@ -931,7 +932,7 @@ function AddLiquidityForm({
             activeIndex={run.running || stopped ? run.index : -1}
             stepsIntro={
               liquidityBatchApplies(plan.steps)
-                ? liquidityBatchIntro(plan.steps.length)
+                ? SAFE_ONE_PROPOSAL_INTRO
                 : plan.steps.length > 1
                   ? `${plan.steps.length} transactions: ${plan.steps.length - 1} approval${plan.steps.length - 1 > 1 ? 's' : ''} then the mint, in one review. Each is simulated before you sign.`
                   : 'One transaction: the mint. It is reviewed and simulated before you sign.'
@@ -939,7 +940,7 @@ function AddLiquidityForm({
             busy={run.running || tx.busy}
             complete={done || run.proposed || run.unconfirmed}
             status={batchStatus ?? tx.notice ?? tx.safeNonceGuidance ?? (done ? `Liquidity added to the ${sym} / ${pairSym} pool.` : undefined)}
-            receiptUrl={done && mintHash ? etherscanTxUrl(chainId, mintHash) : null}
+            receiptUrl={done && mintHash ? explorerTxUrl(chainId, mintHash) : null}
             error={batchError ?? tx.error}
             onClose={done ? startOver : closePlan}
             start={startRun}

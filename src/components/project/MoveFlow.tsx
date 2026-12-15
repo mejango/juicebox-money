@@ -16,7 +16,7 @@ import {
   getV6SuckerPairs,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery } from '@tanstack/react-query'
-import { byChainOrder } from '@/lib/chainDisplay'
+import { byChainOrder, explorerTxUrl } from '@/lib/chainDisplay'
 import { recoveringRead } from '@/lib/read-recovery'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -44,7 +44,7 @@ import { reviewedCall, useReviewedAction } from '@/hooks/useReviewedAction'
 import { useStepRun, type StepRunAction } from '@/hooks/useStepRun'
 import { useViewedAccount } from '@/hooks/useViewedAccount'
 import { useWallet } from '@/hooks/useWallet'
-import { etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount } from '@/lib/format'
 import { tokenSymbol } from '@/lib/token-symbol'
 import { buildErc20ApproveRequest } from '@/lib/transaction-builders'
 import { approvalIntent, bridgeIntent } from '@bananapus/nana-sdk-core/review'
@@ -385,8 +385,8 @@ function MoveFlow({
 
   const busy = checking || run.running || tx.busy
 
-  const txUrl = tx.hash ? etherscanTxUrl(from, tx.hash) : null
-  const sentUrl = sentHash ? etherscanTxUrl(from, sentHash) : null
+  const txUrl = tx.hash ? explorerTxUrl(from, tx.hash) : null
+  const sentUrl = sentHash ? explorerTxUrl(from, sentHash) : null
 
   // The send lands, or a Safe runs it after its run ended.
   useEffect(() => {

@@ -25,7 +25,8 @@ import {
   type RelayrPendingSession,
 } from '@/lib/relayr'
 import { chainName } from '@/lib/urn'
-import { etherscanTxUrl, formatDate } from '@/lib/format'
+import { formatDate } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 
 type LegState = 'confirmed' | 'failed' | 'pending'
 
@@ -201,7 +202,7 @@ export function AccountPendingRelayr({ address }: { address: string }) {
                     ? 'pending'
                     : reportedState
                 const hash = record ? relayrDestinationHash(record) : null
-                const txUrl = hash ? etherscanTxUrl(chainId, hash) : null
+                const txUrl = hash ? explorerTxUrl(chainId, hash) : null
                 const leg = (
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${LEG_STYLE[state]}`}

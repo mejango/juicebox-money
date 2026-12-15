@@ -21,7 +21,8 @@ import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
 import { DEFIFA_HOLDINGS_QUERY_PREFIX, SHOP_721_QUERY_PREFIX, type Shop } from '@/hooks/useShop721'
 import { clearDefifaWriteRecovery, readDefifaWriteRecovery, runRecoverableDefifaWrite, DEFIFA_RECOVERY_QUERY_PREFIX } from '@/lib/defifa-write-recovery'
-import { etherscanTxUrl, formatTokenAmount } from '@/lib/format'
+import { formatTokenAmount } from '@/lib/format'
+import { explorerTxUrl } from '@/lib/chainDisplay'
 
 type CashOut = Awaited<ReturnType<typeof prepareDefifaCashOut>>
 type Transfer = Awaited<ReturnType<typeof prepareDefifaTransfer>>
@@ -301,8 +302,8 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
     </>}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
     {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => void verifyReceipt()}>Retry receipt verification</button> : null}
-    {tx.hash ? <a className="block text-sm underline" href={etherscanTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
-    {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={etherscanTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
+    {tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
+    {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
     {plan ? <TxProgress open receiptPending={tx.receiptPending || (proof === 'checking' && !!tx.receipt)} title={plan.kind === 'cash-out' ? 'Cash out Defifa NFTs' : 'Transfer Defifa NFT'} rows={[
       { label: 'Account', value: plan.account, mono: true }, { label: 'NFTs', value: plan.tokenIds.map(String).join(', ') },
       { label: 'Recipient', value: plan.recipient, mono: true },
