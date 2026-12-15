@@ -91,7 +91,7 @@ vi.mock('@/lib/relayr', async importOriginal => ({
   relayrPostBundle: mocks.post, relayrPay: mocks.pay, relayrPoll: mocks.poll,
 }))
 
-import { buildPayerDeploymentReview, finishPayerDeployment, loadPayerDeployment, payerDeploymentRequest,
+import { buildPayerDeploymentReview, canStartOverPayerDeployment, startOverPayerDeployment, finishPayerDeployment, loadPayerDeployment, payerDeploymentRequest,
   payerAttemptOf, payerDeploymentScope, runPayerDeployments, SAFE_PAYER_PENDING, verifyPayerDeployment, type PayerDeploymentSession } from '@/lib/payer-relayr'
 import { isExpiredUnfundedRawQuote } from '@/lib/raw-relayr-lifecycle'
 import { RelayrPaymentSubmittedError, relayrPay, relayrPoll } from '@/lib/relayr'
@@ -375,6 +375,31 @@ describe('payer deployment review and raw Relayr execution', () => {
     await expect(runPayerDeployments(saved, vi.fn(), flow)).rejects.toThrow(/duplicate addresses/)
     expect(mocks.post).toHaveBeenCalledTimes(1)
     expect(mocks.paymentSent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['its quote was lost', () => mocks.post.mockRejectedValueOnce(new Error('stopped'))],
+    ['its payment was declined', () => mocks.pay.mockRejectedValueOnce(new Error('stopped'))],
+  ])('starts over before any payment when %s', async (_name, stop) => {
+    stop()
+    await expect(runPayerDeployments(review, vi.fn(), flow)).rejects.toThrow('stopped')
+    const saved = loadPayerDeployment(review.scope)!
+    expect(canStartOverPayerDeployment(saved)).toBe(true)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ bundle_uuid: BUNDLE, payment_received: false,
+      transactions: (saved.quote?.expectedTransactions ?? []).map(item => ({ tx_uuid: item.txUuid, status: { state: 'Pending' } })) }))))
+    await startOverPayerDeployment(review.id)
+    expect(loadPayerDeployment(review.scope)).toBeNull()
+    expect(mocks.paymentSent).not.toHaveBeenCalled()
+  })
+
+  it('never starts over a deployment whose payment or send may be out', async () => {
+    review = { ...makeReview([11155111, 11155420]), transport: 'direct' }
+    mocks.send.mockRejectedValueOnce(new Error('Wallet send response lost.'))
+    await expect(runPayerDeployments(review, vi.fn(), flow)).rejects.toThrow(/response lost/)
+    const saved = loadPayerDeployment(review.scope)!
+    expect(canStartOverPayerDeployment(saved)).toBe(false)
+    expect(canStartOverPayerDeployment({ ...saved, phase: 'payment-sending' })).toBe(false)
+    await expect(startOverPayerDeployment(review.id)).rejects.toThrow('may still go through')
   })
 
   it('retains verified partial results and only checks the original paid bundle on recovery', async () => {

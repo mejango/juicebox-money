@@ -92,7 +92,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, run: (lock: object) => Promise<unknown>) => run({}) } })
   vi.stubGlobal('window', { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) } })
   mocks.identity.mockResolvedValue({ kind: 'eoa' })
-  mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid' })
+  mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: Date.now() })
   mocks.resume.mockResolvedValue({ records: [] })
   installReads()
   mocks.receipt.mockReset()
@@ -408,6 +408,17 @@ describe('queue recovery after cancellation or partial execution', () => {
   it('never offers Discard while the saved signature could still run', async () => {
     const { renderer } = await mountSaved()
     expect(labels(renderer)).toEqual(['"Resume"'])
+    await act(async () => renderer.unmount())
+  })
+  it('starts over once signatures that were never paid for expired, and opens the editor', async () => {
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: 1 })
+    const { renderer } = await mountSaved()
+    expect(labels(renderer)).toEqual(['"Resume"', '"Start over"'])
+    mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
+    await act(async () => { await renderer.root.findAllByType('button')[1].props.onClick() })
+    expect(mocks.discard).toHaveBeenCalledOnce()
+    expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
+    expect(storage.size).toBe(0)
     await act(async () => renderer.unmount())
   })
   it('reloads the exact unpaid review from either peer and resumes original calls after live validation', async () => {

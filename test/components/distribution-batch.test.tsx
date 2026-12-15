@@ -16,7 +16,7 @@ vi.mock('@tanstack/react-query', async original => ({
   useQuery: () => ({ data: mocks.options, isLoading: false }),
   useQueryClient: () => queryClient,
 }))
-vi.mock('@/lib/project-batch', () => ({ loadProjectBatch: mocks.load, runProjectBatch: mocks.run, projectBatchScope: (action: string, chain: number, project: number) => `${action}:${chain}:${project}` }))
+vi.mock('@/lib/project-batch', () => ({ loadProjectBatch: mocks.load, runProjectBatch: mocks.run, projectBatchStartOver: () => null, startOverProjectBatch: vi.fn(), projectBatchScope: (action: string, chain: number, project: number) => `${action}:${chain}:${project}` }))
 vi.mock('@/lib/project-distributions', async original => ({ ...await original<typeof import('@/lib/project-distributions')>(), reviewPayout: mocks.payout, reviewReserved: mocks.reserved, reverifyDistribution: mocks.reverify, verifyDistributionCompletion: mocks.verify }))
 // Its one button is what the dialog does next: its first start, then its retry.
 vi.mock('@/components/ui/TxProgress', () => ({ TxProgress: (props: { title: string; rows: { label: string; value: string }[]; status?: string | null; error: string | null; busy?: boolean; children?: React.ReactNode; start?: () => void; next?: { onClick: () => void; disabled?: boolean } | null }) => <div><span>{props.title}</span>{props.rows.map((row, index) => <p key={index}>{row.label}: {row.value}</p>)}{props.status}{props.error}{props.children}{props.next || props.start ? <button disabled={props.busy || !!props.next?.disabled} onClick={props.next?.onClick ?? props.start}>Confirm test distributions</button> : null}</div> }))

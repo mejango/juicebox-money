@@ -17,7 +17,7 @@ import { SAFE_EXEC_ABI, safeExecutionResult } from '@/lib/safe-service-config'
 import { isSafeExecutionSuccessLog } from '@/lib/safe'
 import { withRelayrScopeLock, type RelayrProgress } from '@/lib/relayr'
 import { fence, type TabLocks } from '@/lib/tab-locks'
-import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSentPaymentsSnapshot, relayrSupportsChains, type RelayrEntry, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
+import { relayrDestinationHash, relayrPaymentChains, relayrRecordChain, relayrSentPaymentsSnapshot, relayrSupportsChains, requireRelayrBundleUnpaid, type RelayrEntry, type RelayrQuote, type RelayrSentPayment, type RelayrTransactionRecord } from '@bananapus/nana-sdk-core/review/relayr'
 import { isRawRelayrPhase, runRawRelayrLifecycle, type RawRelayrState, type RawRelayrPhase } from '@/lib/raw-relayr-lifecycle'
 
 const PREFIX = 'jb-payer-deploy-v1:'
@@ -60,7 +60,7 @@ export type PayerDeploymentSession = {
   version: 1
   id: string
   archived?: boolean
-  /** The SDK retired its saved send (the user's check or exit): archived unresolved, so a new review may replace it. */
+  /** The SDK retired its saved send (the user's check or exit), or the user started over: archived unresolved, so a new review may replace it. */
   retired?: true
   scope: string
   account: Address
@@ -676,6 +676,30 @@ export async function runPayerDeployments(review: PayerDeploymentSession, onUpda
     session.phase = 'complete'
     await persist()
     return session
+  })
+}
+
+/**
+ * Whether a saved attempt can be dropped for a fresh review: nothing of it
+ * reached a wallet unresolved, and its calls carry no signature, so a bundle
+ * never paid for can't run. Deployed addresses stay deployed.
+ */
+export function canStartOverPayerDeployment(session: PayerDeploymentSession): boolean {
+  return !session.archived && session.phase !== 'complete' && !session.payments?.length && !session.paymentHash &&
+    ['reviewed', 'publishing', 'quoted'].includes(session.phase) &&
+    session.outcomes.every(outcome => ['ready', 'failed', 'verified'].includes(outcome.state))
+}
+
+/** Drop an attempt {@link canStartOverPayerDeployment} clears, decided again under its locks. */
+export async function startOverPayerDeployment(expectedId: string): Promise<void> {
+  const displayed = readJournal(expectedId)
+  if (!displayed) return
+  return locked(aliases(displayed), async locks => {
+    const session = readJournal(expectedId)
+    if (!session || session.archived) return
+    if (!canStartOverPayerDeployment(session)) throw new Error('Part of this deployment may still go through. Resume it to check.')
+    if (session.quote) await requireRelayrBundleUnpaid(session.quote.bundle_uuid)
+    await fence(locks, save)({ ...session, archived: true, retired: true }, true)
   })
 }
 

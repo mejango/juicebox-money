@@ -9,6 +9,7 @@ import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
 import { ProjectBatchTransactions, useProjectBatchRun } from './ProjectBatchFeedback'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { useWallet } from '@/hooks/useWallet'
 import { formatTokenAmount } from '@/lib/format'
 import { chainName } from '@/lib/urn'
@@ -89,7 +90,8 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
   const [error, setError] = useState<string | null>(initial.error)
   const [status, setStatus] = useState<string | null>(null)
   // Discard abandons the saved batch, so the chains are reviewed again from live state (ruling R114 (f)).
-  const discard = useRelayrDiscard(() => setError(null), () => { setReview(null); setReviewBatchId(undefined); setStatus(null) })
+  const startOver = () => { setError(null); setReview(null); setReviewBatchId(undefined); setStatus(null) }
+  const discard = useRelayrDiscard(() => setError(null), startOver)
   const isClaim = action === 'claim-credits'
   const title = isClaim ? 'Claim credits as ERC-20' : allocation ? 'Distribute' : 'Distribute unlocked allocations'
   // Recovery read failures are surfaced by the handlers before any new review or write.
@@ -235,6 +237,7 @@ function ProjectTokenBatchFlow({ action, home, chains, holder, allocation, idle,
         </p>
         <ProjectBatchTransactions active={!!batchRun.progress} batch={complete ? batchRun.finished : savedForDisplay} />
         {discard.element}
+        <ProjectBatchStartOver batch={savedForDisplay} hidden={busy || complete || discard.active} onDone={startOver} />
       </TxProgress> : null}
     </div>
   )

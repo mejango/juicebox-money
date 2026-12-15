@@ -10,6 +10,7 @@ import { getPublicClient } from 'wagmi/actions'
 import { SplitsEditor, newDraftSplit, shopSplitOk, type DraftSplit } from '@/components/create/SplitsEditor'
 import { CheckMark } from '@/components/create/ui'
 import { useRelayrDiscard } from '@/components/RelayrDiscard'
+import { ProjectBatchStartOver } from '@/components/StartOver'
 import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { ModalShell } from '@/components/ui/ModalShell'
 import { TxProgress } from '@/components/ui/TxProgress'
@@ -273,7 +274,8 @@ export function PostCommunityItemModal({
   const [message, setMessage] = useState<string | null>(null)
   /** Why the last attempt stopped before the wallet; offers Try again. */
   const [failure, setFailure] = useState<string | null>(null)
-  const discard = useRelayrDiscard(() => { setMessage(null); setFailure(null) }, () => { setBatch(null); setBatchPhase('idle'); setReview(null); setResumingBatch(false) })
+  const startOver = () => { setMessage(null); setFailure(null); setBatch(null); setBatchPhase('idle'); setReview(null); setResumingBatch(false) }
+  const discard = useRelayrDiscard(() => { setMessage(null); setFailure(null) }, startOver)
   // One upload per review: a retry sends what was already pinned.
   const pinned = useRef<Hex | null>(null)
   const pendingSaved = batch?.status === 'pending' ? batch : null
@@ -675,6 +677,11 @@ export function PostCommunityItemModal({
             setBatch(saved)
             setReview(null)
             setResumingBatch(true)
+          } else {
+            // Nothing left this browser: a fresh review tries again, and a resumed one returns to the form.
+            setBatch(null)
+            setResumingBatch(false)
+            if (!review) { setMessage(detail); setBatchPhase('idle'); return }
           }
         }
       } catch (recoveryError) { detail = shortError(recoveryError, detail) }
@@ -730,6 +737,7 @@ export function PostCommunityItemModal({
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
           <p className="font-medium">A previous multi-chain submission ({savedItemName}) is still pending.</p>
           <p className="mt-1">Resume it to check submitted chains and finish any remaining ones before adding another item.</p>
+          <div className="mt-2 empty:hidden"><ProjectBatchStartOver batch={pendingSaved} hidden={busy || resumingBatch} onDone={startOver} /></div>
         </div>
       ) : null}
 
@@ -1017,6 +1025,7 @@ export function PostCommunityItemModal({
         >
           {multiChain ? <ProjectBatchTransactions batch={batch} active={batchPhase === 'writing'} /> : null}
           {discard.element}
+          <ProjectBatchStartOver batch={pendingSaved} hidden={busy || discard.active} onDone={startOver} />
         </TxProgress>
       ) : null}
     </ModalShell>
@@ -1070,10 +1079,8 @@ export function CommunitySettingsModal({
   const [runPlan, setRunPlan] = useState<{ mode: 'on' | 'off'; steps: { title: string }[] } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  const discard = useRelayrDiscard(
-    () => { setMessage(null); setFailure(null) },
-    () => { setBatch(null); setBatchPhase('idle'); setRunPlan(null); setResumingBatch(false) },
-  )
+  const startOver = () => { setMessage(null); setFailure(null); setBatch(null); setBatchPhase('idle'); setRunPlan(null); setResumingBatch(false) }
+  const discard = useRelayrDiscard(() => { setMessage(null); setFailure(null) }, startOver)
   const currentTarget = useMemo<CommunitySettingsTarget>(
     () => ({ chainId, projectId, hook, pricing, status }),
     [chainId, projectId, hook, pricing, status],
@@ -1269,7 +1276,13 @@ export function CommunitySettingsModal({
       const detail = shortError(error, 'Could not continue the saved community settings update.')
       try {
         const saved = loadProjectBatch(pendingSaved.scope)
-        if (saved) setBatch(saved)
+        if (!saved) {
+          // Nothing left this browser: the form opens again.
+          startOver()
+          setMessage(detail)
+          return
+        }
+        setBatch(saved)
       } catch {
         // Keep the primary failure message.
       }
@@ -1510,6 +1523,7 @@ export function CommunitySettingsModal({
             discard.capture(error)
             return
           }
+          setBatch(null)
         } catch {
           // Fall through to form error.
         }
@@ -1556,6 +1570,7 @@ export function CommunitySettingsModal({
         {pendingSaved ? (
           <div className="rounded-lg border border-bluebs-200 bg-bluebs-50 px-3.5 py-2.5 text-xs text-smoke-800">
             An earlier community settings update across {pendingSaved.calls.length} step{pendingSaved.calls.length === 1 ? '' : 's'} is still saved. Resume it to finish or verify its status.
+            <div className="mt-2 empty:hidden"><ProjectBatchStartOver batch={pendingSaved} hidden={busy} onDone={startOver} /></div>
           </div>
         ) : null}
         <div className="grid grid-cols-2 gap-3">
@@ -1683,6 +1698,7 @@ export function CommunitySettingsModal({
         >
           {usingBatch ? <ProjectBatchTransactions batch={batch} active={batchPhase === 'writing'} /> : null}
           {discard.element}
+          <ProjectBatchStartOver batch={pendingSaved} hidden={busy || discard.active} onDone={startOver} />
         </TxProgress>
       ) : null}
     </ModalShell>
