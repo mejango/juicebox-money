@@ -834,7 +834,7 @@ function AddLiquidityForm({
     run.resume(plan.steps)
   }
 
-  // Closing the dialog drops the frozen plan; the inputs and any success stay.
+  // Closing the dialog drops the frozen plan; the inputs stay.
   const closePlan = () => {
     if (run.isRunning() || tx.busy) return
     tx.dismiss()
@@ -938,9 +938,10 @@ function AddLiquidityForm({
             }
             busy={run.running || tx.busy}
             complete={done || run.proposed || run.unconfirmed}
-            status={batchStatus ?? tx.notice ?? tx.safeNonceGuidance}
+            status={batchStatus ?? tx.notice ?? tx.safeNonceGuidance ?? (done ? `Liquidity added to the ${sym} / ${pairSym} pool.` : undefined)}
+            receiptUrl={done && mintHash ? etherscanTxUrl(chainId, mintHash) : null}
             error={batchError ?? tx.error}
-            onClose={closePlan}
+            onClose={done ? startOver : closePlan}
             start={startRun}
             next={stopped ? { label: `Retry step ${run.index + 1} of ${plan.steps.length}`, onClick: resume }
               : batchError && !run.running ? { label: 'Try again', onClick: startRun } : null}
@@ -968,36 +969,6 @@ function AddLiquidityForm({
         />
       )
       : null
-
-  if (done) {
-    const url = mintHash ? etherscanTxUrl(chainId, mintHash) : null
-    return (
-      <div className={framed ? 'card p-5' : ''}>
-        {showHeading ? (
-          <span className="field-label">Add liquidity</span>
-        ) : null}
-        <p className="mt-2 text-sm font-medium text-ink">
-          Liquidity added to the {sym} / {pairSym} pool.
-        </p>
-        <div className="mt-2 flex gap-3 text-sm font-semibold">
-          {url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-          <button onClick={startOver} className="text-smoke-700 hover:text-ink">
-            Add more
-          </button>
-        </div>
-        {confirmDialog}
-      </div>
-    )
-  }
 
   return (
     <div className={framed ? 'card p-5' : ''}>

@@ -528,6 +528,7 @@ export function QueueRulesetFlow({
         data={data}
         chains={chains}
         onPending={() => void refreshRecovery()}
+        onDone={() => setOpen(false)}
       />
     );
   }
@@ -1161,6 +1162,7 @@ function RulesetEditor(props: {
   data: PrefillData;
   chains: readonly (readonly [number, number])[];
   onPending: () => void;
+  onDone: () => void;
 }) {
   const [action, setAction] = useState<QueueAction>(
     props.data.plan.defaultAction,
@@ -1198,6 +1200,7 @@ function RulesetEditorForm({
   onActionChange,
   chains,
   onPending,
+  onDone,
 }: {
   chainId: JBChainId;
   projectId: number;
@@ -1207,6 +1210,7 @@ function RulesetEditorForm({
   onActionChange: (action: QueueAction) => void;
   chains: readonly (readonly [number, number])[];
   onPending: () => void;
+  onDone: () => void;
 }) {
   const { isConnected, address, openSignIn } = useWallet();
   const queryClient = useQueryClient();
@@ -1516,28 +1520,6 @@ function RulesetEditorForm({
       ]
     : [];
 
-  if (success && !review) {
-    return (
-      <div>
-        <p className="text-sm font-medium text-ink">
-          {status ?? queueSuccessCopy(action, mustStartAtOrAfter)}
-        </p>
-        <div className="mt-2 flex gap-3 text-sm font-semibold">
-          {txUrl ? (
-            <a
-              href={txUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-            >
-              View transaction
-            </a>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div>
       <p className="text-xs text-smoke-700">
@@ -1795,10 +1777,12 @@ function RulesetEditorForm({
           error={flowError}
           busy={busy}
           complete={success}
+          receiptUrl={txUrl}
           start={() => void handleConfirm()}
           next={flowError ? { label: 'Try again', onClick: () => void handleConfirm() } : null}
           onClose={() => {
             if (busy) return;
+            if (success) { onDone(); return; }
             setReview(null);
             setFlowError(null);
           }}
