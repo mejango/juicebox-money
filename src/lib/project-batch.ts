@@ -21,7 +21,7 @@ import {
   waitForSafeExecutionHash,
 } from '@/lib/safe-connector'
 import {
-  discardRelayrSession, hasRelayrPendingEvidence, loadRelayrPendingSession, MAX_RELAYR_SESSION_ENTRIES, MAX_RELAYR_SESSION_ENTRY_DATA_BYTES, relayrForwardGas, relayrTargetSupportsForwarder, relayrUnpaidUntil,
+  discardRelayrSession, hasRelayrPendingEvidence, loadRelayrPendingSession, relayrForwardGas, relayrTargetSupportsForwarder, relayrUnpaidUntil,
   runRelayrCalls, withRelayrScopeLock, type RelayrPendingSession, type RelayrProgress, type RelayrStepProgress,
 } from '@/lib/relayr'
 import { isDefiniteWalletRejection, writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
@@ -225,25 +225,28 @@ async function relayGroupFrom(batch: ProjectBatch, ahead: ProjectBatchCall[], ac
   const group = await relayGroupOf(batch, ahead, account)
   const blocked = new Set<number>()
   const heads = new Map<number, ProjectBatchCall>()
-  // A saved session keeps a bounded number of signed requests and a bounded entry: the rest wait for the next round.
-  const bytes = new Map<number, number>()
-  let count = 0
   const ordered = ahead.filter(call => {
     const head = heads.get(call.chainId)
-    // One request in a batch: its fixed words and signature, then its calldata.
-    const size = (bytes.get(call.chainId) ?? 0) + 512 + (call.data.length - 2) / 2
     // A call that carries value keeps its chain's entry to itself (see RELAYR_BATCH_VALUE_LINE).
-    if (!blocked.has(call.chainId) && group.includes(call) && !(head && ((head.value ?? 0n) > 0n || (call.value ?? 0n) > 0n))
-        && (!head || (count < MAX_RELAYR_SESSION_ENTRIES && size <= MAX_RELAYR_SESSION_ENTRY_DATA_BYTES))) {
+    if (!blocked.has(call.chainId) && group.includes(call) && !(head && ((head.value ?? 0n) > 0n || (call.value ?? 0n) > 0n))) {
       if (!head) heads.set(call.chainId, call)
-      bytes.set(call.chainId, size)
-      count += 1
       return true
     }
     blocked.add(call.chainId)
     return false
   })
   return ordered.length > 1 ? group.filter(call => ordered.includes(call)) : []
+}
+
+/**
+ * "Round 1/2: quoting…" while rounds remain after this one, counting only rounds
+ * left with calls this round's bundle did not take; "Quoting…" for a run's only round.
+ */
+export function roundLabel(batch: ProjectBatch, round: number, taken: ProjectBatchCall[], phase: string): string {
+  const later = batch.rounds.slice(round + 1).filter(ids => ids.some(id =>
+    !batch.completedIds.includes(id) && !taken.some(call => call.id === id))).length
+  const total = round + 1 + later
+  return total > 1 ? `Round ${round + 1}/${total}: ${phase}…` : `${phase[0].toUpperCase()}${phase.slice(1)}…`
 }
 
 /** A round the batch review showed as one Relayr round: its scope, the chain its fee bound is on, and its calls. */
@@ -784,7 +787,7 @@ export async function runProjectBatch({
               reportRelayr(progress, relayCalls)
               report(progress.phase === 'executing'
               ? `Reported status: ${progress.done}/${progress.total} destinations complete; verifying their transactions…`
-              : `Round ${round + 1}/${journal.rounds.length}: ${progress.phase.replaceAll('-', ' ')}…`, round)
+              : roundLabel(journal, round, relayCalls, progress.phase.replaceAll('-', ' ')), round)
             },
             onComplete: async records => {
               const executions: [string, Hex][] = []
