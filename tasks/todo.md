@@ -5,6 +5,7 @@ jango: the home Latest feed shows an omnichain project create once per chain; fo
 - [x] Move `mergeCrossChainGroups` and its display signature from `ActivityList` to `activity-summary` with no behavior change
 - [x] Home feed folds through it, scoped per project (`suckerGroupId`, else chain and project id); the row shows every chain's icon, each linking its transaction
 - [x] Tests: two projects never fold; one project's creates on four chains fold
+- [x] Follow-up: a page is cut by rows as drawn (8 transactions folded to 2 rows and left the card empty); the feed API uses the live cache policy so a day-old page cannot come back; pure row grouping lives in `lib/activity-rows`
 
 ## Plan refinement
 - **Objective:** One home feed row per action for an omnichain project, with every chain's transaction still linked; rows of different projects never fold. Scope is juicebox.money's home feed.

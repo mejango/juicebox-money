@@ -11,8 +11,7 @@ import { ActorLink } from './ActorLink'
 import {
   combinedActivityParts,
   feedAmountToken,
-  groupSameTxEvents,
-  mergeCrossChainGroups,
+  freshRows,
 } from './activity-summary'
 import { ActivityMeta } from './ActivityMeta'
 import { LoadMoreRow } from './LoadMoreRow'
@@ -66,14 +65,6 @@ export function FreshActivity({
         </>
       )}
     </ul>
-  )
-}
-
-/** One row per action: a transaction's events together, and the same action on a project's other chains folded in. */
-export function freshRows(events: readonly BsFreshActivityEvent[]) {
-  return mergeCrossChainGroups(
-    groupSameTxEvents(events),
-    ([event]) => event.suckerGroupId ?? `${event.chainId}:${event.projectId}`,
   )
 }
 

@@ -21,7 +21,7 @@ import shopIllustration from '@/assets/illustrations/shop.png'
 import splitsIllustration from '@/assets/illustrations/splits.png'
 import termsIllustration from '@/assets/illustrations/terms.png'
 import { getTrendingCards, TrendingCard } from '@/lib/trending'
-import { readActivityRows } from '@/lib/activity-rows'
+import { freshRows, readActivityRows } from '@/lib/activity-rows'
 import { getRecentActivity } from '@/lib/bendystraw'
 import { readIndexedMetadataJson } from '@/lib/metadata-json.server'
 import { getTopBalanceProjects, type TopBalanceProject } from '@/lib/top-projects'
@@ -273,7 +273,7 @@ async function ReservesPanel() {
 
 async function ActivityPanel() {
   const activity = await settled(
-    readActivityRows((limit, offset) => getRecentActivity(limit, offset, readIndexedMetadataJson), 8, 0),
+    readActivityRows((limit, offset) => getRecentActivity(limit, offset, readIndexedMetadataJson), 8, 0, events => freshRows(events).length),
     { events: [], hasMore: false },
   )
   return <FreshActivity initialEvents={activity.events} initialHasMore={activity.hasMore} />
