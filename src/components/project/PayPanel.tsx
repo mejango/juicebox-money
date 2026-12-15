@@ -1963,7 +1963,7 @@ export function PayPanel({
             {shopRows.community.length > 0 ? (
               <>
                 <div className="mt-1 flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-medium text-smoke-700">Community added</h3>
+                  <h3 className="text-sm font-medium text-smoke-700">Community items</h3>
                   <button
                     type="button"
                     onClick={() => {

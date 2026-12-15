@@ -1119,7 +1119,7 @@ describe('a checkout whose items change at the same total', () => {
         </ShopCartProvider>,
       ))
       const cards = [...host.querySelectorAll<HTMLElement>('main [data-nft-checkout-tier]')]
-      expect(host.querySelector('main h3')?.textContent).toBe('Community added')
+      expect(host.querySelector('main h3')?.textContent).toBe('Community items')
       expect(cards.map(card => Number(card.dataset.nftCheckoutTier))).toEqual([2, 12, 9])
       expect(cards[0].textContent).not.toContain('#1')
       expect(cards[1].textContent).toMatch(/^#1/)

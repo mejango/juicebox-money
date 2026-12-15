@@ -63,7 +63,7 @@ export function CommunityShopSection<T extends { id: number }>({
   return (
     <section aria-label="Community items" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
-        <h2 className="font-agrandir text-xl font-medium">Community added</h2>
+        <h2 className="font-agrandir text-xl font-medium">Community items</h2>
         <div className="flex gap-x-5">
           {postable ? <button type="button" onClick={() => setDialog('post')} className={linkClass}>+ Add an item</button> : null}
           {switchable ? <button type="button" onClick={() => setDialog('settings')} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}

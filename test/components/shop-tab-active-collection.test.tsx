@@ -352,7 +352,7 @@ describe('adding shop items and the active collection', () => {
     await act(async () => { detailLink.click() })
     await vi.waitFor(() => expect(host.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
     const dialogText = host.querySelector('dialog')!.textContent!
-    expect(dialogText).toContain('#1 in Community added')
+    expect(dialogText).toContain('#1 in Community items')
     expect(dialogText).toContain('Contributed to campaign')
     expect(dialogText).toContain('0.0038 ETH')
     expect(dialogText).toContain('from each sale')
@@ -389,7 +389,7 @@ describe('adding shop items and the active collection', () => {
     await mount()
     await vi.waitFor(() => expect(host.textContent).toContain('Full Campaign Poster'))
     const section = host.querySelector('section[aria-label="Community items"]')!
-    expect(section.querySelector('h2')?.textContent).toBe('Community added')
+    expect(section.querySelector('h2')?.textContent).toBe('Community items')
     const cards = [...section.querySelectorAll<HTMLElement>('[data-tier-id]')]
     expect(cards.map(card => Number(card.dataset.tierId))).toEqual([12, 9])
     expect(cards[0].textContent).toContain('#1')
@@ -398,7 +398,7 @@ describe('adding shop items and the active collection', () => {
     expect(cards[1].textContent).toContain('0.1 ETH generated')
     // Deep-linked item opens with its rank and campaign value right up top.
     const dialogText = host.querySelector('dialog')!.textContent!
-    expect(dialogText).toContain('#1 in Community added')
+    expect(dialogText).toContain('#1 in Community items')
     expect(dialogText).toContain('Contributed to campaign')
     // Three sales at 0.1 ETH each: the detail shows what one sale contributes.
     expect(dialogText).toContain('0.1 ETH')

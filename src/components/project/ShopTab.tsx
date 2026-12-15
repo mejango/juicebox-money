@@ -1792,7 +1792,7 @@ function TierDetailModal({
           <div className="bg-split-25 p-5 sm:p-6">
             {isCommunity ? (
               <p className="mb-1.5 pr-10 text-xs font-medium tabular-nums text-smoke-600">
-                {communityRank != null ? `#${communityRank} in Community added` : 'Community added'}
+                {communityRank != null ? `#${communityRank} in Community items` : 'Community items'}
               </p>
             ) : null}
             <h2
