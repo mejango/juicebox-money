@@ -410,7 +410,7 @@ describe('payer deployment recovery', () => {
     })
     await act(async () => buttonWith(renderer, 'Create payer address').props.onClick())
     await act(async () => {
-      inputLabelled(renderer, 'Deploy on Optimism project #84').props.onChange({ target: { checked: true } })
+      renderer.root.findAllByType('button').find(button => button.props['aria-label'] === 'Deploy on Optimism project #84')!.props.onClick()
       inputLabelled(renderer, 'Token beneficiary').props.onChange({ target: { value: ADMIN } })
       renderer.root.findAllByType('input').filter(input => input.props.type === 'checkbox')[1].props.onChange({ target: { checked: true } })
     })
@@ -432,7 +432,7 @@ describe('payer deployment recovery', () => {
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => { renderer = TestRenderer.create(createElement(ExtrasTab, { ...props, chains: [[1, 42], [10, 84]] })) })
     await act(async () => buttonWith(renderer, 'Create payer address').props.onClick())
-    await act(async () => inputLabelled(renderer, 'Deploy on Optimism project #84').props.onChange({ target: { checked: true } }))
+    await act(async () => renderer.root.findAllByType('button').find(button => button.props['aria-label'] === 'Deploy on Optimism project #84')!.props.onClick())
     await act(async () => buttonWith(renderer, 'Deploy payer address').props.onClick())
     expect(renderedText(renderer.root)).toContain("The Optimism project listed here isn't linked onchain.")
     expect(renderedText(renderer.root)).not.toContain('Confirm deploy')
@@ -444,7 +444,7 @@ describe('payer deployment recovery', () => {
     let renderer!: TestRenderer.ReactTestRenderer
     await act(async () => { renderer = TestRenderer.create(createElement(ExtrasTab, { ...props, chains: [[1, 42], [10, 84]] })) })
     await act(async () => buttonWith(renderer, 'Create payer address').props.onClick())
-    await act(async () => inputLabelled(renderer, 'Deploy on Optimism project #84').props.onChange({ target: { checked: true } }))
+    await act(async () => renderer.root.findAllByType('button').find(button => button.props['aria-label'] === 'Deploy on Optimism project #84')!.props.onClick())
     await act(async () => { void buttonWith(renderer, 'Deploy payer address').props.onClick() })
     expect(buttonWith(renderer, 'Checking…').props.disabled).toBe(true)
     expect(renderedText(renderer.root)).not.toContain('Confirm deploy')

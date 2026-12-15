@@ -43,6 +43,7 @@ import {
 } from '@/components/create/SplitsEditor'
 import { TxProgress, type TxConfirmRow } from '@/components/ui/TxProgress'
 import { TxError } from '@/components/ui/TxError'
+import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { RelayrDiscard } from '@/components/RelayrDiscard'
 import { useUnmountSignal } from '@/hooks/useUnmountSignal'
 import { useWallet } from '@/hooks/useWallet'
@@ -1033,19 +1034,22 @@ function EditSplitsModal({
           {projectScope.error ? <p className="mb-3 text-xs font-medium text-red-700">{projectScope.error}</p> : null}
           {isReserved && projectChains.length > 1 ? <fieldset className="mb-4 space-y-2">
             <legend className="field-label">Apply reserved recipients on</legend>
-            {projectChains.map(([id]) => {
+            <div className="flex flex-wrap gap-2">{projectChains.map(([id]) => {
               const row = destinationsQuery.data?.find(item => item.chainId === id)
               const selected = selectedChains.has(id)
               const eligible = primaryRelayable && relayrSupportsChains(id === chainId ? [chainId] : [chainId, id]) && row?.snapshot?.relayable && addressOnlySplits(row.snapshot.currentSplits, lockSnapshotAt ?? Math.floor(Date.now() / 1000))
               // A chain that has to be edited on its own is not offered here.
               if (id !== chainId && row && !row.error && !eligible && !selected) return null
-              return <label key={id} className="flex items-start gap-2 text-sm text-smoke-700">
-                <input type="checkbox" checked={selected} disabled={busy || plan !== null || id === chainId || (!eligible && !selected)} onChange={() => {
+              return <ChainPillButton key={id} chainId={id} selected={selected} ariaLabel={`${selected ? 'Remove' : 'Add'} ${chainName(id)}`}
+                title={id === chainId ? undefined : !row ? 'Checking…' : row.error ?? undefined}
+                disabled={busy || plan !== null || id === chainId || (!eligible && !selected)} onClick={() => {
                   setSelectedChains(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
                   setPlan(null); setFlowError(null)
-                }} />
-                <span>{chainName(id)}{id === chainId ? ' (shown here)' : !row ? ' — checking…' : row.error ? ` — ${row.error}` : ''}</span>
-              </label>
+                }}>{chainName(id)}</ChainPillButton>
+            })}</div>
+            {projectChains.map(([id]) => {
+              const error = id === chainId ? null : destinationsQuery.data?.find(item => item.chainId === id)?.error
+              return error ? <p key={id} className="text-xs text-smoke-700">{chainName(id)}: {error}</p> : null
             })}
             <p className="text-xs text-smoke-600">The selected chains share the address recipients below. Choose all mainnets or all testnets; each chain keeps its own locked recipients. Project recipients, hooks, Sticky holders, and Safe accounts are edited separately.</p>
           </fieldset> : <p className="mb-3 text-xs text-smoke-600">These recipients apply on {chainName(chainId)}. {isReserved ? '' : 'Payout token groups are edited separately on each chain.'}</p>}

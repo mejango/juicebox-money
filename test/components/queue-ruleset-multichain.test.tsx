@@ -116,10 +116,10 @@ describe('multichain ruleset configuration', () => {
       await act(async () => { renderer.root.findAllByType('button').find(button => button.children.includes('Edit rules'))!.props.onClick() })
       await act(async () => { await queryClient.refetchQueries({ queryKey: ['queueRulesetDestinations'] }) })
       const selection = renderer.root.findAllByType('fieldset').find(fieldset => fieldset.findAllByType('legend').some(legend => legend.children.includes('Queue on')))!
-      const boxes = selection.findAllByType('input')
+      const boxes = selection.findAllByType('button')
       expect(boxes.map(box => box.props.disabled)).toEqual([true, false, false, false, true])
-      for (const box of boxes.slice(1, 4)) await act(async () => { box.props.onChange() })
-      expect(selection.findAllByType('input').map(box => box.props.checked)).toEqual([true, true, true, true, false])
+      for (const box of boxes.slice(1, 4)) await act(async () => { box.props.onClick() })
+      expect(selection.findAllByType('button').map(box => box.props['aria-pressed'])).toEqual([true, true, true, true, false])
     } finally {
       await act(async () => renderer.unmount())
       queryClient.clear()
@@ -139,7 +139,7 @@ describe('multichain ruleset configuration', () => {
       await act(async () => { renderer.root.findAllByType('button').find(button => button.children.includes('Edit rules'))!.props.onClick() })
       await act(async () => { await queryClient.refetchQueries({ queryKey: ['queueRulesetDestinations'] }) })
       const selection = renderer.root.findAllByType('fieldset').find(fieldset => fieldset.findAllByType('legend').some(legend => legend.children.includes('Queue on')))!
-      await act(async () => { selection.findAllByType('input')[1].props.onChange() })
+      await act(async () => { selection.findAllByType('button')[1].props.onClick() })
       await act(async () => { renderer.root.findAll(node => node.props.label === 'Reserved tokens' && typeof node.props.onChange === 'function')[0].props.onChange('12') })
       const reads = mocks.current.mock.calls.length
       await act(async () => { await renderer.root.findAllByType('button').find(button => button.children.includes('Queue new rules'))!.props.onClick() })

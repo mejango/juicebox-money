@@ -164,9 +164,9 @@ it('refuses a reserved-recipient peer the onchain registry does not link before 
   m.resolveSuckers.mockResolvedValue([{ peerChainId: 1, projectId: 17n }, { peerChainId: 8453, projectId: 304n }])
   await render(splitEditor())
   await click('Edit recipients')
-  const base = renderer!.root.findAllByType('label').find(node => node.findAllByType('span')[0]?.children.join('').startsWith('Base'))!.findByType('input')
+  const base = renderer!.root.findAllByType('button').find(node => node.props['aria-label'] === 'Add Base')!
   expect(base.props.disabled).toBe(false)
-  await act(async () => { base.props.onChange() })
+  await act(async () => { base.props.onClick() })
   await click('Save splits')
   expect(JSON.stringify(renderer!.toJSON())).toContain("The Base project listed here isn't linked onchain.")
   expect(JSON.stringify(renderer!.toJSON())).not.toContain('Confirm and save')

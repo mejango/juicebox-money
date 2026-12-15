@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isAddress, zeroAddress, type Address, type PublicClient } from 'viem'
 import { usePublicClient } from 'wagmi'
 import { ChainIcon } from '@/components/ChainIcon'
+import { ChainPillButton } from '@/components/ui/ChainPillButton'
 import { AddressField } from '@/components/create/AddressField'
 import { ChipButton } from '@/components/create/ui'
 import { AddressLink } from '@/components/ui/AddressLink'
@@ -389,11 +390,14 @@ function PayerAddressCard({ chainId, projectId, chains }: {
                   <p className="mt-1.5 text-xs text-smoke-700">Leave empty to use your connected wallet.</p>
                 </div> : null}
                 <fieldset className="mt-4"><legend className="field-label">Deploy on</legend>
-                  {projects.map(([id, pid]) => <label key={id} className="mt-2 flex items-center gap-2 text-sm">
-                    <input type="checkbox" aria-label={`Deploy on ${chainName(id)} project #${pid}`} checked={selectedChains.includes(id)} disabled={busy}
-                      onChange={e => { setSelectedChains(current => e.target.checked ? [...current, id] : current.filter(value => value !== id)); invalidate() }} />
-                    <ChainIcon chainId={id as JBChainId} size={16} />{chainName(id)}, project #{pid}
-                  </label>)}
+                  <div className="mt-2 flex flex-wrap gap-2">{projects.map(([id, pid]) => {
+                    const selected = selectedChains.includes(id)
+                    return <ChainPillButton key={id} chainId={id as JBChainId} selected={selected} disabled={busy}
+                      ariaLabel={`Deploy on ${chainName(id)} project #${pid}`}
+                      onClick={() => { setSelectedChains(current => selected ? current.filter(value => value !== id) : [...current, id]); invalidate() }}>
+                      {chainName(id)}, project #{pid}
+                    </ChainPillButton>
+                  })}</div>
                 </fieldset>
                 <p className="mt-2 text-xs text-smoke-700">Each selected chain gets its own payer address.</p>
                 <button onClick={() => void handleReview()} disabled={busy} className="btn-primary mt-4 min-h-[44px] px-5 text-sm">{busy && !review ? 'Checking…' : isConnected ? 'Deploy payer address' : 'Sign in to continue'}</button>

@@ -53,6 +53,7 @@ import { usePublicClient, useReadContract } from "wagmi";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { TxProgress, type TxConfirmRow } from "@/components/ui/TxProgress";
 import { TxError } from "@/components/ui/TxError";
+import { ChainPillButton } from "@/components/ui/ChainPillButton";
 import { RelayrDiscard } from "@/components/RelayrDiscard";
 import { FormCardSkeleton } from "@/components/LoadingSkeletons";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
@@ -1530,16 +1531,21 @@ function RulesetEditorForm({
 
       {projectChains.length > 1 ? <fieldset className="mt-4 space-y-2">
         <legend className="field-label">Queue on</legend>
-        {projectChains.map(([id]) => {
+        <div className="flex flex-wrap gap-2">{projectChains.map(([id]) => {
           const row = destinationsQuery.data?.find(item => item.chainId === id);
           const eligible = id === chainId || (primaryRelayable && relayrSupportsChains([chainId, id]) && row?.relayable && !!row.destination?.data.sources[action]);
-          return <label key={id} className="flex items-start gap-2 text-sm text-smoke-700">
-            <input type="checkbox" checked={selectedChains.has(id)} disabled={busy || review !== null || id === chainId || !eligible} onChange={() => {
+          const selected = selectedChains.has(id);
+          return <ChainPillButton key={id} chainId={id} selected={selected} ariaLabel={`${selected ? "Remove" : "Add"} ${chainName(id)}`}
+            title={id === chainId ? undefined : !row ? "Checking…" : row.error ?? (!eligible ? "Edit this chain separately" : undefined)}
+            disabled={busy || review !== null || id === chainId || !eligible} onClick={() => {
               setSelectedChains(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
               setReview(null); setFlowError(null);
-            }} />
-            <span>{chainName(id)}{id === chainId ? " (shown here)" : !row ? " — checking…" : row.error ? ` — ${row.error}` : !eligible ? " — edit this chain separately" : ""}</span>
-          </label>;
+            }}>{chainName(id)}</ChainPillButton>;
+        })}</div>
+        {projectChains.map(([id]) => {
+          const row = id === chainId ? undefined : destinationsQuery.data?.find(item => item.chainId === id);
+          const note = row?.error ?? (row && !(primaryRelayable && relayrSupportsChains([chainId, id]) && row.relayable && !!row.destination?.data.sources[action]) ? "Edit this chain separately." : null);
+          return note ? <p key={id} className="text-xs text-smoke-700">{chainName(id)}: {note}</p> : null;
         })}
         <p className="text-xs text-smoke-600">Changed rules apply to the selected chains. Choose all mainnets or all testnets; each chain keeps its other settings, recipients, and rule-change notice. Safe accounts are queued separately.</p>
       </fieldset> : null}
