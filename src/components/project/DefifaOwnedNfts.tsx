@@ -301,7 +301,7 @@ function OwnedNfts({ chainId, projectId, shop }: { chainId: JBChainId; projectId
       </> : null}
     </>}
     {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-    {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => void verifyReceipt()}>Retry receipt verification</button> : null}
+    {proof === 'error' ? <button type="button" className="btn-secondary px-3 py-1 text-xs" aria-label="Try again: receipt verification" onClick={() => void verifyReceipt()}>Try again</button> : null}
     {tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(plan?.chainId ?? chainId, tx.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View transaction</a> : null}
     {failedTransaction && failedTransaction.hash !== tx.hash ? <a className="block text-sm underline" href={explorerTxUrl(failedTransaction.chainId, failedTransaction.hash) ?? undefined} target="_blank" rel="noopener noreferrer">View previous failed transaction</a> : null}
     {plan ? <TxProgress open receiptPending={tx.receiptPending || (proof === 'checking' && !!tx.receipt)} title={plan.kind === 'cash-out' ? 'Cash out Defifa NFTs' : 'Transfer Defifa NFT'} rows={[

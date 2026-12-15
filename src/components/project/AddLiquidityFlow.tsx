@@ -944,7 +944,7 @@ function AddLiquidityForm({
             error={batchError ?? tx.error}
             onClose={done ? startOver : closePlan}
             start={startRun}
-            next={stopped ? { label: `Retry step ${run.index + 1} of ${plan.steps.length}`, onClick: resume }
+            next={stopped ? { label: `Try again: step ${run.index + 1} of ${plan.steps.length}`, onClick: resume }
               : batchError && !run.running ? { label: 'Try again', onClick: startRun } : null}
           >
             {balances && (d.maxTok > balances.tok || d.maxPair > balances.pair) ? (

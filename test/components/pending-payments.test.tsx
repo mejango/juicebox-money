@@ -372,7 +372,7 @@ describe('pending payment review above activity', () => {
     expect(text(tree!.root)).toContain('Could not check this payment.')
     expect(text(tree!.root)).not.toContain('Checking payment status')
     expect(button('Retry all').props.disabled).toBe(true)
-    await act(async () => button('Retry checks').props.onClick())
+    await act(async () => button('Try again').props.onClick())
     expect(mocks.invalidate).toHaveBeenCalledWith({ queryKey: ['pendingPayments'] })
     expect(mocks.run).not.toHaveBeenCalled()
   })

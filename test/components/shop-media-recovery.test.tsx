@@ -51,7 +51,7 @@ describe('shop media availability and persisted recovery', () => {
     vi.stubGlobal('fetch', fetch)
     const queries = client()
     await mount(queries)
-    await waitFor(() => expect(host.textContent).toContain('Retry item details'))
+    await waitFor(() => expect(host.textContent).toContain('Try again'))
     expect(host.querySelector('output')!.textContent).toContain(firstMedia.image)
     expect(queries.getQueryData<ShopMediaResult>(key)?.failedTierIds).toEqual([2])
     await act(async () => host.querySelector('button')!.click())

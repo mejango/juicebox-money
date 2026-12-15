@@ -326,7 +326,7 @@ async function replanAfterStop({
   expect(first).toMatchObject({ address: TOKEN, functionName: 'approve' })
   expect(sentAs()).toBe(BOB)
   expect(sent().filter(request => request.functionName === 'modifyLiquidities')).toHaveLength(
-    stoppedAction.startsWith('Retry step 3') ? 2 : 0,
+    stoppedAction.startsWith('Try again: step 3') ? 2 : 0,
   )
 }
 
@@ -347,7 +347,7 @@ describe('a stopped liquidity run never continues on a newly reviewed plan', () 
 
     await replanAfterStop({
       reviewLabel: 'Add liquidity',
-      stoppedAction: 'Retry step 3 of 3',
+      stoppedAction: 'Try again: step 3 of 3',
       stoppedError: 'Transaction cancelled.',
     })
   })
@@ -375,7 +375,7 @@ describe('a stopped liquidity run never continues on a newly reviewed plan', () 
 
     await replanAfterStop({
       reviewLabel: 'Edit position',
-      stoppedAction: 'Retry step 3 of 3',
+      stoppedAction: 'Try again: step 3 of 3',
       stoppedError: 'Old failure',
     })
   })
@@ -403,7 +403,7 @@ describe('a stopped liquidity run never continues on a newly reviewed plan', () 
 
     await replanAfterStop({
       reviewLabel: 'Edit the market',
-      stoppedAction: 'Retry step 2 of 3',
+      stoppedAction: 'Try again: step 2 of 3',
       stoppedError: 'Transaction cancelled.',
     })
     // Alice's stopped Permit2 authorization went back to the engine only as hers,

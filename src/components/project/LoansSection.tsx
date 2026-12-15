@@ -182,7 +182,7 @@ function LoansTables({
         <p className="text-sm text-smoke-700" role="status">
           Some loan amounts are unavailable until their token units can be read.{' '}
           <button type="button" className="underline" disabled={contextsFetching} onClick={retryContexts}>
-            {contextsFetching ? 'Reading token units…' : 'Retry token data'}
+            {contextsFetching ? 'Reading token units…' : 'Try again'}
           </button>
         </p>
       ) : null}

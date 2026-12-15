@@ -83,7 +83,7 @@ let queries: QueryClient
 function text(node: ReactTestInstance): string { return node.children.map(child => typeof child === 'string' ? child : text(child)).join('') }
 async function click(label: string) { const button = renderer.root.findAllByType('button').find(node => text(node) === label)!; expect(button).toBeDefined(); expect(button.props.disabled).not.toBe(true); await act(async () => button.props.onClick()); await settle() }
 /** The panel's way to send again: a retry or a fresh review, never offered while an action is held. */
-const offered = () => renderer.root.findAllByType('button').find(node => ['Try again', 'Review again'].includes(text(node)) && !node.props.disabled)
+const offered = () => renderer.root.findAllByType('button').find(node => ['Try again', 'Review again'].includes(text(node)) && !node.props['aria-label'] && !node.props.disabled)
 const reviewOpen = () => renderer.root.findAllByType('button').some(node => text(node) === 'Close')
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
 /** The optional fields sit behind their checkboxes: token IDs first, then the transfer recipient. */
@@ -348,6 +348,6 @@ describe('native owned NFT actions', () => {
     await act(async () => renderer.update(element())); await settle()
     expect(text(renderer.root)).toContain('NFT effects are not verified')
     expect(offered()).toBeUndefined()
-    await click('Retry receipt verification'); expect(text(renderer.root)).toContain('NFT effects verified onchain'); expect(m.clear).toHaveBeenCalledTimes(1); expect(m.send).toHaveBeenCalledTimes(1)
+    await click('Try again'); expect(text(renderer.root)).toContain('NFT effects verified onchain'); expect(m.clear).toHaveBeenCalledTimes(1); expect(m.send).toHaveBeenCalledTimes(1)
   })
 })

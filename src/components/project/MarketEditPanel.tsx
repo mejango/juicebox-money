@@ -486,7 +486,7 @@ export function MarketEditPanel({
       error={batchError ?? tx.error}
       onClose={back}
       start={startRun}
-      next={stopped ? { label: `Retry step ${run.index + 1} of ${reviewed?.steps.length ?? 0}`, onClick: resume }
+      next={stopped ? { label: `Try again: step ${run.index + 1} of ${reviewed?.steps.length ?? 0}`, onClick: resume }
         : batchError && !run.running ? { label: 'Try again', onClick: startRun } : null}
     >
       {reviewed &&

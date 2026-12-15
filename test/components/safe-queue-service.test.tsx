@@ -138,7 +138,7 @@ describe('Safe queue and the transaction service', () => {
     await renderQueue(1, 'Ethereum')
     expect(textOf(renderer.root)).toContain('Could not verify this account.')
     expect(textOf(renderer.root)).not.toContain('No pending transactions.')
-    const retry = renderer.root.findAllByType('button').find(button => textOf(button) === 'Retry Ethereum')!
+    const retry = renderer.root.findAllByType('button').find(button => button.props['aria-label'] === 'Try again: Ethereum')!
     expect(retry).toBeDefined()
     await act(async () => retry.props.onClick())
     await vi.waitFor(() => expect(textOf(renderer.root)).toContain('No pending transactions.'))

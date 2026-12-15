@@ -44,7 +44,7 @@ async function mount() {
     )
   })
 }
-const retry = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Try again')
+const retry = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Try again' && !button.getAttribute('aria-label'))
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no network in tests')))
