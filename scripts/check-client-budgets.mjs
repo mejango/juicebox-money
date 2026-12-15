@@ -150,7 +150,8 @@ const budgets = {
   // 2013 -> 2021: community items' dialogs and Croptop calls, a lazy chunk.
   // 2021 -> 2026: multi-chain community item posting via Relayr in the lazy modal chunk.
   // 2026 -> 2028: full SplitsEditor routing for community posts in the lazy modal chunk (measured 2026.5 KiB).
-  allScripts: 2028 * KIB,
+  // 2028 -> 2031: omnichain CommunitySettingsModal and Limited supply checkbox in the lazy modal chunk (measured 2029.3 KiB).
+  allScripts: 2031 * KIB,
   largestChunk: 400 * KIB,
   // The pay review's project notice box and the overlapped chain icons on the activity filter measured
   // 20.0 KiB locally and just over it in Linux CI.

@@ -19,7 +19,7 @@ import {
 } from '@bananapus/nana-sdk-core/v6'
 import { concatHex, isAddressEqual, maxUint256, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
-import { COMMUNITY_CATEGORY, CT_PUBLISHER, communityOpen, type CommunityStatus } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, CT_PUBLISHER, communityOpen, communitySwitchable, type CommunityStatus } from '@/lib/community-items'
 import { readActiveNftHook } from '@/lib/nft-checkout-authority'
 import { byChainOrder } from '@/lib/chainDisplay'
 
@@ -447,6 +447,96 @@ export async function resolveCommunityPostTargets(
   return (await resolveCommunityPostChains(linkedChains, current, isRevnet, getClient)).targets
 }
 
+export type CommunitySettingsTarget = {
+  chainId: JBChainId
+  projectId: number
+  hook: Address
+  pricing: { currency: number; decimals: number; symbol: string }
+  status: CommunityStatus
+}
+
+export type CommunitySettingsChainUnavailable = {
+  chainId: JBChainId
+  projectId: number
+  reason: 'incompatible' | 'no-permission' | 'no-shop' | 'revnet-locked' | 'unavailable'
+}
+
+export type CommunitySettingsChainsResult = {
+  targets: CommunitySettingsTarget[]
+  unavailable: CommunitySettingsChainUnavailable[]
+}
+
+/**
+ * Resolve every linked chain the viewer can manage community item settings on, reusing the
+ * already-loaded active chain without re-fetching it.
+ */
+export async function resolveCommunitySettingsChains(
+  linkedChains: readonly [number, number][],
+  current: CommunitySettingsTarget,
+  isRevnet: boolean,
+  viewer: Address | undefined,
+  getClient: (chainId: JBChainId) => PublicClient | undefined,
+): Promise<CommunitySettingsChainsResult> {
+  const seen = new Set<number>([current.chainId])
+  const peers = linkedChains.filter(([cid]) => {
+    if (seen.has(cid)) return false
+    seen.add(cid)
+    return true
+  })
+  const resolved = await Promise.all(
+    peers.map(async ([rawChainId, peerProjectId]): Promise<
+      | { kind: 'target'; target: CommunitySettingsTarget }
+      | { kind: 'unavailable'; entry: CommunitySettingsChainUnavailable }
+    > => {
+      const peerChainId = rawChainId as JBChainId
+      const client = getClient(peerChainId)
+      if (!client) {
+        return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'unavailable' } }
+      }
+      try {
+        const [shop, activeHook] = await Promise.all([
+          getProjectNftInventory(client, { chainId: peerChainId, projectId: BigInt(peerProjectId), isRevnet, tierLimit: 1 }),
+          readActiveNftHook(client, { chainId: peerChainId, projectId: peerProjectId, isRevnet }),
+        ])
+        if (!shop || shop.protocol === 'defifa' || !activeHook || !isAddressEqual(activeHook, shop.hook)) {
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'no-shop' } }
+        }
+        if (shop.pricing.currency !== current.pricing.currency || shop.pricing.decimals !== current.pricing.decimals) {
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'incompatible' } }
+        }
+        const status = await readCommunityStatus(client, { chainId: peerChainId, projectId: peerProjectId, hook: shop.hook, viewer })
+        if (!communitySwitchable(status, isRevnet)) {
+          const reason = !status.publisherAllowed && isRevnet ? 'revnet-locked' : 'no-permission'
+          return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason } }
+        }
+        return {
+          kind: 'target',
+          target: {
+            chainId: peerChainId,
+            projectId: peerProjectId,
+            hook: shop.hook,
+            pricing: { currency: shop.pricing.currency, decimals: shop.pricing.decimals, symbol: current.pricing.symbol },
+            status,
+          },
+        }
+      } catch {
+        return { kind: 'unavailable', entry: { chainId: peerChainId, projectId: peerProjectId, reason: 'unavailable' } }
+      }
+    }),
+  )
+  const targets = [
+    current,
+    ...resolved
+      .filter((entry): entry is { kind: 'target'; target: CommunitySettingsTarget } => entry.kind === 'target')
+      .map(entry => entry.target),
+  ].sort((a, b) => byChainOrder(a.chainId, b.chainId))
+  const unavailable = resolved
+    .filter((entry): entry is { kind: 'unavailable'; entry: CommunitySettingsChainUnavailable } => entry.kind === 'unavailable')
+    .map(entry => entry.entry)
+    .sort((a, b) => byChainOrder(a.chainId, b.chainId))
+  return { targets, unavailable }
+}
+
 /** Measure forwarded gas for CTPublisher.mintFrom (adjustTiers + two terminal pays) with headroom. */
 export async function estimatePostForwardGas(
   client: PublicClient,
@@ -513,6 +603,18 @@ export function buildCommunityCriteriaRequest({
   }
 }
 
+export async function readPublisherPermissionBitmap(
+  client: PublicClient,
+  { chainId, owner, projectId }: { chainId: JBChainId; owner: Address; projectId: number },
+): Promise<bigint> {
+  return client.readContract({
+    address: jbV6ContractAddress[JBCoreContracts.JBPermissions][chainId],
+    abi: jbPermissionsAbi,
+    functionName: 'permissionsOf',
+    args: [CT_PUBLISHER, owner, BigInt(projectId)],
+  })
+}
+
 /**
  * The owner's grant letting the publisher add items. JBPermissions replaces a whole row, so the
  * grant keeps whatever the owner already gave the publisher for this project.
@@ -521,12 +623,10 @@ export async function buildPublisherGrantRequest(
   client: PublicClient,
   { chainId, owner, projectId }: { chainId: JBChainId; owner: Address; projectId: number },
 ) {
-  const bitmap = await client.readContract({
-    address: jbV6ContractAddress[JBCoreContracts.JBPermissions][chainId],
-    abi: jbPermissionsAbi,
-    functionName: 'permissionsOf',
-    args: [CT_PUBLISHER, owner, BigInt(projectId)],
-  })
+  const bitmap = await readPublisherPermissionBitmap(client, { chainId, owner, projectId })
   const permissionIds = [...new Set([...decodePermissionBitmap(bitmap), JBPermissionIdsV6.ADJUST_721_TIERS])].sort((a, b) => a - b)
-  return buildSetPermissionsTx({ chainId, account: owner, operator: CT_PUBLISHER, projectId: BigInt(projectId), permissionIds })
+  return {
+    ...buildSetPermissionsTx({ chainId, account: owner, operator: CT_PUBLISHER, projectId: BigInt(projectId), permissionIds }),
+    expectedBitmap: bitmap,
+  }
 }
