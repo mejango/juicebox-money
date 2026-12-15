@@ -654,10 +654,10 @@ export function ActivityList({
             title={`${liveEvents.length} of ${liveTotal} loaded`}
             className={`min-h-[32px] text-xs font-medium text-smoke-700 underline underline-offset-2 hover:text-ink disabled:opacity-60${feed.error ? '' : ' max-[800px]:hidden'}`}
           >
-            {feed.loading ? 'Loading…' : 'more'}
+            {feed.loading ? 'Loading…' : 'More activity'}
           </button>
           {feed.error ? (
-            <p className="text-xs text-crush-600">{feed.error}</p>
+            <p className="text-xs text-red-700">{feed.error}</p>
           ) : null}
         </div>
       ) : null}

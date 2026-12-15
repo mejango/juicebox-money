@@ -33,7 +33,7 @@ export function SharedActivity({ link, projectId, suckerGroupId, onClose, render
   return (
     <ModalShell title="Activity" onClose={close} maxWidth="max-w-xl">
       {group === null ? <p className="loading-dots text-sm text-smoke-500">Loading</p>
-        : group === 'failed' ? <p className="text-sm text-crush-600">Could not load this activity. Try again later.</p>
+        : group === 'failed' ? <p className="text-sm text-red-700">Could not load this activity. Try again later.</p>
           : group.length === 0 ? <p className="text-sm text-smoke-700">This activity isn&apos;t part of this project.</p>
             : <ul>{render(group)}</ul>}
     </ModalShell>

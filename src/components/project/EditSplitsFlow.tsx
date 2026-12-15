@@ -57,13 +57,12 @@ import { getRevnetOperator } from '@/lib/bendystraw'
 import {
   billionthsToPct,
   toLocalDateTimeInput,
-  truncateAddress,
 } from '@/lib/format'
 import { lpSplitHookGeneration } from '@/lib/launch'
 import { isKnownController } from '@/lib/manage'
 import { safeAccountQueryOptions } from '@/lib/safe-account-query'
 import { invalidateConfirmedPreparation, invalidatePreparationQueries, invalidateProjectPreparation, preparationStaleTime } from '@/lib/preparation-query'
-import { CALLER_LABEL, isCallerSplit, type RawSplit } from '@/lib/splits-types'
+import { isCallerSplit, type RawSplit } from '@/lib/splits-types'
 import { draftSplitRecipient } from '@/lib/split-recipient'
 import {
   isStickyHook,
@@ -71,7 +70,7 @@ import {
   stickyNoErc20Reason,
 } from '@/lib/sticky'
 import { stickyDestinationProblem } from '@/lib/sticky-check'
-import { StickyRecipient } from '@/components/project/StickyRecipient'
+import { SplitRecipient } from './SplitRecipient'
 import { buildSplitGroupsAuthorityCall } from '@/lib/transaction-builders'
 import { chainName } from '@/lib/urn'
 import { requireLinkedPairs } from '@/lib/sucker-group'
@@ -956,7 +955,7 @@ function EditSplitsModal({
       <span className="flex min-w-0 flex-col gap-0.5">
         {splits.map((split, index) => (
           <span key={index}>
-            <RecipientLabel split={split} chainId={destination.chainId} /> {billionthsToPct(split.percent, 7)}%{split.lockedUntil > Math.floor(Date.now() / 1000) ? ' (locked)' : ''}
+            <SplitRecipient split={split} chainId={destination.chainId} showBurn /> {billionthsToPct(split.percent, 7)}%{split.lockedUntil > Math.floor(Date.now() / 1000) ? ' (locked)' : ''}
           </span>
         ))}
       </span>
@@ -1016,7 +1015,7 @@ function EditSplitsModal({
               <ul className="mt-1.5 space-y-1">
                 {lockedRows.map((s, i) => (
                   <li key={i} className="flex justify-between gap-3">
-                    <span><RecipientLabel split={s} chainId={chainId} /></span>
+                    <span><SplitRecipient split={s} chainId={chainId} showBurn /></span>
                     <span className="tabular-nums">
                       {billionthsToPct(s.percent, 6)}%
                     </span>
@@ -1137,17 +1136,4 @@ function EditSplitsModal({
       )}
     </div>
   )
-}
-
-function RecipientLabel({ split, chainId }: { split: RawSplit; chainId: JBChainId }) {
-  return isStickyHook(split.hook, chainId)
-    ? <StickyRecipient split={split} chainId={chainId} />
-    : <>{lockedRecipientLabel(split)}</>
-}
-
-function lockedRecipientLabel(s: RawSplit): string {
-  if (s.hook !== zeroAddress) return `Hook ${truncateAddress(s.hook)}`
-  if (s.projectId > 0n) return `Project #${s.projectId}`
-  if (isCallerSplit(s)) return CALLER_LABEL
-  return truncateAddress(s.beneficiary)
 }

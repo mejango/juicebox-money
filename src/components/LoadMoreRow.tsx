@@ -24,7 +24,7 @@ export function LoadMoreRow({
       >
         {label}
       </button>
-      {error ? <p className="-mt-3 pb-3 text-center text-xs text-crush-600">{error}</p> : null}
+      {error ? <p className="-mt-3 pb-3 text-center text-xs text-red-700">{error}</p> : null}
     </li>
   )
 }
