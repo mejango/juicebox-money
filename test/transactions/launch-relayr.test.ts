@@ -579,7 +579,7 @@ describe('relayed launch execution and recovery', () => {
     })
     const onProgress = vi.fn()
     const pending = runRelayrLaunch({ session: session(), account: m.account, onStatus: vi.fn(), onProgress })
-    await vi.waitFor(() => expect(onProgress).toHaveBeenCalledWith('Payment submitted on Base. Confirming onchain…'))
+    await vi.waitFor(() => expect(onProgress).toHaveBeenCalledWith('Payment submitted on Base. Waiting for onchain confirmation…'))
     expect(onProgress).toHaveBeenCalledWith('Waiting for your wallet to return the payment transaction on Base.')
     expect(loadLaunchSession()?.relayr).toMatchObject({ phase: 'submitted', paymentHash: HASH })
     expect(m.poll).not.toHaveBeenCalled()

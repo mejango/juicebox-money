@@ -28,7 +28,8 @@ import {
 } from "viem";
 import { ChainIcon } from "@/components/ChainIcon";
 import { SafeQueueSkeleton } from "@/components/LoadingSkeletons";
-import { PaymentProcessingArtwork, RECEIPT_PENDING_LINE } from "@/components/project/PaymentProcessingArtwork";
+import { PaymentProcessingArtwork } from "@/components/project/PaymentProcessingArtwork";
+import { RECEIPT_PENDING_LINE } from "@/lib/tx-lines";
 import { TxError } from "@/components/ui/TxError";
 import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useWallet } from "@/hooks/useWallet";

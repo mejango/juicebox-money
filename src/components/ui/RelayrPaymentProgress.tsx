@@ -1,6 +1,7 @@
 import { PaymentProcessingArtwork } from '@/components/project/PaymentProcessingArtwork'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrPendingSession, RelayrProgress } from '@/lib/relayr'
+import { RECEIPT_PENDING_LINE } from '@/lib/tx-lines'
 
 export type RelayrPaymentState = Pick<RelayrPendingSession, 'paymentHash' | 'paymentChainId' | 'paymentStatus'>
 
@@ -25,7 +26,7 @@ export function RelayrPaymentProgress({
     summary = `Payment reverted${network}.`
   } else if (paymentStatus === 'submitted') {
     summary = `Payment submitted${network}.`
-    status = 'Confirming onchain…'
+    status = RECEIPT_PENDING_LINE
   } else if (paymentStatus === 'confirmed') {
     summary = receiptConfirmed ? `Payment confirmed${network}.` : `Funding transaction${network}.`
     status = 'Checking destination transactions.'

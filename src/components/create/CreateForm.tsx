@@ -163,7 +163,7 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
-import { RELAYR_SIGNING_INTRO } from "@/lib/relayr-lines";
+import { RECEIPT_PENDING_LINE, RELAYR_SIGNING_INTRO } from "@/lib/tx-lines";
 import {
   feedReachabilityBlock,
   probeFeedReachability,
@@ -2793,7 +2793,7 @@ export function CreateForm() {
           : s.phase === "confirming"
             ? s.safeProposalHash
               ? `Safe proposal ${s.safeProposalHash} — co-sign and execute it in your Safe`
-              : "Confirming onchain…"
+              : RECEIPT_PENDING_LINE
             : s.phase === "uncertain"
               ? "Submitted; confirmation is unavailable. Do not submit again."
               : s.phase === "done"

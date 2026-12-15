@@ -1,5 +1,3 @@
-export const RECEIPT_PENDING_LINE = 'Waiting for onchain confirmation…'
-
 /** The original animated orange from the Juicebox payment confirmation. */
 export function PaymentProcessingArtwork() {
   return <picture className="block">
