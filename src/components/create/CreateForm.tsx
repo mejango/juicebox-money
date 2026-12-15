@@ -163,6 +163,7 @@ import { ChainIcon } from "@/components/ChainIcon";
 import { RelayrPaymentProgress } from "@/components/ui/RelayrPaymentProgress";
 import type { TxStep } from "@/components/ui/TxSteps";
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
+import { RELAYR_SIGNING_INTRO } from "@/lib/relayr-lines";
 import {
   feedReachabilityBlock,
   probeFeedReachability,
@@ -2926,7 +2927,7 @@ export function CreateForm() {
           ? showSignatures
             ? journal?.signed?.length
               ? "Your signed requests are saved. The projects launch after payment is confirmed."
-              : "Sign each chain's launch request, then review the quote and pay once."
+              : RELAYR_SIGNING_INTRO
             : "Launch progress on each chain."
           : undefined
       }

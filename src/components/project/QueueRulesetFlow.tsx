@@ -1789,6 +1789,7 @@ function RulesetEditorForm({
           steps={destinationSteps(review.destinations, "Queue new rules")}
           receiptPending={busy && feedback.receiptPending}
           relayrProgress={feedback.relayrProgress}
+          stepsIntro={feedback.stepsIntro}
           activeIndex={feedback.index ?? -1}
           status={status}
           error={flowError}

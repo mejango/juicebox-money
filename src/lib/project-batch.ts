@@ -496,7 +496,7 @@ async function safeExecution(
 }
 
 export async function runProjectBatch({
-  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onRelayrProgress, onReceiptPending, onBeforePayment, onAttempts, signal,
+  scope, action, account, calls, expectedBatchId, replaceDraft, title = 'Review project actions', reverify, reconcileUnsubmitted, reconcileObsoleteSafe, acceptRevertedTransactions = false, verifyCompletion, onProgress, onRelayrProgress, onRelayPlanned, onReceiptPending, onBeforePayment, onAttempts, signal,
 }: {
   scope: string
   action: string
@@ -523,6 +523,8 @@ export async function runProjectBatch({
   verifyCompletion?: (call: ProjectBatchCall, receipt: TransactionReceipt) => Promise<void>
   onReceiptPending?: (pending: boolean) => void
   onRelayrProgress?: (progress: RelayrStepProgress | undefined) => void
+  /** How many of the reviewed calls Relayr forwards under one payment. */
+  onRelayPlanned?: (count: number) => void
   onProgress?: (progress: { message: string; completed: number; total: number; round: number; rounds: number }) => void
   /** Nothing left to cancel without cost: the fee quote is saved, or this run needs no quote. */
   onBeforePayment?: () => void
@@ -606,6 +608,7 @@ export async function runProjectBatch({
           relayed.set(index, { round: relayrScopeOf(planned, index), chainId: startChainId, ids: group.map(call => call.id), raw })
         }
       }
+      onRelayPlanned?.([...relayed.values()].reduce((count, round) => count + round.ids.length, 0))
       const relayedOf = (call: ProjectBatchCall) => [...relayed.values()].find(({ ids }) => ids.includes(call.id))
       const plan = await reviewPlan({ account, title,
         description: `${batch.calls.every(call => call.relayr === 'permissionless') && !viaSafe ? 'Pay network fees once for this batch. Each payment has its own result.' : relayed.size === 1 && [...relayed.values()][0].ids.length === batch.calls.length ? 'Pay network fees once for this batch. Calls on the same chain run in order.' : 'Review each destination and its amounts. Later calls on the same chain wait for earlier calls to finish.'}${viaSafe ? ` ${SAFE_NONCE_GUIDANCE}` : ''}`,
@@ -714,6 +717,7 @@ export async function runProjectBatch({
         relayCalls = tag && !tag.raw ? inOrder(tag.ids) : await relayGroupFrom(journal, ahead, account)
       }
       if (relayCalls.length) {
+        onRelayPlanned?.(relayCalls.length)
         if (!journal.relayrRounds.includes(round)) journal.relayrRounds.push(round)
         ;(journal.relayrCallIds ??= {})[String(round)] = relayCalls.map(call => call.id)
         await save(journal)

@@ -1,3 +1,4 @@
+import { RELAYR_SIGNING_INTRO } from '@/lib/relayr-lines'
 import { CheckIcon } from './CheckIcon'
 import { displayChainName, explorerTxUrl } from '@/lib/chainDisplay'
 import type { RelayrStepProgress } from '@/lib/relayr'
@@ -116,7 +117,7 @@ export function TxSteps({
   return (
     <div className={className} aria-label={ariaLabel}>
       {showIntro && <p className="mb-3 text-xs leading-relaxed text-smoke-600">
-        {(relayrProgress?.callIndexes.length ? 'Sign each request, then choose where to pay the network fee.' : intro) ??
+        {(relayrProgress?.callIndexes.length ? RELAYR_SIGNING_INTRO : intro) ??
           (steps.length === 1
             ? 'Your wallet will ask for one action.'
             : `Your wallet will ask for ${steps.length} actions. This stays open and advances through each one.`)}

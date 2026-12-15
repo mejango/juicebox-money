@@ -38,7 +38,7 @@ for (const environment of environments) {
     await page.goto('/create')
     const dialog = page.getByRole('dialog', { name: 'Confirm launch' })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByText("Sign each chain's launch request, then review the quote and pay once.")).toBeVisible()
+    await expect(dialog.getByText("Sign each request, then choose where to pay the network fee.")).toBeVisible()
     await expect(dialog.getByRole('combobox')).toHaveCount(0)
     await expect(dialog.getByText(/Checking the saved payment/)).toHaveCount(0)
   })
