@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { legacyBridgeSendKey, legacyMoveKeys } from '@/lib/legacy-intents'
 import {
   JBCoreContracts,
@@ -218,10 +219,7 @@ export function MoveCard({
             </p>
           ) : null}
           {srcFailed && !src ? (
-            <p role="alert" className="text-xs text-smoke-700">
-              Couldn&apos;t read this project&apos;s linked chains.{' '}
-              <button type="button" className="underline" onClick={() => void retrySrc()}>Try again</button>
-            </p>
+            <ReadFailed retry={retrySrc}>Couldn&apos;t read this project&apos;s linked chains.</ReadFailed>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
             <label className="block min-w-0">

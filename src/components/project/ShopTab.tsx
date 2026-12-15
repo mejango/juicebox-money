@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { SplitRecipient } from './SplitRecipient'
 import { useKeptQuery } from '@/hooks/useKeptQuery'
 
@@ -67,7 +68,7 @@ import type {
 } from '@/lib/bendystraw'
 import { formatTokenAmount } from '@/lib/format'
 import { TIER_UNLIMITED_SUPPLY } from '@/lib/tier-metadata'
-import { ShopMediaStatus, ShopReadFailed } from '@/components/project/ShopMediaStatus'
+import { ShopMediaStatus } from '@/components/project/ShopMediaStatus'
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
 import { Stat } from '@/components/project/ProjectStats'
 import { ShopItemShare } from './ShopItemShare'
@@ -355,7 +356,7 @@ export function ShopTab({
         <span className="field-label">Shop</span>
         <div className="mt-2">
           {isError ? (
-            <ShopReadFailed message="Couldn't load the shop." fetching={isFetching} retry={refetch} />
+            <ReadFailed retry={refetch} fetching={isFetching}>Couldn&apos;t load the shop.</ReadFailed>
           ) : (
             <p className="text-sm leading-relaxed text-smoke-700">
               No store yet.{isRevnet ? ' The operator can add items for supporters to buy.' : ''}
@@ -416,14 +417,10 @@ export function ShopTab({
 
   const inventory = (
     <div className="space-y-5">
-      {isError ? <ShopReadFailed message="Couldn't refresh the shop." fetching={isFetching} retry={refetch} /> : null}
+      {isError ? <ReadFailed retry={refetch} fetching={isFetching}>Couldn&apos;t refresh the shop.</ReadFailed> : null}
       <ShopMediaStatus failed={media.hasFailures} fetching={media.isFetching} retry={media.refetch} />
       {shop.tiers.length === 0 ? null : purchaseStatus === 'unreadable' ? (
-        <ShopReadFailed
-          message={`Couldn't check whether NFT purchases are available on ${chainName(chainId)}.`}
-          fetching={authority.isFetching}
-          retry={authority.refetch}
-        />
+        <ReadFailed retry={authority.refetch} fetching={authority.isFetching}>{`Couldn't check whether NFT purchases are available on ${chainName(chainId)}.`}</ReadFailed>
       ) : purchaseStatus === 'inactive' ? (
         <p role="status" className="callout callout-info text-sm">
           NFT purchases are unavailable on {chainName(chainId)}.
@@ -1396,7 +1393,7 @@ function StoreMediaPreview({
     return (
       <div className="flex h-full w-full items-center justify-center">
         <div className="relative z-10 px-2 text-center">
-          <ShopReadFailed message="Couldn’t load media." fetching={false} retry={() => setFailedSource(null)} />
+          <ReadFailed retry={() => setFailedSource(null)}>Couldn’t load media.</ReadFailed>
         </div>
       </div>
     )

@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -141,20 +142,17 @@ export function AccountSafeProjects({
     ) : null
   }
   const unfinished = incomplete ? (
-    <p className="col-span-full text-sm text-smoke-600">
-      Couldn&apos;t finish checking this account&apos;s Safes.{' '}
-      <button
-        type="button"
-        className="font-medium text-bluebs-600 underline underline-offset-2 hover:text-bluebs-700"
-        onClick={() => {
+    <div className="col-span-full">
+      <ReadFailed
+        retry={() => {
           setRows(null)
           setIncomplete(false)
           setAttempt(current => current + 1)
         }}
       >
-        Try again
-      </button>
-    </p>
+        Couldn&apos;t finish checking this account&apos;s Safes.
+      </ReadFailed>
+    </div>
   ) : null
   if (rows.length === 0) {
     if (unfinished) return unfinished

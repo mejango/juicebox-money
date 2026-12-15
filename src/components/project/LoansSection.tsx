@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { legacyRepayKey } from '@/lib/legacy-intents'
 import { approvalIntent, loanIntent } from '@bananapus/nana-sdk-core/review'
 
@@ -179,12 +180,9 @@ function LoansTables({
   return (
     <>
       {loans.some(loan => !tokenMeta(contexts, loan.token, chainId, symbols)) ? (
-        <p className="text-sm text-smoke-700" role="status">
-          Some loan amounts are unavailable until their token units can be read.{' '}
-          <button type="button" className="underline" disabled={contextsFetching} onClick={retryContexts}>
-            {contextsFetching ? 'Reading token units…' : 'Try again'}
-          </button>
-        </p>
+        <ReadFailed retry={retryContexts} fetching={contextsFetching}>
+          Some loan amounts are unavailable until their token units can be read.
+        </ReadFailed>
       ) : null}
       {mounted && address && yourLoans.length > 0 ? (
         <div className="card p-5">

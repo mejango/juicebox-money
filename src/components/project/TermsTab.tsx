@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import {
   accountingContextSymbolsQuery,
   allRulesetsQuery,
@@ -83,10 +84,11 @@ export function TermsTab({
     return (
       <div className="card p-6">
         <span className="field-label">Terms</span>
-        <p className="mt-2 text-sm text-smoke-700">
-          {isError ? 'Couldn’t read stages right now.' : 'No stages found onchain.'}
-          {isError ? <button className="ml-2 underline" onClick={() => void refetch()}>Try again</button> : null}
-        </p>
+        {isError ? (
+          <ReadFailed retry={refetch}>Couldn’t read stages right now.</ReadFailed>
+        ) : (
+          <p className="mt-2 text-sm text-smoke-700">No stages found onchain.</p>
+        )}
       </div>
     )
   }

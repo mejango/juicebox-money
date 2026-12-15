@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadFailed } from "@/components/ui/ReadFailed";
 import { rulesetHookIdentity, rulesetExtraHook, rulesetShop } from "@/lib/ruleset-data-hook";
 import { AddressLink } from "@/components/ui/AddressLink";
 import { projectDisplayKey } from '@/lib/project-display-cache'
@@ -930,7 +931,7 @@ export function RulesetsTab({
         </Link>
       </p>
       {historyQuery.isLoading || upcomingQuery.isLoading ? <p role="status" className="text-sm text-smoke-500">Loading past and upcoming rules…</p> : null}
-      {historyQuery.isError || upcomingQuery.isError ? <p className="text-sm text-smoke-700">Some past or upcoming rules could not be loaded. <button className="underline" onClick={() => { void historyQuery.refetch(); void upcomingQuery.refetch(); }}>Try again</button></p> : null}
+      {historyQuery.isError || upcomingQuery.isError ? <ReadFailed retry={() => { void historyQuery.refetch(); void upcomingQuery.refetch(); }}>Some past or upcoming rules could not be loaded.</ReadFailed> : null}
       {/* Constant, and not dead: this tab is only mounted for non-revnets (revnets get Terms
           instead), and the flag is the flow's own assertion that it must never offer to queue
           a ruleset for a revnet, whose stages are immutable. */}

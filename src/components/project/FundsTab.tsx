@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { legacyAllowanceKeys, legacyUseAllowanceKey } from '@/lib/legacy-intents'
 import { allowanceIntent } from '@bananapus/nana-sdk-core/review'
 
@@ -442,7 +443,7 @@ export function FundsTab({
     return <FundsTabSkeleton />
   }
   if (descriptorsQuery.isError && !matrix.length) {
-    return <div className="card p-6"><p>Funds could not be loaded. <button className="underline" onClick={() => void descriptorsQuery.refetch()}>Try again</button></p></div>
+    return <ReadFailed retry={descriptorsQuery.refetch}>Funds could not be loaded.</ReadFailed>
   }
   if (!matrix.length) {
     return (
@@ -575,7 +576,7 @@ export function FundsTab({
         </table>
       </div>
 
-      {!allReadsVerified && !anyPending ? <p className="mt-3 text-sm text-smoke-700">Some chains could not be verified. <button className="underline" onClick={() => void refetch()}>Try again</button></p> : null}
+      {!allReadsVerified && !anyPending ? <ReadFailed retry={refetch}>Some chains could not be verified.</ReadFailed> : null}
 
       <section aria-label="Current payout limit remaining" className="mt-6 border-t border-smoke-200 pt-6">
         <h3 className="font-agrandir text-lg font-medium text-ink">Current payout limit remaining</h3>

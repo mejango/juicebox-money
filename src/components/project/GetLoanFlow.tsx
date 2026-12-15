@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { legacyBorrowKeys } from '@/lib/legacy-intents'
 import { borrowIntent } from '@bananapus/nana-sdk-core/review'
 
@@ -426,16 +427,7 @@ export function GetLoanFlow({
       {contextsLoading || (contextsFetching && !contexts) ? (
         <FormFieldsSkeleton rows={3} label="Loading loan terms" />
       ) : contextsError && !contexts ? (
-        <p role="alert" className="mt-3 text-sm leading-relaxed text-red-700">
-          Couldn&apos;t read this revnet&apos;s loan token.{' '}
-          <button
-            type="button"
-            onClick={() => void refetchContexts()}
-            className="font-medium underline underline-offset-2"
-          >
-            Try again
-          </button>
-        </p>
+        <ReadFailed retry={refetchContexts}>Couldn&apos;t read this revnet&apos;s loan token.</ReadFailed>
       ) : ctxs.length === 0 ? (
         <p className="mt-3 text-sm leading-relaxed text-smoke-700">
           This revnet doesn’t accept a token to borrow on this chain.

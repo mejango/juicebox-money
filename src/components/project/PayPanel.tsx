@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadFailed } from '@/components/ui/ReadFailed'
 import { paySurfaceQuery, type PayContext } from '@/lib/pay-surface'
 
 import type { TxConfirmRow } from "@/components/ui/TxProgress";
@@ -1819,12 +1820,9 @@ export function PayPanel({
   if (mode === 'pay' && nativeMarket) {
     const failed = inventory.isError || (inventory.isSuccess && inventory.data?.protocol !== 'defifa');
     if (!failed) return <ProjectPayPanelSkeleton embedded />;
-    return <div className="space-y-2 text-sm text-smoke-600">
-      <p>Could not read Defifa NFT tiers.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-secondary px-4 py-2" onClick={() => void inventory.refetch()}>Try again</button>
-        {addBalanceAction}
-      </div>
+    return <div className="space-y-2">
+      <ReadFailed retry={inventory.refetch}>Could not read Defifa NFT tiers.</ReadFailed>
+      {addBalanceAction}
     </div>;
   }
 
@@ -1850,17 +1848,9 @@ export function PayPanel({
   const nftChain = chainName(chainId);
   // What the payer is told once items cannot be bought here. A failed read is never a verdict.
   const nftNotice = mode !== "pay" || (!hasShopItems && cartCount === 0) ? null : nftStatus === "unreadable" ? (
-    <p role="alert" className="text-xs leading-relaxed text-red-700">
-      Couldn&apos;t check whether NFT purchases are available on {nftChain}.{" "}
-      <button
-        type="button"
-        disabled={authority.isFetching}
-        onClick={() => void authority.refetch()}
-        className="font-medium underline underline-offset-2 disabled:opacity-60"
-      >
-        Try again
-      </button>
-    </p>
+    <ReadFailed retry={authority.refetch} fetching={authority.isFetching}>
+      Couldn&apos;t check whether NFT purchases are available on {nftChain}.
+    </ReadFailed>
   ) : nftStatus === "inactive" ? (
     <p role="status" className="text-xs leading-relaxed text-smoke-700">
       NFT purchases are unavailable on {nftChain}.{contributionOpen ? " This payment won’t mint an NFT." : ""}
@@ -2166,29 +2156,11 @@ export function PayPanel({
       </div>
 
       {mode === "pay" && cartCount > 0 && shopCreditsFailed ? (
-        <p role="alert" className="mt-4 text-sm text-red-700">
-          Couldn&apos;t read your shop credit.{" "}
-          <button
-            type="button"
-            onClick={() => void refetchShopCredits()}
-            className="font-medium underline underline-offset-2"
-          >
-            Try again
-          </button>
-        </p>
+        <ReadFailed retry={refetchShopCredits}>Couldn&apos;t read your shop credit.</ReadFailed>
       ) : null}
       {/* Selected shop items share the payment receipt shown above. */}
       {mode === "pay" && cartCount > 0 && shopFailed ? (
-        <p role="alert" className="mt-4 text-sm text-red-700">
-          Couldn&apos;t read this project&apos;s shop.{" "}
-          <button
-            type="button"
-            onClick={() => void inventory.refetch()}
-            className="font-medium underline underline-offset-2"
-          >
-            Try again
-          </button>
-        </p>
+        <ReadFailed retry={inventory.refetch}>Couldn&apos;t read this project&apos;s shop.</ReadFailed>
       ) : mode === "pay" && cartCount > 0 && !shop && shopPending ? (
         <Skeleton className="mt-4 h-16 w-full rounded-lg" role="status" aria-label="Loading your items" />
       ) : mode === "pay" && cartCount > 0 ? (
@@ -2247,33 +2219,13 @@ export function PayPanel({
       {suggestionAmountError ? <p role="alert" className="mt-3 text-sm text-red-700">{suggestionAmountError}</p> : null}
 
       {mode === "pay" && amountRaw > 0n && previewFailure instanceof PaySwapQuoteFailedError ? (
-        <p className="mt-2 text-sm text-smoke-700" aria-live="polite">
-          {quoteRetryFor === paymentInputs ? "Refreshing…" : (
-            <>
-              {PAY_SWAP_QUOTE_FAILED_MESSAGE}{" "}
-              <button
-                type="button"
-                onClick={retryQuote}
-                className="font-medium underline underline-offset-2"
-              >
-                Try again
-              </button>
-            </>
-          )}
-        </p>
+        <ReadFailed retry={retryQuote} fetching={quoteRetryFor === paymentInputs}>
+          {PAY_SWAP_QUOTE_FAILED_MESSAGE}
+        </ReadFailed>
       ) : mode === "pay" && amountRaw > 0n && previewError ? (
-        <p className="mt-2 text-sm text-red-700">
-          Couldn&apos;t verify what this payment returns — paying is disabled
-          until the preview works.{" "}
-          <button
-            type="button"
-            onClick={() => void refetchPreview()}
-            disabled={previewLoading}
-            className="font-medium underline underline-offset-2"
-          >
-            Try again
-          </button>
-        </p>
+        <ReadFailed retry={refetchPreview} fetching={previewLoading}>
+          Couldn&apos;t verify what this payment returns, so paying is disabled until the preview works.
+        </ReadFailed>
       ) : null}
 
       {/* Only while it can still change this payment: not beside an error a retry can't fix, nor once it is sent. */}
@@ -2398,16 +2350,7 @@ export function PayPanel({
         </p>
       ) : null}
       {payDetailsFailed && !payDetailsRetrying ? (
-        <p role="alert" className="mt-3 text-sm text-red-700">
-          Couldn&apos;t load this project&apos;s payment details.{" "}
-          <button
-            type="button"
-            onClick={retryPayDetails}
-            className="font-medium underline underline-offset-2"
-          >
-            Try again
-          </button>
-        </p>
+        <ReadFailed retry={retryPayDetails}>Couldn&apos;t load this project&apos;s payment details.</ReadFailed>
       ) : null}
       {surface?.pausePay && mode === "pay" ? (
         <p className="mt-3 text-sm text-smoke-700">
