@@ -986,10 +986,13 @@ export function PostCommunityItemModal({
               ? [
                 { label: 'Chains', value: review!.entries.map(entry => chainName(entry.target.chainId)).join(', ') },
                 { label: 'Sale splits', value: review!.splitSummary },
-                ...review!.entries.map(entry => ({
-                  label: `${chainName(entry.target.chainId)} first copy`,
-                  value: postPaymentSummary(entry.quote),
-                })),
+                // The same first copy on every chain reads as one row.
+                ...(new Set(review!.entries.map(entry => postPaymentSummary(entry.quote))).size === 1
+                  ? [{ label: 'First copy on each chain', value: postPaymentSummary(review!.entries[0].quote) }]
+                  : review!.entries.map(entry => ({
+                    label: `${chainName(entry.target.chainId)} first copy`,
+                    value: postPaymentSummary(entry.quote),
+                  }))),
                 { label: 'Total (before relay fee)', value: exactEth(totalEthValue), strong: true },
               ]
               : [
