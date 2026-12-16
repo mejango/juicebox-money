@@ -33,6 +33,28 @@ describe('mergeCrossChainGroups', () => {
     expect(mergeCrossChainGroups([1, 10].map(chainId => [base({ chainId, mintNftEvent })]))).toHaveLength(2)
   })
 
+  it('folds a community add on each chain: the tier it buys was added in the same transaction', () => {
+    const mintNftEvent = { tierId: '6', tokenId: '6000000001', hook: '0x1111111111111111111111111111111111111111',
+      beneficiary: '0xb', totalAmountPaid: '10', from: '0xactor' }
+    const addNftTierEvent = { tierId: '6', price: '10', category: '100', caller: '0xc', from: '0xactor' }
+    const groups = [1, 10, 8453, 42161].map(chainId => [
+      base({ chainId, mintNftEvent } as Partial<BsActivityEvent>),
+      base({ chainId, addNftTierEvent } as Partial<BsActivityEvent>),
+    ])
+    const merged = mergeCrossChainGroups(groups)
+    expect(merged).toHaveLength(1)
+    expect(merged[0].chains.map(c => c.chainId)).toEqual([1, 10, 8453, 42161])
+  })
+
+  it('keeps community adds of different items apart', () => {
+    const mintNftEvent = { tierId: '6', tokenId: '6000000001', hook: '0x1', beneficiary: '0xb', totalAmountPaid: '10', from: '0xactor' }
+    const groups = ([[1, '10'], [10, '20']] as const).map(([chainId, price]) => [
+      base({ chainId, mintNftEvent } as Partial<BsActivityEvent>),
+      base({ chainId, addNftTierEvent: { tierId: '6', price, category: '100', caller: '0xc', from: '0xactor' } } as Partial<BsActivityEvent>),
+    ])
+    expect(mergeCrossChainGroups(groups)).toHaveLength(2)
+  })
+
   it('keeps different substance apart even in the window', () => {
     const groups = [
       [base({ chainId: 1, autoIssueEvent: { beneficiary: '0xb', count: '100', stageId: '1', from: '0xactor' } } as Partial<BsActivityEvent>)],

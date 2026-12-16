@@ -3,10 +3,11 @@
 import type { JBChainId } from '@bananapus/nana-sdk-core'
 import { useQuery } from '@tanstack/react-query'
 import dynamic from 'next/dynamic'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { Address, PublicClient } from 'viem'
 import { usePublicClient } from 'wagmi'
 import { COMMUNITY_STATUS_KEY, communityOpen, communitySwitchable } from '@/lib/community-items'
+import { addCommunityItemHash, replaceProjectTabHash, useTabHashAction } from './Tabs'
 
 const PostCommunityItemModal = dynamic(() => import('./CommunityItemModals').then(module => module.PostCommunityItemModal), { ssr: false })
 const CommunitySettingsModal = dynamic(() => import('./CommunityItemModals').then(module => module.CommunitySettingsModal), { ssr: false })
@@ -47,6 +48,11 @@ export function CommunityShopSection<T extends { id: number }>({
     queryFn: async () => (await import('@/lib/community-items-calls')).readCommunityStatus(publicClient!, { chainId, projectId, hook: shop.hook, viewer }),
   })
   const [dialog, setDialog] = useState<'post' | 'settings' | null>(null)
+  useTabHashAction(addCommunityItemHash, useCallback(() => {
+    // The request is spent: a reload or Back shouldn't open the dialog again.
+    replaceProjectTabHash('#shop')
+    setDialog('post')
+  }, []))
   const open = communityOpen(status)
   const postable = open && canPost
   // A revnet's publisher grant is set at launch; without it, only an owner or ROOT operator on a plain project can turn it on.
@@ -57,7 +63,7 @@ export function CommunityShopSection<T extends { id: number }>({
   return (
     <section aria-label="Community items" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
-        <h2 className="font-agrandir text-xl font-medium">Community added</h2>
+        <h2 className="font-agrandir text-xl font-medium">Community items</h2>
         <div className="flex gap-x-5">
           {postable ? <button type="button" onClick={() => setDialog('post')} className={linkClass}>+ Add an item</button> : null}
           {switchable ? <button type="button" onClick={() => setDialog('settings')} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}
@@ -68,7 +74,7 @@ export function CommunityShopSection<T extends { id: number }>({
       ) : (
         <p className="text-sm text-smoke-700">{postable ? 'Anyone can add an item here.' : 'Let anyone add items to this shop.'}</p>
       )}
-      {dialog === 'post' && status ? (
+      {dialog === 'post' && status && postable ? (
         <PostCommunityItemModal shop={ref} status={status} preventOverspending={shop.preventOverspending} isRevnet={isRevnet} chains={chains} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === 'settings' && status ? (

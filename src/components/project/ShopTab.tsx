@@ -1577,7 +1577,7 @@ function TierCard({
         {communityRank != null ? (
           <div className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium tabular-nums text-smoke-600">
             <span>#{communityRank}</span>
-            {raised > 0n ? <span className="truncate">{formatShopAmount(raised, pricing)} raised</span> : null}
+            {raised > 0n ? <span className="truncate">{formatShopAmount(raised, pricing)} generated</span> : null}
           </div>
         ) : null}
         <a
@@ -1792,7 +1792,7 @@ function TierDetailModal({
           <div className="bg-split-25 p-5 sm:p-6">
             {isCommunity ? (
               <p className="mb-1.5 pr-10 text-xs font-medium tabular-nums text-smoke-600">
-                {communityRank != null ? `#${communityRank} in Community added` : 'Community added'}
+                {communityRank != null ? `#${communityRank} in Community items` : 'Community items'}
               </p>
             ) : null}
             <h2
@@ -1807,12 +1807,9 @@ function TierDetailModal({
                   {isRevnet ? 'Contributed to revnet' : 'Contributed to campaign'}
                 </p>
                 <p className="mt-0.5 font-agrandir text-lg font-medium tabular-nums text-ink">
-                  {formatShopAmount(communityRaised, pricing)}
-                  {communitySold > 0 ? (
-                    <span className="ml-2 font-sans text-xs font-normal text-smoke-600">
-                      from {communitySold.toLocaleString('en-US')} {communitySold === 1 ? 'sale' : 'sales'}
-                    </span>
-                  ) : null}
+                  {/* Every paid copy contributes the same net amount. */}
+                  {formatShopAmount(communityRaised / BigInt(Math.max(communitySold, 1)), pricing)}
+                  <span className="ml-2 font-sans text-xs font-normal text-smoke-600">from each sale</span>
                 </p>
               </div>
             ) : null}

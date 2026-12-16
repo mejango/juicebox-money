@@ -113,7 +113,7 @@ export function groupSameTxEvents<T extends BsActivityEvent>(events: readonly T[
  * interpolates and nothing chain-local (pool ids, callers, tx hashes differ
  * per chain for the same relayed action and must not block a merge).
  */
-function eventDisplaySignature(event: BsActivityEvent): string {
+function eventDisplaySignature(event: BsActivityEvent, addedTierIds: ReadonlySet<string>): string {
   if (event.payEvent) {
     const pay = event.payEvent
     // The same transaction origin may have paid through different contracts on each chain.
@@ -140,15 +140,20 @@ function eventDisplaySignature(event: BsActivityEvent): string {
     return `borrow:${event.borrowLoanEvent.collateral}:${event.borrowLoanEvent.borrowAmount}`
   if (event.repayLoanEvent) return `repay:${event.repayLoanEvent.repayBorrowAmount}`
   if (event.liquidateLoanEvent) return `liquidate:${event.liquidateLoanEvent.collateral}`
-  // A purchased tier links to one chain's shop, even when a collection has the same address elsewhere.
-  if (event.mintNftEvent) return `mintNft:${event.chainId}:${event.mintNftEvent.tierId}`
+  // A purchased tier links to one chain's shop, even when a collection has the same address elsewhere. A tier added
+  // in the same transaction is the item being added, so the same add on each chain folds into one row.
+  if (event.mintNftEvent) {
+    const tierId = String(event.mintNftEvent.tierId)
+    return addedTierIds.has(tierId) ? `mintNft:added:${tierId}` : `mintNft:${event.chainId}:${tierId}`
+  }
   if (event.deployErc20Event) return `erc20:${event.deployErc20Event.symbol}`
   if (event.setUriEvent) return 'setUri'
   if (event.projectTransferEvent) return `transfer:${event.projectTransferEvent.owner}`
   if (event.operatorPermissionsSetEvent)
     return `permissions:${event.operatorPermissionsSetEvent.operator}:${event.operatorPermissionsSetEvent.isRevnetOperator}`
   if (event.rulesetQueuedEvent) return 'rulesetQueued'
-  if (event.addNftTierEvent) return `addTier:${event.addNftTierEvent.tierId}`
+  if (event.addNftTierEvent)
+    return `addTier:${event.addNftTierEvent.tierId}:${event.addNftTierEvent.price}:${event.addNftTierEvent.category}`
   if (event.removeNftTierEvent) return `removeTier:${event.removeNftTierEvent.tierId}`
   if (event.swapEvent)
     return `swap:${event.swapEvent.direction}:${event.swapEvent.projectTokenAmount}`
@@ -176,16 +181,20 @@ export function mergeCrossChainGroups<T extends BsActivityEvent>(
   /** A feed of many projects names each group's project, so two projects never fold. */
   scope: (group: T[]) => string = () => '',
 ): CrossChainGroup<T>[] {
-  return mergeCrossChainActivityGroups(groups.map(group => ({
-    value: group,
-    signature: `${scope(group)}|${group[0].from}|${group
-      .map(eventDisplaySignature)
-      .sort()
-      .join('||')}`,
-    chainId: group[0].chainId,
-    txHash: group[0].txHash,
-    timestamp: group[0].timestamp,
-  }))).map(({ value: group, chains }) => ({ group, chains }))
+  return mergeCrossChainActivityGroups(groups.map(group => {
+    const addedTierIds = new Set(group.flatMap(event =>
+      event.addNftTierEvent ? [String(event.addNftTierEvent.tierId)] : []))
+    return {
+      value: group,
+      signature: `${scope(group)}|${group[0].from}|${group
+        .map(event => eventDisplaySignature(event, addedTierIds))
+        .sort()
+        .join('||')}`,
+      chainId: group[0].chainId,
+      txHash: group[0].txHash,
+      timestamp: group[0].timestamp,
+    }
+  })).map(({ value: group, chains }) => ({ group, chains }))
 }
 
 /** One row per action: a transaction's events together, and the same action on a project's other chains folded in. */

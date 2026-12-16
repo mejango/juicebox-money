@@ -7,7 +7,7 @@ const priceClassName = 'inline-block w-full px-2 pb-2 text-[11px] text-smoke-700
 
 /** Presentation only: the protocol owner supplies quantities, prices and actions. Without onAdd and
  *  onRemove a selected card shows its price, for a checkout whose cart line holds the stepper. */
-export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut, busy, canAdd, rank, onSelect, onAdd, onRemove }: {
+export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut, busy, canAdd, rank, note, onSelect, onAdd, onRemove }: {
   tierId: number
   name: string
   image?: string | null
@@ -17,6 +17,8 @@ export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut,
   busy: boolean
   canAdd: boolean
   rank?: number
+  /** A quiet line under the price, set apart by a short faint rule. */
+  note?: string
   onSelect: () => void
   onAdd?: () => void
   onRemove?: () => void
@@ -85,6 +87,12 @@ export function NftCheckoutCard({ tierId, name, image, qty, priceLabel, soldOut,
                       disabledAdd={busy || !canAdd}
                     />
                   )}
+                  {note ? (
+                    <>
+                      <hr aria-hidden className="mx-auto w-1/3 border-smoke-100" />
+                      <p className="truncate px-2 pb-2 pt-1.5 text-[11px] tabular-nums text-smoke-600">{note}</p>
+                    </>
+                  ) : null}
                 </div>
   )
 }
