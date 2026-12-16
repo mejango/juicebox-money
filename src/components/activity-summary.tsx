@@ -198,12 +198,11 @@ function reservePercentLabel(
  * instead of claiming a delivery. Renders nothing when no role is known.
  */
 function PayAttributionLine({
-  payer,
+  payer: indexedPayer,
   tokensTo,
   beneficiary,
   chainId,
   signal = false,
-  addedItem = false,
 }: {
   payer: PayPayer | null
   tokensTo: string | null
@@ -211,13 +210,12 @@ function PayAttributionLine({
   chainId: number
   /** A payment of nothing: its sender signaled support rather than paid. */
   signal?: boolean
-  /** The same transaction added a shop item through Croptop. */
-  addedItem?: boolean
 }) {
+  // Croptop is how a community item gets added, not who paid: the row's other lines say what happened.
+  const payer = indexedPayer?.kind === 'via' && sameAddress(indexedPayer.address, CT_PUBLISHER) ? null : indexedPayer
   const recipient = tokensTo ?? beneficiary
   const paidBy = signal ? 'By' : 'Paid by'
   if (!payer && !recipient) return null
-  const isCroptop = payer?.kind === 'via' && sameAddress(payer.address, CT_PUBLISHER)
   return (
     <>
       {payer?.kind === 'payer' ? (
@@ -234,9 +232,7 @@ function PayAttributionLine({
         </>
       ) : payer ? (
         <>
-          {isCroptop
-            ? <>{addedItem ? 'Added via' : 'Via'} <ActorLink contract chainId={chainId} actor={payer.address} label="Croptop" /></>
-            : <>{signal ? paidBy : 'Via'} <ActorLink actor={payer.address} /></>}
+          {signal ? paidBy : 'Via'} <ActorLink actor={payer.address} />
         </>
       ) : null}
       {recipient ? (
@@ -482,9 +478,8 @@ export function combinedActivityParts(
   const roles = ordered[0]?.payEvent
     ? payAttribution(pays.map(entry => ({ pay: entry.payEvent!, from: entry.from })), matchedRemints, ordered[0].chainId)
     : undefined
-  const addedItem = ordered.some(entry => !!entry.addNftTierEvent)
   const attribution = roles && (roles.payer || roles.tokensTo || roles.beneficiary
-    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} signal={pays.length === 1 && isSignal(pays[0])} addedItem={addedItem} />
+    ? <PayAttributionLine {...roles} chainId={ordered[0].chainId} signal={pays.length === 1 && isSignal(pays[0])} />
     : null)
   return {
     ...primary,
