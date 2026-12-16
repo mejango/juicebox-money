@@ -1,7 +1,7 @@
 import { readActivityRows } from '@/lib/activity-rows'
 import { describe, expect, it } from 'vitest'
 import { mergeCrossChainGroups } from '@/components/ActivityList'
-import { freshRows } from '@/components/activity-summary'
+import { crossChainAmount, freshRows } from '@/components/activity-summary'
 import type { BsActivityEvent, BsFreshActivityEvent } from '@/lib/bendystraw'
 
 const base = (over: Partial<BsActivityEvent>): BsActivityEvent =>
@@ -44,6 +44,19 @@ describe('mergeCrossChainGroups', () => {
     const merged = mergeCrossChainGroups(groups)
     expect(merged).toHaveLength(1)
     expect(merged[0].chains.map(c => c.chainId)).toEqual([1, 10, 8453, 42161])
+  })
+
+  it('totals the amount of an action folded across chains', () => {
+    const payEvent = { amount: '10000000000000000', amountUsd: '30000000000000000000', token: '0x000000000000000000000000000000000000EEEe',
+      decimals: 18, tokenSymbol: 'ETH', newlyIssuedTokenCount: '70000000000000000000', beneficiary: '0xb', caller: '0xc',
+      from: '0xactor', feeFromProject: 0, distributionFromProjectId: 0, memo: '' }
+    const merged = mergeCrossChainGroups([1, 10, 8453, 42161].map(chainId => [base({ chainId, payEvent } as Partial<BsActivityEvent>)]))
+    expect(merged).toHaveLength(1)
+    expect(merged[0].groups).toHaveLength(4)
+    const total = crossChainAmount(merged[0].groups, 'TOKEN')
+    expect(total.amountRaw).toBe('40000000000000000')
+    expect(total.amountUsd).toBe('120000000000000000000')
+    expect(total.amountAsset?.token?.toLowerCase()).toBe('0x000000000000000000000000000000000000eeee')
   })
 
   it('keeps community adds of different items apart', () => {

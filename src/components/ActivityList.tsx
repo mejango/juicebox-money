@@ -49,6 +49,7 @@ import {
   activityAmountToken,
   activityCategory,
   combinedActivityParts,
+  crossChainAmount,
   groupSameTxEvents,
   mergeCrossChainGroups,
   projectFeedEvents,
@@ -337,6 +338,7 @@ function txUrl(chainId: number, txHash: string): string | null {
 function Row({
   group,
   chains,
+  groups = [group],
   tokenUnit,
   accountingToken,
   isRevnet,
@@ -347,6 +349,8 @@ function Row({
   project?: { chainId: number; projectId: number }
   /** Every chain this action ran on; defaults to the group's own chain. */
   chains?: { chainId: number; txHash: string }[]
+  /** Each folded chain's events: the amount adds them up. */
+  groups?: BsActivityEvent[][]
   isRevnet?: boolean
   tokenUnit: string
   accountingToken?: Omit<ActivityAmountToken, 'raw'> | null
@@ -359,11 +363,9 @@ function Row({
     kind,
     headline,
     memo,
-    amountUsd,
-    amountRaw,
-    amountAsset,
     attribution,
   } = combinedActivityParts(group, tokenUnit)
+  const { amountUsd, amountRaw, amountAsset } = crossChainAmount(groups, tokenUnit)
   const link = txUrl(event.chainId, event.txHash)
   // A note may end in a pinned picture's link: the feed shows the picture, not the link.
   const note = memoMedia(memo ?? '')
@@ -626,12 +628,13 @@ export function ActivityList({
         // The desktop cap sets the list’s natural size. A taller tab stretches its grid row past that cap.
         // Phones show the feed as the whole Latest tab: it is part of the page and loads more at its end.
         <ul className="divide-y divide-smoke-100 py-1 min-[801px]:overflow-y-auto min-[801px]:pr-6 min-[801px]:[scrollbar-gutter:stable] min-[801px]:min-h-full min-[801px]:max-h-[max(780px,82vh)]">
-          {mergeCrossChainGroups(visible).map(({ group, chains }) => (
+          {mergeCrossChainGroups(visible).map(({ group, chains, groups }) => (
             <Row
               key={group[0].id}
               group={group}
               project={{ chainId, projectId }}
               chains={chains}
+              groups={groups}
               tokenUnit={tokenUnit}
               accountingToken={accountingToken}
               isRevnet={isRevnet}
