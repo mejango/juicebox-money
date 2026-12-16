@@ -169,6 +169,8 @@ export type CrossChainGroup<T extends BsActivityEvent> = {
   group: T[]
   /** Every chain this action ran on; the first is the group's home chain. */
   chains: { chainId: number; txHash: string }[]
+  /** Each chain's own events, in `chains` order: the row's amount is their sum. */
+  groups: T[][]
 }
 
 /**
@@ -181,6 +183,7 @@ export function mergeCrossChainGroups<T extends BsActivityEvent>(
   /** A feed of many projects names each group's project, so two projects never fold. */
   scope: (group: T[]) => string = () => '',
 ): CrossChainGroup<T>[] {
+  const byTx = new Map(groups.map(group => [`${group[0].chainId}:${group[0].txHash}`, group]))
   return mergeCrossChainActivityGroups(groups.map(group => {
     const addedTierIds = new Set(group.flatMap(event =>
       event.addNftTierEvent ? [String(event.addNftTierEvent.tierId)] : []))
@@ -194,7 +197,11 @@ export function mergeCrossChainGroups<T extends BsActivityEvent>(
       txHash: group[0].txHash,
       timestamp: group[0].timestamp,
     }
-  })).map(({ value: group, chains }) => ({ group, chains }))
+  })).map(({ value: group, chains }) => ({
+    group,
+    chains,
+    groups: chains.map(chain => byTx.get(`${chain.chainId}:${chain.txHash}`) ?? group),
+  }))
 }
 
 /** One row per action: a transaction's events together, and the same action on a project's other chains folded in. */

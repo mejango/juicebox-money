@@ -10,6 +10,7 @@ import { toUrn } from '@/lib/urn'
 import { ActorLink } from './ActorLink'
 import {
   combinedActivityParts,
+  crossChainAmount,
   feedAmountToken,
   freshRows,
 } from './activity-summary'
@@ -56,8 +57,8 @@ export function FreshActivity({
         </li>
       ) : (
         <>
-          {freshRows(events).map(({ group, chains }, index) => (
-            <Row key={group[0].id} group={group} also={chains.slice(1)} eagerLogo={index < 4} />
+          {freshRows(events).map(({ group, chains, groups }, index) => (
+            <Row key={group[0].id} group={group} groups={groups} also={chains.slice(1)} eagerLogo={index < 4} />
           ))}
           {(feed.more || feed.loading) && (
             <LoadMoreRow label="More activity" loading={feed.loading} error={feed.error} onLoadMore={feed.loadMore} />
@@ -70,10 +71,13 @@ export function FreshActivity({
 
 function Row({
   group,
+  groups,
   also,
   eagerLogo,
 }: {
   group: BsFreshActivityEvent[]
+  /** Each folded chain's events: the amount adds them up. */
+  groups: BsFreshActivityEvent[][]
   also: { chainId: number; txHash: string }[]
   eagerLogo: boolean
 }) {
@@ -92,7 +96,7 @@ function Row({
     event.projectId,
   )
 
-  const parts = combinedActivityParts(group, tokenUnit)
+  const parts = { ...combinedActivityParts(group, tokenUnit), ...crossChainAmount(groups, tokenUnit) }
   const amountToken = feedAmountToken(parts, event.project, event.chainId)
   const actor = parts.actor
   const relativeTime = timeAgo(event.timestamp)

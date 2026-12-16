@@ -252,6 +252,35 @@ function PayAttributionLine({
  */
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
+type AmountParts = Pick<ReturnType<typeof combinedActivityParts>, 'amountUsd' | 'amountRaw' | 'amountAsset'>
+
+/**
+ * One row's amount over every chain it folds: each chain's amount added up, in the shared token,
+ * or in USD when the chains paid in different tokens.
+ */
+export function crossChainAmount(groups: BsActivityEvent[][], tokenUnit: string): AmountParts {
+  const parts = groups.map(group => combinedActivityParts(group, tokenUnit))
+  const [first] = parts
+  if (parts.length === 1) return first
+  const sum = (values: (string | null | undefined)[]) => {
+    if (values.some(value => value == null)) return undefined
+    try {
+      return values.reduce((total, value) => total + BigInt(value!), 0n).toString()
+    } catch {
+      return undefined
+    }
+  }
+  const sharedAsset = parts.every(part =>
+    part.amountAsset?.token?.toLowerCase() === first.amountAsset?.token?.toLowerCase() &&
+    part.amountAsset?.decimals === first.amountAsset?.decimals,
+  )
+  return {
+    amountUsd: sum(parts.map(part => part.amountUsd)),
+    amountRaw: sum(parts.map(part => part.amountRaw)),
+    amountAsset: sharedAsset ? first.amountAsset : { token: null, decimals: null },
+  }
+}
+
 export function combinedActivityParts(
   group: BsActivityEvent[],
   tokenUnit: string,
