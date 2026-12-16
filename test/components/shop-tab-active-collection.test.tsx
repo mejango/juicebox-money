@@ -353,10 +353,10 @@ describe('adding shop items and the active collection', () => {
     await vi.waitFor(() => expect(host.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
     const dialogText = host.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community items')
-    expect(dialogText).toContain('Contributed to campaign')
+    expect(dialogText).toContain('Generated for campaign')
     expect(dialogText).toContain('0.0038 ETH')
     expect(dialogText).toContain('from each sale')
-    expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
+    expect(dialogText.indexOf('Generated for campaign')).toBeLessThan(dialogText.indexOf('Supply'))
     expect(dialogText).toContain('4 / 5 left')
     expect(dialogText).not.toContain('Supply by chain')
     expect(dialogText).not.toContain('Base')
@@ -399,10 +399,10 @@ describe('adding shop items and the active collection', () => {
     // Deep-linked item opens with its rank and campaign value right up top.
     const dialogText = host.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community items')
-    expect(dialogText).toContain('Contributed to campaign')
+    expect(dialogText).toContain('Generated for campaign')
     // Three sales at 0.1 ETH each: the detail shows what one sale contributes.
     expect(dialogText).toContain('0.1 ETH')
     expect(dialogText).toContain('from each sale')
-    expect(dialogText.indexOf('Contributed to campaign')).toBeLessThan(dialogText.indexOf('Supply'))
+    expect(dialogText.indexOf('Generated for campaign')).toBeLessThan(dialogText.indexOf('Supply'))
   })
 })
