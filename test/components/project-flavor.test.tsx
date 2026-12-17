@@ -16,4 +16,10 @@ describe('verified project flavor', () => {
     identity.result.isSuccess = false; identity.result.isError = true
     expect(renderToStaticMarkup(<ProjectFlavor chainId={1} projectId={1} isRevnet={false} />)).toContain('Unavailable. Try again')
   })
+  it('shows a shimmer, not text, while identity loads', () => {
+    identity.result.isSuccess = false; identity.result.isError = false
+    const html = renderToStaticMarkup(<ProjectFlavor chainId={1} projectId={1} isRevnet={false} />)
+    expect(html).toContain('skeleton-shimmer')
+    expect(html).not.toContain('Checking')
+  })
 })
