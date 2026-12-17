@@ -17,7 +17,7 @@ import juiceboxLogo from '@/assets/brand/logo-icon.svg'
 import assangeDaoLogo from '@/assets/trusted/assangedao.png'
 import constitutionDaoLogo from '@/assets/trusted/constitutiondao.jpg'
 import cryoDaoLogo from '@/assets/trusted/cryodao.jpg'
-import sharkDaoLogo from '@/assets/trusted/sharkdao.png'
+import moonDaoLogo from '@/assets/trusted/moondao.png'
 import tornadoDefenseLogo from '@/assets/trusted/tornado-defense.png'
 import loansIllustration from '@/assets/illustrations/loans.png'
 import marketIllustration from '@/assets/illustrations/market.png'
@@ -87,9 +87,9 @@ const TRUSTED_BY = [
     description: 'Funds cryopreservation and longevity research, decided by its community.',
   },
   {
-    name: 'SharkDAO',
-    logo: sharkDaoLogo,
-    description: 'A community that pools money to collect art and back the projects its members choose.',
+    name: 'MoonDAO',
+    logo: moonDaoLogo,
+    description: 'Raised money to send members of its community to space.',
   },
   {
     name: 'Juicebox itself',
