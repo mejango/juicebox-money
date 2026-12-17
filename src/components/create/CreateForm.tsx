@@ -3167,7 +3167,7 @@ export function CreateForm() {
             className="input-well select-caret mt-2 min-h-[44px] w-full max-w-xs px-3.5 pr-9 text-sm disabled:opacity-60"
           >
             <option value="simple">Simple project</option>
-            <option value="project">Custom project</option>
+            <option value="project">Custom</option>
             <option value="revnet">Revnet</option>
           </select>
           <p className="mt-2 text-xs leading-relaxed text-smoke-700">
