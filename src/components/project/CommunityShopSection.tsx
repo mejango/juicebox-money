@@ -64,12 +64,13 @@ export function AddCommunityItemButton({
 }) {
   const status = useCommunityStatus(chainId, projectId, shop.hook, viewer)
   const [open, setOpen] = useState(false)
+  const postable = !!status && communityOpen(status) && canPost
   useEffect(() => {
-    if (!requested) return
+    if (!requested || !postable) return
     setOpen(true)
     onRequestHandled?.()
-  }, [requested, onRequestHandled])
-  if (!status || !communityOpen(status) || !canPost) return null
+  }, [requested, postable, onRequestHandled])
+  if (!status || !postable) return null
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={className}>+ Add an item</button>
