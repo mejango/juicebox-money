@@ -17,7 +17,7 @@ import juiceboxLogo from '@/assets/brand/logo-icon.svg'
 import assangeDaoLogo from '@/assets/trusted/assangedao.png'
 import constitutionDaoLogo from '@/assets/trusted/constitutiondao.jpg'
 import cryoDaoLogo from '@/assets/trusted/cryodao.jpg'
-import sharkDaoLogo from '@/assets/trusted/sharkdao.png'
+import moonDaoLogo from '@/assets/trusted/moondao.png'
 import tornadoDefenseLogo from '@/assets/trusted/tornado-defense.png'
 import loansIllustration from '@/assets/illustrations/loans.png'
 import marketIllustration from '@/assets/illustrations/market.png'
@@ -87,9 +87,9 @@ const TRUSTED_BY = [
     description: 'Funds cryopreservation and longevity research, decided by its community.',
   },
   {
-    name: 'SharkDAO',
-    logo: sharkDaoLogo,
-    description: 'A community that pools money to collect Nouns and back the projects its members choose.',
+    name: 'MoonDAO',
+    logo: moonDaoLogo,
+    description: 'Raised money to send members of its community to space.',
   },
   {
     name: 'Juicebox itself',
@@ -565,9 +565,10 @@ export default function HomePage() {
         >
           Trusted by the boldest
         </h2>
-        <p className="mx-auto mt-5 max-w-2xl text-center text-base leading-relaxed text-smoke-700 sm:text-lg">
-          Juicebox has powered $210m+ of financing across thousands of
-          projects since 2021.
+        {/* One line when it fits, otherwise break after "financing". */}
+        <p className="mx-auto mt-5 max-w-4xl text-center text-[min(4vw,1rem)] leading-relaxed text-smoke-700 sm:text-lg">
+          <span className="whitespace-nowrap max-sm:block">Juicebox has powered $210m+ of financing</span>{' '}
+          <span className="whitespace-nowrap max-sm:block">across thousands of projects since 2021.</span>
         </p>
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {TRUSTED_BY.map(project => (
