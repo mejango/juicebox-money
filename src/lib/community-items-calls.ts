@@ -15,7 +15,6 @@ import {
   buildSetPermissionsTx,
   decodePermissionBitmap,
   getProjectNftInventory,
-  hasPermissions,
 } from '@bananapus/nana-sdk-core/v6'
 import { concatHex, isAddressEqual, maxUint256, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
 import { ctPublisherAbi } from '@/lib/ct-publisher-abi'
@@ -40,27 +39,33 @@ export async function readCommunityStatus(
   client: PublicClient,
   { chainId, projectId, hook, viewer }: { chainId: JBChainId; projectId: number; hook: Address; viewer?: Address },
 ): Promise<CommunityStatus> {
-  const [owner, allowance] = await Promise.all([
-    client.readContract({ address: hook, abi: jb721TiersHookAbi, functionName: 'owner' }),
-    client.readContract({ address: CT_PUBLISHER, abi: ctPublisherAbi, functionName: 'allowanceFor', args: [hook, BigInt(COMMUNITY_CATEGORY)] }),
-  ])
-  const [minimumPrice, minimumTotalSupply, maximumTotalSupply, maximumSplitPercent, allowedAddresses] = allowance
-  const holds = (operator: Address, permissionId: number) => hasPermissions(client, {
-    chainId,
-    operator,
-    account: owner,
-    projectId: BigInt(projectId),
-    permissionIds: [permissionId],
-    includeRoot: true,
-    includeWildcardProjectId: true,
+  // Center paces every RPC request, so the status is two multicalls, not five calls queued one by one.
+  const [owner, allowance] = await client.multicall({
+    allowFailure: false,
+    contracts: [
+      { address: hook, abi: jb721TiersHookAbi, functionName: 'owner' },
+      { address: CT_PUBLISHER, abi: ctPublisherAbi, functionName: 'allowanceFor', args: [hook, BigInt(COMMUNITY_CATEGORY)] },
+    ],
   })
+  const [minimumPrice, minimumTotalSupply, maximumTotalSupply, maximumSplitPercent, allowedAddresses] = allowance
   // The wallet that would sign, not a Safe it belongs to: both contracts check the caller itself.
   const isOwner = !!viewer && isAddressEqual(viewer, owner)
-  const [publisherAllowed, viewerCanConfigure, viewerCanGrant] = await Promise.all([
-    holds(CT_PUBLISHER, JBPermissionIdsV6.ADJUST_721_TIERS),
-    !viewer ? false : isOwner ? true : holds(viewer, JBPermissionIdsV6.ADJUST_721_TIERS),
-    !viewer ? false : isOwner ? true : holds(viewer, JBPermissionIdsV6.ROOT),
-  ])
+  const holds = (operator: Address, permissionId: number) => ({
+    address: jbV6ContractAddress[JBCoreContracts.JBPermissions][chainId] as Address,
+    abi: jbPermissionsAbi,
+    functionName: 'hasPermissions' as const,
+    args: [operator, owner, BigInt(projectId), [BigInt(permissionId)], true, true] as const,
+  })
+  const askViewer = !!viewer && !isOwner
+  const [publisherAllowed, ...viewerHolds] = await client.multicall({
+    allowFailure: false,
+    contracts: [
+      holds(CT_PUBLISHER, JBPermissionIdsV6.ADJUST_721_TIERS),
+      ...(askViewer ? [holds(viewer!, JBPermissionIdsV6.ADJUST_721_TIERS), holds(viewer!, JBPermissionIdsV6.ROOT)] : []),
+    ],
+  })
+  const viewerCanConfigure = isOwner || (askViewer && viewerHolds[0])
+  const viewerCanGrant = isOwner || (askViewer && viewerHolds[1])
   return {
     owner,
     publisherAllowed,
