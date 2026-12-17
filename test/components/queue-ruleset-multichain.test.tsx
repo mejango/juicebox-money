@@ -422,11 +422,12 @@ describe('queue recovery after cancellation or partial execution', () => {
     await act(async () => renderer.unmount())
   })
   it('offers Start over in an open form the moment its signatures expire', async () => {
-    const left = 47 * 60 * 60 * 1_000 - 30
+    // A second of the 47 hours left: a busy full run can take tens of milliseconds to mount.
+    const left = 47 * 60 * 60 * 1_000 - 1_000
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: Date.now() - left })
     const { renderer } = await mountSaved()
     expect(labels(renderer)).toEqual(['"Resume"'])
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)) })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1_100)) })
     expect(labels(renderer)).toEqual(['"Resume"', '"Start over"'])
     await act(async () => renderer.unmount())
   })
