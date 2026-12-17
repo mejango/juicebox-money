@@ -1,12 +1,16 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { getActivityByTx, type BsActivityEvent } from '@/lib/bendystraw'
 import { groupSameTxEvents, projectFeedEvents } from './activity-summary'
 import { ModalShell } from './ui/ModalShell'
 
 /**
  * A shared row's link opens that row over the page, whether or not the feed has loaded it.
+ * Portaled to document.body because the feed lives inside a hidden container on narrow viewports
+ * when the Overview tab is active, where an in-place showModal() dialog would stay invisible
+ * while making the rest of the page inert.
  * Closing drops the link from the address, so a reload shows the plain page.
  */
 export function SharedActivity({ link, projectId, suckerGroupId, onClose, render }: {
@@ -30,7 +34,7 @@ export function SharedActivity({ link, projectId, suckerGroupId, onClose, render
     window.history.replaceState(window.history.state, '', url)
     onClose()
   }
-  return (
+  const modal = (
     <ModalShell title="Activity" onClose={close} maxWidth="max-w-xl">
       {group === null ? <p className="loading-dots text-sm text-smoke-500">Loading</p>
         : group === 'failed' ? <p className="text-sm text-red-700">Could not load this activity. Try again later.</p>
@@ -38,4 +42,5 @@ export function SharedActivity({ link, projectId, suckerGroupId, onClose, render
             : <ul>{render(group)}</ul>}
     </ModalShell>
   )
+  return typeof document === 'undefined' ? modal : createPortal(modal, document.body)
 }

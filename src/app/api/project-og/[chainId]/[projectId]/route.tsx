@@ -218,14 +218,15 @@ async function render(request: NextRequest, chainId: number, projectId: number):
   )
   const imageOptions = { width: 1200, height: 630, fonts, headers: CARD_CACHE_HEADERS }
   if (explorer) {
+    const hideArt = Boolean(shared && !logoUrl)
     const renderKey = ogCardCacheKey(
       chainId,
       projectId,
-      JSON.stringify(['juicescan', name, explorerTagline ?? '', logoUrl ?? '', item?.tierId]),
+      JSON.stringify(['juicescan', shared?.label ?? '', cardName, explorerTagline ?? '', logoUrl ?? '', hideArt, item?.tierId]),
     )
     return cachedOgCard(renderKey, async () =>
       new ImageResponse(
-        <JuicescanShareCard name={name} tagline={explorerTagline} tierId={item?.tierId} logoUrl={logoUrl} chainId={chainId} projectId={projectId} />,
+        <JuicescanShareCard name={cardName} label={shared?.label} tagline={explorerTagline} tierId={item?.tierId} logoUrl={logoUrl} hideArt={hideArt} chainId={chainId} projectId={projectId} />,
         imageOptions,
       ),
     )

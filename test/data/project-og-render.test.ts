@@ -3,9 +3,10 @@ import { crc32 } from 'node:zlib'
 import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ preview: vi.fn(), item: vi.fn() }))
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), item: vi.fn(), activity: vi.fn() }))
 vi.mock('@/lib/project-link-preview', () => ({ getCardLinkPreview: mocks.preview }))
 vi.mock('@/lib/project-server-data', () => ({ getShopItemPreview: mocks.item }))
+vi.mock('@/lib/activity-preview.server', () => ({ getActivityPreview: mocks.activity }))
 import { GET } from '@/app/api/project-og/[chainId]/[projectId]/route'
 
 // A valid 1x1 PNG, so the sharp conversion path runs without a network fetch.
@@ -245,5 +246,59 @@ describe('project card rendering', () => {
     const xssFetch = vi.fn().mockResolvedValue(new Response(xssSvg))
     vi.stubGlobal('fetch', xssFetch)
     expect(await png({ ...base, logoUri: 'ipfs://xss-svg' })).toEqual(fallback)
+  }, 30_000)
+
+  it('draws Bought on its own line and omits fallback art on site=juicescan activity cards', async () => {
+    const txHash = '0x' + 'a'.repeat(64)
+    const purchase = {
+      label: 'Bought',
+      name: 'Sunset Poster',
+      title: 'Bought Sunset Poster',
+      by: 'By alice.eth for 0.005 ETH',
+      note: null,
+      pictureUri: PNG_LOGO,
+    }
+    mocks.preview.mockResolvedValue({ ...quiet, name: 'SOS' })
+    mocks.activity.mockResolvedValueOnce(purchase)
+    const jsonRes = await GET(
+      new NextRequest(`https://juicebox.money/api/project-og/1/13?site=juicescan&activity=1:${txHash}&format=json`),
+      { params: Promise.resolve({ chainId: '1', projectId: '13' }) },
+    )
+    expect(await jsonRes.json()).toEqual({ name: 'Bought Sunset Poster', tagline: 'By alice.eth for 0.005 ETH on SOS' })
+
+    mocks.activity.mockResolvedValueOnce(purchase)
+    const withLabel = Buffer.from(await (await GET(
+      new NextRequest(`https://juicebox.money/api/project-og/1/13?site=juicescan&activity=1:${txHash}`),
+      { params: Promise.resolve({ chainId: '1', projectId: '13' }) },
+    )).arrayBuffer())
+    mocks.activity.mockResolvedValueOnce({ ...purchase, label: null, title: 'Sunset Poster' })
+    const withoutLabel = Buffer.from(await (await GET(
+      new NextRequest(`https://juicebox.money/api/project-og/1/13?site=juicescan&activity=1:${txHash}`),
+      { params: Promise.resolve({ chainId: '1', projectId: '13' }) },
+    )).arrayBuffer())
+    // "Bought" kicker renders distinctly above the item name, and leaves the 30px strip above footer clear.
+    expect(withLabel.equals(withoutLabel)).toBe(false)
+    const strip = await sharp(withLabel).extract({ left: 58, top: 480, width: 670, height: 30 })
+      .removeAlpha().raw().toBuffer()
+    const peach = [246, 201, 192]
+    expect(strip.every((channel, index) => channel === peach[index % 3])).toBe(true)
+
+    // Plain payment without picture omits the 350x350 right-hand fallback initial box (stays plain peach background).
+    mocks.activity.mockResolvedValueOnce({
+      label: null,
+      name: '0.01 ETH in',
+      title: '0.01 ETH in',
+      by: 'By alice.eth',
+      note: null,
+      pictureUri: null,
+    })
+    const plain = Buffer.from(await (await GET(
+      new NextRequest(`https://juicebox.money/api/project-og/1/13?site=juicescan&activity=1:${txHash}`),
+      { params: Promise.resolve({ chainId: '1', projectId: '13' }) },
+    )).arrayBuffer())
+    // Right-hand slot where the 350x350 teal-bordered box would sit stays background peach.
+    const artRegion = await sharp(plain).extract({ left: 820, top: 200, width: 200, height: 200 })
+      .removeAlpha().raw().toBuffer()
+    expect(artRegion.every((channel, index) => channel === peach[index % 3])).toBe(true)
   }, 30_000)
 })
