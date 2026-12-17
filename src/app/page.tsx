@@ -59,6 +59,33 @@ const FRUIT_SEPARATOR = [
   { src: fruitApple, className: '-translate-y-1 -rotate-3' },
 ]
 
+const TRUSTED_BY = [
+  {
+    name: 'Tornado Cash legal defense',
+    description: 'Raised funds for the legal defense of the Tornado Cash developers.',
+  },
+  {
+    name: 'ConstitutionDAO',
+    description: 'Thousands of people pooled money in a week to bid on a first printing of the US Constitution.',
+  },
+  {
+    name: 'AssangeDAO',
+    description: "Raised money to support Julian Assange's legal defense.",
+  },
+  {
+    name: 'CryoDAO',
+    description: 'Funds cryopreservation and longevity research, decided by its community.',
+  },
+  {
+    name: 'SharkDAO',
+    description: 'A community that pools money to collect Nouns and back the projects its members choose.',
+  },
+  {
+    name: 'Juicebox itself',
+    description: "Juicebox's own business runs on the protocol, with its money rules public like any other project.",
+  },
+] as const
+
 const WHY_JUICEBOX_POINTS = [
   'Accept payments from around the world.',
   'Incentivize supporters, customers, and contributors.',
@@ -518,6 +545,29 @@ export default function HomePage() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <FruitSeparator />
       </div>
+
+      <section aria-labelledby="trusted-by" className="mx-auto max-w-6xl px-4 pt-16 sm:px-6 sm:pt-20">
+        <h2
+          id="trusted-by"
+          className="text-center font-agrandir-wide text-4xl font-bold leading-tight sm:text-6xl"
+        >
+          Trusted by the boldest
+        </h2>
+        <p className="mx-auto mt-5 max-w-2xl text-center text-base leading-relaxed text-smoke-700 sm:text-lg">
+          Juicebox has powered $210m+ of financing across thousands of
+          projects since 2021.
+        </p>
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {TRUSTED_BY.map(project => (
+            <li key={project.name} className="rounded-xl border border-smoke-200 p-5">
+              <h3 className="font-agrandir text-xl font-medium text-ink">{project.name}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-smoke-700 sm:text-base">
+                {project.description}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section aria-labelledby="why-juicebox">
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-20">
