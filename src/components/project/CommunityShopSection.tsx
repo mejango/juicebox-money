@@ -26,7 +26,10 @@ function useCommunityStatus(chainId: JBChainId, projectId: number, hook: Address
     staleTime: 60_000,
     // Whether posting is open doesn't depend on the viewer: keep showing it while another wallet's read runs,
     // but never lend that wallet the last one's permissions.
-    placeholderData: previous => previous && { ...previous, viewerCanConfigure: false, viewerCanGrant: false },
+    placeholderData: (previous, previousQuery) =>
+      previous && previousQuery?.queryKey[1] === chainId && previousQuery.queryKey[2] === hook
+        ? { ...previous, viewerCanConfigure: false, viewerCanGrant: false }
+        : undefined,
     queryFn: async () => (await import('@/lib/community-items-calls')).readCommunityStatus(publicClient!, { chainId, projectId, hook, viewer }),
   }).data
 }
@@ -42,6 +45,7 @@ export function AddCommunityItemButton({
   viewer,
   className = linkClass,
   requested = false,
+  onRequestHandled,
 }: {
   chainId: JBChainId
   projectId: number
@@ -55,10 +59,16 @@ export function AddCommunityItemButton({
   className?: string
   /** Open the dialog as soon as posting is confirmed (the Shop tab's #shop/add-item link). */
   requested?: boolean
+  /** Called once a request has opened the dialog, so it can't open it again. */
+  onRequestHandled?: () => void
 }) {
   const status = useCommunityStatus(chainId, projectId, shop.hook, viewer)
   const [open, setOpen] = useState(false)
-  useEffect(() => { if (requested) setOpen(true) }, [requested])
+  useEffect(() => {
+    if (!requested) return
+    setOpen(true)
+    onRequestHandled?.()
+  }, [requested, onRequestHandled])
   if (!status || !communityOpen(status) || !canPost) return null
   return (
     <>
@@ -110,6 +120,7 @@ export function CommunityShopSection<T extends { id: number }>({
     replaceProjectTabHash('#shop')
     setPostRequested(true)
   }, []))
+  const clearPostRequest = useCallback(() => setPostRequested(false), [])
   const open = communityOpen(status)
   const postable = open && canPost
   // A revnet's publisher grant is set at launch; without it, only an owner or ROOT operator on a plain project can turn it on.
@@ -121,7 +132,7 @@ export function CommunityShopSection<T extends { id: number }>({
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
         <h2 className="font-agrandir text-xl font-medium">Community items</h2>
         <div className="flex gap-x-5">
-          <AddCommunityItemButton chainId={chainId} projectId={projectId} isRevnet={isRevnet} canPost={canPost} chains={chains} shop={shop} viewer={viewer} requested={postRequested} />
+          <AddCommunityItemButton chainId={chainId} projectId={projectId} isRevnet={isRevnet} canPost={canPost} chains={chains} shop={shop} viewer={viewer} requested={postRequested} onRequestHandled={clearPostRequest} />
           {switchable ? <button type="button" onClick={() => setSettings(true)} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}
         </div>
       </div>

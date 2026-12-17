@@ -1969,7 +1969,7 @@ export function PayPanel({
                     chainId={chainId}
                     projectId={projectId}
                     isRevnet={isRevnet}
-                    canPost={nftStatus === "active"}
+                    canPost={nftStatus === "active" && pairCheck.linked}
                     chains={linkedChains}
                     shop={{ hook: inventoryShop!.hook, pricing: inventoryShop!.pricing, preventOverspending: !!inventoryShop!.configFlags?.preventOverspending }}
                     viewer={address}
