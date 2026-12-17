@@ -5,6 +5,7 @@ import { useKeptQuery } from '@/hooks/useKeptQuery'
 import { JB_CHAINS, type JBChainId } from '@bananapus/nana-sdk-core'
 import type { Address, PublicClient } from 'viem'
 import { usePublicClient } from 'wagmi'
+import { usePayPublicClient } from '@/hooks/usePayPublicClient'
 import { PERSIST } from '@/lib/query-persist'
 import { recoveringRead } from '@/lib/read-recovery'
 
@@ -110,7 +111,8 @@ export function shop721QueryKey(chainId: JBChainId, projectId: number, isRevnet:
 
 /** The project's 721 shop, shared by the tab, the pay box, and activity rows (one query key). */
 export function useShop721(chainId: JBChainId, projectId: number, isRevnet: boolean) {
-  const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
+  // The pay panel reads the shop too: it goes first, whichever surface asks first.
+  const publicClient = usePayPublicClient(chainId)
   const nativeSymbol = JB_CHAINS[chainId]?.nativeTokenSymbol ?? 'ETH'
   return useKeptQuery({
     queryKey: shop721QueryKey(chainId, projectId, isRevnet),

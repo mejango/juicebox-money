@@ -1,7 +1,6 @@
 import { createJBCenterRpcProvider, createPacedJBCenterLimiter } from '@bananapus/nana-sdk-core/jbcenter'
 import { custom, http, type Transport } from 'viem'
 import { jbCenterAppOrigin, jbCenterBaseUrl } from '@/lib/jbcenter-config'
-import { createRpcLanes } from '@/lib/rpc-lanes'
 
 const FIXTURE_NETWORKS: Record<number, string> = {
   1: 'mainnet',
@@ -21,7 +20,7 @@ const serverFetch: typeof fetch = (input, init) => {
 }
 
 // One queue per browser module, shared by every chain and provider retry.
-const browserLanes = createRpcLanes(createPacedJBCenterLimiter())
+const browserLimiter = createPacedJBCenterLimiter()
 const browserFetch: typeof fetch = (input, init) => window.fetch(input, init)
 
 /** Center's RPC for `chainId`. Center load balances reads across nodes that
@@ -35,7 +34,7 @@ const browserFetch: typeof fetch = (input, init) => window.fetch(input, init)
 export function jbCenterRpcTransport(
   chainId: number,
   timeoutMs = 15_000,
-  lane: keyof typeof browserLanes = 'rest',
+  lane: 'first' | 'rest' = 'rest',
 ): Transport {
   if (process.env.NEXT_PUBLIC_DETERMINISTIC_BROWSER === 'true') {
     const network = FIXTURE_NETWORKS[chainId]
@@ -44,12 +43,13 @@ export function jbCenterRpcTransport(
       'http://127.0.0.1:4399'
     return network ? http(`${origin}/rpc/${network}`) : http()
   }
-  const browserLimiter = browserLanes[lane]
   return custom(
     createJBCenterRpcProvider(chainId, {
       baseUrl: jbCenterBaseUrl(),
       fetch: typeof window === 'undefined' ? serverFetch : browserFetch,
       limiter: typeof window === 'undefined' ? undefined : browserLimiter,
+      // The SDK limiter starts a payer's reads ahead of the page's other reads.
+      priority: lane === 'first',
       timeoutMs,
     }),
     { retryCount: 1 },

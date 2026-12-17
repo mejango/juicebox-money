@@ -93,7 +93,7 @@ describe('Juicebox Center RPC transport', () => {
     expect(new Headers(init.headers).get('origin')).toBe(siteUrl)
   })
 
-  it('shares browser request-start pacing across chain transports while responses remain pending', async () => {
+  it('shares the browser slots across chain transports while responses remain pending', async () => {
     vi.useFakeTimers()
     vi.resetModules()
     const { jbCenterRpcTransport: transport } = await import('@/lib/jbcenter-rpc')
@@ -107,20 +107,27 @@ describe('Juicebox Center RPC transport', () => {
       })),
     }
     vi.stubGlobal('window', browserWindow)
-    const chains = Array.from({ length: 12 }, (_, index) => [1, 10, 8453, 42161][index % 4])
+    const chains = Array.from({ length: 18 }, (_, index) => [1, 10, 8453, 42161][index % 4])
     const requests = chains.map(chainId =>
       createPublicClient({ transport: transport(chainId) }).getChainId(),
     )
     await vi.advanceTimersByTimeAsync(0)
-    expect(browserWindow.fetch).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(374)
-    expect(browserWindow.fetch).toHaveBeenCalledTimes(3)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(browserWindow.fetch).toHaveBeenCalledTimes(4)
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(browserWindow.fetch).toHaveBeenCalledTimes(12)
+    expect(browserWindow.fetch).toHaveBeenCalledTimes(16)
+    // A payer's read starts past the full slots, ahead of the waiting reads.
+    const payer = createPublicClient({ transport: transport(8453, undefined, 'first') }).getChainId()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(browserWindow.fetch).toHaveBeenCalledTimes(17)
+    expect(String(browserWindow.fetch.mock.calls[16]![0])).toMatch(/8453$/)
+    releases.splice(0, 2).forEach(release => release())
+    await vi.advanceTimersByTimeAsync(0)
+    // The payer holds a slot until it ends, so two freed slots start one waiting read.
+    expect(browserWindow.fetch).toHaveBeenCalledTimes(18)
     releases.reverse().forEach(release => release())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(browserWindow.fetch).toHaveBeenCalledTimes(19)
+    releases.splice(0).forEach(release => release())
     await expect(Promise.all(requests)).resolves.toEqual(chains)
+    await expect(payer).resolves.toBe(8453)
   })
 
 
@@ -140,8 +147,11 @@ describe('Juicebox Center RPC transport', () => {
     })
     vi.stubGlobal('window', { fetch: fetchMock })
     const outcomes: unknown[] = []
-    const requests = [1, 1].map(() => createPublicClient({ transport: transport(1) }).getChainId()
-      .then(result => { outcomes.push(result) }, error => { outcomes.push(error) }))
+    const read = () => createPublicClient({ transport: transport(1) }).getChainId()
+      .then(result => { outcomes.push(result) }, error => { outcomes.push(error) })
+    const first = read()
+    await vi.advanceTimersByTimeAsync(0)
+    const requests = [first, read()]
     await vi.advanceTimersByTimeAsync(59_999)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(outcomes).toEqual([])
