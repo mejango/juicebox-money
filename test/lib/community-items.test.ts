@@ -144,8 +144,9 @@ describe('community items', () => {
 
   it('requires owner or ROOT operator to grant the publisher, and allows ADJUST_721_TIERS operators once granted', async () => {
     const operator = '0x6666666666666666666666666666666666666666' as const
-    const makeClient = ({ publisherAllowed, operatorPermissions }: { publisherAllowed: boolean; operatorPermissions: number[] }) => ({
-      readContract: async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
+    let requests = 0
+    const makeClient = ({ publisherAllowed, operatorPermissions }: { publisherAllowed: boolean; operatorPermissions: number[] }) => {
+      const read = ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
         if (functionName === 'owner') return owner
         if (functionName === 'allowanceFor') return [1n, 0n, 0n, 500_000_000n, []] as const
         if (functionName === 'hasPermissions') {
@@ -155,14 +156,17 @@ describe('community items', () => {
           return operatorPermissions.includes(JBPermissionIdsV6.ROOT) || requested.every(id => operatorPermissions.includes(id))
         }
         throw new Error(`unexpected read ${functionName}`)
-      },
-    }) as unknown as PublicClient
+      }
+      // Center paces each RPC request, so the status reads go out as multicalls only.
+      return { multicall: async ({ contracts }: { contracts: Parameters<typeof read>[0][] }) => (requests++, contracts.map(read)) } as unknown as PublicClient
+    }
 
     // Non-ROOT shop operator cannot grant the publisher when missing, so Turn on stays hidden.
     const shopOpMissingGrant = await readCommunityStatus(
       makeClient({ publisherAllowed: false, operatorPermissions: [JBPermissionIdsV6.ADJUST_721_TIERS] }),
       { chainId: 1, projectId: 13, hook, viewer: operator },
     )
+    expect(requests).toBe(2)
     expect(shopOpMissingGrant.viewerCanConfigure).toBe(true)
     expect(shopOpMissingGrant.viewerCanGrant).toBe(false)
     expect(communitySwitchable(shopOpMissingGrant, false)).toBe(false)

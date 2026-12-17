@@ -1,11 +1,11 @@
 'use client'
 
 import type { JBChainId } from '@bananapus/nana-sdk-core'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import dynamic from 'next/dynamic'
-import { useCallback, useState, type ReactNode } from 'react'
-import type { Address, PublicClient } from 'viem'
-import { usePublicClient } from 'wagmi'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import type { Address } from 'viem'
+import { usePayPublicClient } from '@/hooks/usePayPublicClient'
 import { COMMUNITY_STATUS_KEY, communityOpen, communitySwitchable } from '@/lib/community-items'
 import { addCommunityItemHash, replaceProjectTabHash, useTabHashAction } from './Tabs'
 
@@ -18,13 +18,15 @@ type CommunityShop = { hook: Address; pricing: { currency: number; decimals: num
 
 /** The collection's community status for `viewer`; one cached read shared by every surface that shows it. */
 function useCommunityStatus(chainId: JBChainId, projectId: number, hook: Address, viewer: Address | undefined) {
-  const publicClient = usePublicClient({ chainId }) as PublicClient | undefined
+  // The priority lane: posting waits on these two requests, not on the page's queue of other reads.
+  const publicClient = usePayPublicClient(chainId)
   return useQuery({
     queryKey: [COMMUNITY_STATUS_KEY, chainId, hook, viewer],
     enabled: !!publicClient,
     staleTime: 60_000,
-    // Whether posting is open doesn't depend on the viewer: keep showing it while a connecting wallet's own read runs.
-    placeholderData: keepPreviousData,
+    // Whether posting is open doesn't depend on the viewer: keep showing it while another wallet's read runs,
+    // but never lend that wallet the last one's permissions.
+    placeholderData: previous => previous && { ...previous, viewerCanConfigure: false, viewerCanGrant: false },
     queryFn: async () => (await import('@/lib/community-items-calls')).readCommunityStatus(publicClient!, { chainId, projectId, hook, viewer }),
   }).data
 }
@@ -39,7 +41,7 @@ export function AddCommunityItemButton({
   shop,
   viewer,
   className = linkClass,
-  openOnHash = false,
+  requested = false,
 }: {
   chainId: JBChainId
   projectId: number
@@ -51,16 +53,12 @@ export function AddCommunityItemButton({
   shop: CommunityShop
   viewer: Address | undefined
   className?: string
-  /** Also open when the URL asks for it (the Shop tab's #shop/add-item link). */
-  openOnHash?: boolean
+  /** Open the dialog as soon as posting is confirmed (the Shop tab's #shop/add-item link). */
+  requested?: boolean
 }) {
   const status = useCommunityStatus(chainId, projectId, shop.hook, viewer)
   const [open, setOpen] = useState(false)
-  useTabHashAction(openOnHash ? addCommunityItemHash : undefined, useCallback(() => {
-    // The request is spent: a reload or Back shouldn't open the dialog again.
-    replaceProjectTabHash('#shop')
-    setOpen(true)
-  }, []))
+  useEffect(() => { if (requested) setOpen(true) }, [requested])
   if (!status || !communityOpen(status) || !canPost) return null
   return (
     <>
@@ -106,6 +104,12 @@ export function CommunityShopSection<T extends { id: number }>({
 }) {
   const status = useCommunityStatus(chainId, projectId, shop.hook, viewer)
   const [settings, setSettings] = useState(false)
+  const [postRequested, setPostRequested] = useState(false)
+  useTabHashAction(addCommunityItemHash, useCallback(() => {
+    // The request is spent: a reload or Back shouldn't open the dialog again.
+    replaceProjectTabHash('#shop')
+    setPostRequested(true)
+  }, []))
   const open = communityOpen(status)
   const postable = open && canPost
   // A revnet's publisher grant is set at launch; without it, only an owner or ROOT operator on a plain project can turn it on.
@@ -117,7 +121,7 @@ export function CommunityShopSection<T extends { id: number }>({
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
         <h2 className="font-agrandir text-xl font-medium">Community items</h2>
         <div className="flex gap-x-5">
-          <AddCommunityItemButton chainId={chainId} projectId={projectId} isRevnet={isRevnet} canPost={canPost} chains={chains} shop={shop} viewer={viewer} openOnHash />
+          <AddCommunityItemButton chainId={chainId} projectId={projectId} isRevnet={isRevnet} canPost={canPost} chains={chains} shop={shop} viewer={viewer} requested={postRequested} />
           {switchable ? <button type="button" onClick={() => setSettings(true)} className={linkClass}>{open ? 'Settings' : 'Turn on'}</button> : null}
         </div>
       </div>
@@ -126,7 +130,7 @@ export function CommunityShopSection<T extends { id: number }>({
       ) : (
         <p className="text-sm text-smoke-700">{postable ? 'Anyone can add an item here.' : 'Let anyone add items to this shop.'}</p>
       )}
-      {settings && status ? (
+      {settings && status && switchable ? (
         <CommunitySettingsModal shop={{ chainId, projectId, hook: shop.hook, pricing: shop.pricing }} status={status} isRevnet={isRevnet} chains={chains} onClose={() => setSettings(false)} />
       ) : null}
     </section>
