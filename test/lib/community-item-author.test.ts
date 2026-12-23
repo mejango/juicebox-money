@@ -31,6 +31,7 @@ describe('communityItemAuthor', () => {
     ['another event', [{ ...log, topics: [`0x${word('1')}`, ...log.topics.slice(1)] }], HOOK],
     ['cut-off data', [{ ...log, data: log.data.slice(0, 2 + 5 * 64 + 10) }], HOOK],
     ['no logs', [], HOOK],
+    ['two callers in one transaction', [log, { ...log, data: log.data.replace(/823b92d6a4b2aed4b15675c7917c9f922ea8adad(?=0{63}1$)/, '11'.repeat(20)) }], HOOK],
   ])('names no one for %s', (_name, logs, hook) => {
     expect(communityItemAuthor(logs, hook)).toBeUndefined()
   })

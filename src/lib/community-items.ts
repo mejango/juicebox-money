@@ -25,13 +25,14 @@ export function communityItemAuthor(
   logs: readonly { address: string; topics: readonly string[]; data: string }[],
   hook: string,
 ): Address | undefined {
-  const log = logs.find(entry =>
+  // The sixth word: after the token, the fee beneficiary, the posts' offset, the post value and the amount.
+  const callers = new Set(logs.filter(entry =>
     entry.address.toLowerCase() === CT_PUBLISHER.toLowerCase() &&
     entry.topics[0] === CT_MINT_TOPIC &&
-    entry.topics[2]?.slice(-40).toLowerCase() === hook.slice(2).toLowerCase())
-  // The sixth word: after the token, the fee beneficiary, the posts' offset, the post value and the amount.
-  const word = log?.data.slice(2 + 5 * 64, 2 + 6 * 64)
-  return word?.length === 64 && /^0{24}/.test(word) ? getAddress(`0x${word.slice(24)}`) : undefined
+    entry.topics[2]?.slice(-40).toLowerCase() === hook.slice(2).toLowerCase()).map(entry => entry.data.slice(2 + 5 * 64, 2 + 6 * 64)))
+  // A relayed transaction can carry several people's items for one collection: then no one is named.
+  const [word] = callers
+  return callers.size === 1 && word.length === 64 && /^0{24}/.test(word) ? getAddress(`0x${word.slice(24)}`) : undefined
 }
 
 /** Query key prefix for a shop's community status. */
