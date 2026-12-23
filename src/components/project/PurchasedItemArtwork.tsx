@@ -3,8 +3,6 @@ import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
 
 export type PurchasedItem = {
   tierId: number; name: string; image?: string | null; quantity: number; href?: string
-  /** The item is in the shop of the page it is shown on, so it can open over that page. */
-  here?: boolean
 }
 
 export function PurchasedItemArtwork({ items, compact = false }: { items: readonly PurchasedItem[]; compact?: boolean }) {
@@ -28,7 +26,7 @@ export function PurchasedItemArtwork({ items, compact = false }: { items: readon
         )
         return (
           <li key={item.href ?? item.tierId} className={compact ? 'w-40 max-w-full shrink-0' : multiple ? 'w-44 max-w-full shrink-0' : undefined}>
-            {item.href ? <a href={item.href} onClick={item.here ? openHere : undefined} className="block hover:underline focus-visible:underline">{figure}</a> : figure}
+            {item.href ? <a href={item.href} onClick={openHere} className="block hover:underline focus-visible:underline">{figure}</a> : figure}
           </li>
         )
       })}

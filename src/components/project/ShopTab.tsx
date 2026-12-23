@@ -382,8 +382,8 @@ export function ShopTab({
         {missingItem}
         <DefifaInventory shop={shop} chainId={chainId} projectId={projectId} onOpen={openItem} />
         {detailTier ? (
-          <ShopItemShare chainId={chainId} projectId={projectId} hook={shop.hook} tierId={detailTier.id}
-            name={detailTier.name ?? `Tier #${detailTier.id}`} price={shopPriceLabel(detailTier, shop.pricing)} onClose={closeItem} />
+          <OverPage><ShopItemShare chainId={chainId} projectId={projectId} hook={shop.hook} tierId={detailTier.id}
+            name={detailTier.name ?? `Tier #${detailTier.id}`} price={shopPriceLabel(detailTier, shop.pricing)} onClose={closeItem} /></OverPage>
         ) : null}
         <DefifaOwnedNfts chainId={chainId} projectId={projectId} shop={shop} />
       </div>

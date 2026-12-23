@@ -22,7 +22,8 @@ async function page(url: string) {
       <ProjectTabs
         tabs={[{ label: 'Overview', content: <p>overview</p> }, { label: 'Shop', content: <p>shop</p> }]}
         sidebar={<NftCartLine tierId={7} name="Poster" href={HREF} quantity={1} onAdd={() => {}} onRemove={() => {}} />}
-        activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF, here: true }]} />}
+        activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF }]} />}
+        itemPath="/eth:1"
       />,
     )
   })
@@ -70,10 +71,11 @@ describe('opening a shop item from the pay card or the feed', () => {
     expect(selected()).toBe('Shop')
   })
 
-  it('leaves a feed picture from another shop to navigate', async () => {
+  it('leaves a feed picture from another deployment to navigate', async () => {
     await act(async () => {
       root = createRoot(host)
       root.render(<ProjectTabs tabs={[{ label: 'Overview', content: <p>overview</p> }]} sidebar={null}
+        itemPath="/base:9"
         activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF }]} />} />)
     })
     history.replaceState(null, '', '/eth:1')

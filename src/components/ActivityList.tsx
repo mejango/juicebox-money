@@ -270,7 +270,7 @@ function ProjectItemMints({ group, isRevnet }: { group: BsActivityEvent[]; isRev
       const href = shopItemHref(chainId, projectId, collection, tierId)
       const existing = purchased.get(href)
       if (existing) existing.quantity++
-      else purchased.set(href, { tierId, href, quantity: 1, name: name || `Shop item #${tierId}`, image: artwork?.image, here: matchesShop })
+      else purchased.set(href, { tierId, href, quantity: 1, name: name || `Shop item #${tierId}`, image: artwork?.image })
     } else {
       bullets.push(<li key={key} className={ACTION_BULLET_CLASS}>minted shop item #{tierId}{name ? ` (${name})` : ''}</li>)
     }

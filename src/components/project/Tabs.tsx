@@ -118,15 +118,19 @@ export function pushProjectTabHash(hash: string): void {
   commitProjectTabHash(() => pushTabHash(hash))
 }
 
-const InProjectTabs = createContext(false)
+/** The path of the project page these tabs are on, as shop item links spell it. */
+const ProjectItemPath = createContext<string | undefined>(undefined)
 
 /**
  * A click handler for a shop item link that opens the item over wherever the
- * visitor is, without changing tab. Undefined away from a project's page,
- * where the link navigates as usual.
+ * visitor is, without changing tab. A link to another page, such as another
+ * chain's deployment or from a feed elsewhere, navigates as usual.
  */
-export function useOpenShopItemHere(): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
-  return useContext(InProjectTabs) ? openShopItemHere : undefined
+export function useOpenShopItemHere(): (event: MouseEvent<HTMLAnchorElement>) => void {
+  const path = useContext(ProjectItemPath)
+  return event => {
+    if (new URL(event.currentTarget.href).pathname === path) openShopItemHere(event)
+  }
 }
 
 /** For the shop's own links, which are always on its page. */
@@ -232,10 +236,13 @@ export function ProjectTabs({
   tabs,
   sidebar,
   activity,
+  itemPath,
 }: {
   tabs: TabDef[]
   sidebar: ReactNode
   activity: ReactNode
+  /** This project's path in shop item links: those open over the page. */
+  itemPath?: string
 }) {
   const firstSlug = tabSlug(tabs[0]?.label ?? '')
   // Phones show the feed as its own Latest tab, at #latest. Older #activity links still open it.
@@ -349,7 +356,7 @@ export function ProjectTabs({
     }`
 
   return (
-    <InProjectTabs.Provider value>
+    <ProjectItemPath.Provider value={itemPath}>
     <div className="mt-10 flex flex-col min-[801px]:flex-row min-[801px]:gap-10">
       <aside className="contents min-[801px]:order-1 min-[801px]:flex min-[801px]:w-[320px] min-[801px]:shrink-0 min-[801px]:flex-col lg:w-[384px]">
         <div className="order-1 min-[801px]:order-none">{sidebar}</div>
@@ -427,7 +434,7 @@ export function ProjectTabs({
         </div>
       </div>
     </div>
-    </InProjectTabs.Provider>
+    </ProjectItemPath.Provider>
   )
 }
 

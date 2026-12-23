@@ -512,6 +512,7 @@ async function ProjectPageContents({ urn, result: pending }: {
 
         {/* Content + pay card */}
         <ProjectTabs
+          itemPath={`/${toUrn(urn.chainId, project.projectId)}`}
           sidebar={
             <Suspense fallback={<div role="status" aria-label="Loading payment details"><ProjectPayPanelSkeleton /></div>}>
               <ProjectTreasury project={project} metadata={metadata}
