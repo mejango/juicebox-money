@@ -543,12 +543,13 @@ describe('split replacement recovery', () => {
     expect(storage.size).toBe(0)
   })
 
-  it('never offers Discard while the saved signature could still run', async () => {
+  it('never offers Start over once a payment was opened', async () => {
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'sending', records: [] })
     const { renderer } = await mountSaved()
     expect(renderer.root.findAllByType('button').map(button => JSON.stringify(button.props.children))).toEqual(['"Resume"'])
   })
 
-  it('starts over once signatures that were never paid for expired', async () => {
+  it('starts over a review that was never paid for, without waiting', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', records: [], createdAt: 1 })
     const { renderer } = await mountSaved()
     mocks.discard.mockImplementation(async () => { mocks.loadSession.mockReturnValue(null) })
@@ -565,7 +566,7 @@ describe('split replacement recovery', () => {
     expect(restored.review.destinations.map(destination => destination.rulesetId))
       .toEqual([111n, 999n])
     expect(restored.review.destinations[1].splits[0].projectId).toBe(717n)
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     const calls = mocks.runAuthorityCalls.mock.calls[0][0].calls
     expect(calls.map((call: { data: string }) => call.data))
@@ -579,7 +580,7 @@ describe('split replacement recovery', () => {
   it('keeps recovery aliases when mutable destination splits invalidate an unpaid review', async () => {
     const { renderer, completed } = await mountSaved()
     live.get(8453)!.currentSplits = [split({ beneficiary: ACCOUNT })]
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(completed).not.toHaveBeenCalled()
     expect(mocks.resume).not.toHaveBeenCalled()
     expect(JSON.stringify(renderer.toJSON())).toMatch(/changed.*Base/i)
@@ -589,7 +590,7 @@ describe('split replacement recovery', () => {
   it('pays a bundle whose payment reverted again through its original calls, not the saved-bundle check', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'reverted', records: [] })
     const { renderer, completed } = await mountSaved()
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data))
       .toEqual(reviewedSplitCalls(review).map(call => call.data))
@@ -606,7 +607,7 @@ describe('split replacement recovery', () => {
     mocks.current.mockRejectedValue(new Error('Current ruleset already changed'))
     // The router proves a paid bundle before any recheck.
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     // Its action can sign the calls again once every request expired unused (amended ruling R114).
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data))
@@ -633,7 +634,7 @@ describe('split replacement recovery', () => {
     let renderer!: ReactTestRenderer
     await act(async () => { renderer = create(<SplitRecovery journal={restored} onComplete={completed} onDiscard={vi.fn()} />) })
     renderers.push(renderer)
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data))
       .toEqual(reviewedSplitCalls(journal.review).map(call => call.data))
@@ -648,7 +649,7 @@ describe('split replacement recovery', () => {
     await act(async () => {
       renderer.update(<SplitRecovery journal={readSplitJournal(journalKey(1, 101))!} onComplete={completed} onDiscard={vi.fn()} />)
     })
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).not.toHaveBeenCalled()
     expect(mocks.resume).not.toHaveBeenCalled()
     expect(completed).not.toHaveBeenCalled()

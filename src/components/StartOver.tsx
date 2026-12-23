@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react'
 import { transactionMessage } from '@/lib/transaction-message'
 import { formatDateTime } from '@/lib/format'
-import { discardRelayrSession, loadRelayrPendingSession, relayrUnpaidUntil } from '@/lib/relayr'
+import { discardRelayrSession, loadRelayrPendingSession, relayrNeverPaid } from '@/lib/relayr'
 import { projectBatchStartOver, startOverProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 
 /**
- * Drops a saved action nothing of which can still run, so its form opens
- * again. `state` is `ready`, or when the unpaid signatures holding it expire.
- * `drop` decides again under the action's locks.
+ * Drops a saved action with no payment or wallet send unresolved, so its form
+ * opens again. Signatures that were never paid for do not hold it. `state` is `ready`, or when the unpaid quote holding it
+ * expires. `drop` decides again under the action's locks.
  */
 export function StartOver({ state, drop, onDone, note }: {
   state: 'ready' | { until: number } | null
@@ -20,7 +20,7 @@ export function StartOver({ state, drop, onDone, note }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const until = state && state !== 'ready' ? state.until : null
-  // A form left open offers the button as soon as its signatures expire.
+  // A form left open offers the button as soon as its quote expires.
   const [expired, setExpired] = useState<number | null>(null)
   useEffect(() => {
     if (until === null) return
@@ -29,7 +29,7 @@ export function StartOver({ state, drop, onDone, note }: {
   }, [until])
   if (!state) return null
   if (until !== null && expired !== until) {
-    return <p className="text-xs text-smoke-700">You can start over after {formatDateTime(until / 1_000)}, when your signatures expire.</p>
+    return <p className="text-xs text-smoke-700">You can start over after {formatDateTime(until / 1_000)}, when the quote expires.</p>
   }
   return (
     <div className="space-y-2">
@@ -60,10 +60,9 @@ export function ProjectBatchStartOver({ batch, hidden, onDone }: { batch?: Proje
     note={done ? `${done} of ${batch.calls.length} steps went through and stay as they are.` : undefined} />
 }
 
-/** Start over for an action saved only as its Relayr session: once signatures it never paid for expire. */
+/** Start over for an action saved only as its Relayr session, while it was never paid for. */
 export function RelayrStartOver({ scope, hidden, onDone }: { scope: string; hidden?: boolean; onDone: () => void }) {
   if (hidden) return null
   const session = loadRelayrPendingSession(scope)
-  const until = session && !session.discardable ? relayrUnpaidUntil(session) : null
-  return <StartOver state={until === null ? null : until > Date.now() ? { until } : 'ready'} drop={() => discardRelayrSession(scope)} onDone={onDone} />
+  return <StartOver state={session && !session.discardable && relayrNeverPaid(session) ? 'ready' : null} drop={() => discardRelayrSession(scope)} onDone={onDone} />
 }
