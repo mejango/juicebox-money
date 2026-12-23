@@ -497,6 +497,37 @@ describe('PostCommunityItemModal validation order and exact ETH review totals', 
     expect(batchArg.calls.every(c => c.value === 5_250_000_000_000_000n && c.gas === 900_000n)).toBe(true)
   })
 
+  it('itemizes each chain\'s first copy in a saved submission, so its total is explained', async () => {
+    const big = (value: bigint) => ({ $projectBatchBigInt: value.toString() })
+    const openStatus: CommunityStatus = { owner: OWNER, publisherAllowed: true, configured: true, open: true, minimumPrice: 1n,
+      minimumTotalSupply: 1, maximumTotalSupply: 100, maximumSplitPercent: 0, viewerCanConfigure: false, viewerCanGrant: false }
+    const call = (chainId: number, projectId: number) => ({
+      id: `community-post:${chainId}:${projectId}`, chainId, projectId, authority: mocks.wallet.address, target: CT_PUBLISHER, data: '0x1234',
+      value: big(10_500_000_000_000_000n), label: 'Add Shag Rug and buy the first copy',
+      context: { itemName: 'Shag Rug', projectId, hook: HOOK, pricing: SHOP.pricing, preventOverspending: false, price: big(10n ** 16n), supply: 100,
+        splitPercent: 0, encodedIpfsUri: '0x01', quote: { price: big(10n ** 16n), fee: big(5n * 10n ** 14n), value: big(10_500_000_000_000_000n) } },
+    })
+    const calls = [call(1, 13), call(8453, 42)]
+    const saved = { version: 1, id: 'rug', scope: 'community-post-item:1:13', action: 'community-post-item', account: mocks.wallet.address,
+      title: 'Add Shag Rug on 2 chains', status: 'pending', completedIds: [], rounds: [calls.map(item => item.id)], submissions: {},
+      relayrRounds: [0], relayrCallIds: { 0: calls.map(item => item.id) }, calls }
+    window.localStorage.setItem('jb-project-batch:v1:journal:rug', JSON.stringify(saved))
+    window.localStorage.setItem('jb-project-batch:v1:alias:community-post-item:1:13', 'rug')
+    await act(async () => {
+      root = createRoot(host)
+      root.render(<QueryClientProvider client={queries}><PostCommunityItemModal shop={SHOP} status={openStatus} preventOverspending={false} onClose={() => {}} /></QueryClientProvider>)
+    })
+    const resume = () => [...host.querySelectorAll('button')].find(item => item.textContent === 'Resume saved submission')
+    await vi.waitFor(() => expect(resume()).toBeTruthy())
+    mocks.batchRun.mockRejectedValueOnce(new Error('Relayr could not quote this (error 500).'))
+    await act(async () => { resume()!.click() })
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Total (before relay fee)'))
+    expect(document.body.textContent).toContain('First copy on each chain')
+    expect(document.body.textContent).toContain('0.0105 ETH (first copy 0.01 ETH, Croptop fee 0.0005 ETH)')
+    expect(document.body.textContent).toContain('0.021 ETH')
+    window.localStorage.clear()
+  })
+
   it('routes community post splits to another Juicebox project with per-chain project ID overrides and enforces shop split cap', async () => {
     const baseHook = '0x8888888888888888888888888888888888888888' as Address
     const beneficiary = '0x4444444444444444444444444444444444444444' as Address

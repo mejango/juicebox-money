@@ -87,6 +87,14 @@ function postPaymentSummary(quote: PostQuote) {
   return `${exactEth(quote.value)} (${parts.join(', ')})`
 }
 
+/** What each chain's first copy costs; the same cost on every chain reads as one row. */
+function firstCopyRows(entries: { chainId: number; quote: PostQuote }[]) {
+  if (entries.length > 1 && new Set(entries.map(entry => postPaymentSummary(entry.quote))).size === 1) {
+    return [{ label: 'First copy on each chain', value: postPaymentSummary(entries[0].quote) }]
+  }
+  return entries.map(entry => ({ label: `${chainName(entry.chainId)} first copy`, value: postPaymentSummary(entry.quote) }))
+}
+
 function isDraftSplitEmpty(row: DraftSplit) {
   return (
     !row.value.trim() &&
@@ -978,6 +986,10 @@ export function PostCommunityItemModal({
           rows={pendingSaved ? [
             { label: 'Item', value: savedItemName, strong: true },
             { label: 'Chains', value: pendingSaved.calls.map(call => chainName(call.chainId)).join(', ') },
+            ...firstCopyRows(pendingSaved.calls.flatMap(call => {
+              const quote = (call.context as PostBatchContext | undefined)?.quote
+              return quote ? [{ chainId: call.chainId, quote }] : []
+            })),
             { label: 'Total (before relay fee)', value: exactEth(totalEthValue), strong: true },
           ] : [
             { label: 'Item', value: name.trim(), strong: true },
@@ -986,13 +998,7 @@ export function PostCommunityItemModal({
               ? [
                 { label: 'Chains', value: review!.entries.map(entry => chainName(entry.target.chainId)).join(', ') },
                 { label: 'Sale splits', value: review!.splitSummary },
-                // The same first copy on every chain reads as one row.
-                ...(new Set(review!.entries.map(entry => postPaymentSummary(entry.quote))).size === 1
-                  ? [{ label: 'First copy on each chain', value: postPaymentSummary(review!.entries[0].quote) }]
-                  : review!.entries.map(entry => ({
-                    label: `${chainName(entry.target.chainId)} first copy`,
-                    value: postPaymentSummary(entry.quote),
-                  }))),
+                ...firstCopyRows(review!.entries.map(entry => ({ chainId: entry.target.chainId, quote: entry.quote }))),
                 { label: 'Total (before relay fee)', value: exactEth(totalEthValue), strong: true },
               ]
               : [

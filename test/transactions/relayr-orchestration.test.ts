@@ -656,7 +656,7 @@ describe('Relayr quote and payment boundaries', () => {
   })
 
   it('surfaces bounded Relayr HTTP detail', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(response('bad quote', 503))
+    for (let ask = 0; ask < 3; ask++) vi.mocked(fetch).mockImplementationOnce(async () => response('bad quote', 503))
     await expect(relayrPostBundle([{ chain: 1, target: TARGET, data: '0x01', value: '0' }])).rejects.toThrow(
       'Relayr HTTP 503: bad quote',
     )
@@ -1271,7 +1271,7 @@ describe('Relayr polling and resume semantics', () => {
     vi.stubGlobal('window', storage.window)
     const posts = installSuccessfulBundle()
     const succeed = vi.mocked(fetch).getMockImplementation()!
-    vi.mocked(fetch).mockImplementationOnce(async () => response('InternalServerError', 500))
+    for (let ask = 0; ask < 3; ask++) vi.mocked(fetch).mockImplementationOnce(async () => response('InternalServerError', 500))
     const options = { calls: [{ chainId: 1 as const, target: TARGET, data: '0x1234' as const }], account: ALICE, pendingScope: 'failed-quote' }
     await expect(runRelayrCalls(options)).rejects.toThrow('Relayr could not quote this (error 500). Nothing was paid. Resume asks again with the same signatures.')
     vi.mocked(fetch).mockImplementation(succeed)

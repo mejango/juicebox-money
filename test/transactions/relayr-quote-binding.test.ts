@@ -70,6 +70,36 @@ describe('Relayr quote binding', () => {
     expect(quote.expectedTransactions.map(binding => binding.entry.virtual_nonce)).toEqual([0, 0])
   })
 
+  it('asks again when Relayr\'s server fails a quote, and gives up after three failures', async () => {
+    vi.useFakeTimers()
+    try {
+      const api = relayr()
+      const answer = api.getMockImplementation()!
+      api.mockImplementationOnce(async () => json('"InternalServerError"', 500))
+        .mockImplementationOnce(async () => json({ status: 'error', code: 502 }, 502))
+      const quoted = relayrPostBundle(ENTRIES)
+      await vi.runAllTimersAsync()
+      expect((await quoted).bundle_uuid).toBe(BUNDLE)
+      expect(api).toHaveBeenCalledTimes(3)
+
+      api.mockClear()
+      api.mockImplementation(async () => json('"InternalServerError"', 500))
+      const failed = relayrPostBundle(ENTRIES).catch((error: Error) => error.message)
+      await vi.runAllTimersAsync()
+      expect(await failed).toMatch(/^Relayr HTTP 500/)
+      expect(api).toHaveBeenCalledTimes(3)
+
+      // A refusal is an answer: the same request would be refused again.
+      api.mockClear()
+      api.mockImplementation(async () => json('"SimulationReverted"', 406))
+      await expect(relayrPostBundle(ENTRIES)).rejects.toThrow(/^Relayr HTTP 406/)
+      expect(api).toHaveBeenCalledTimes(1)
+      api.mockImplementation(answer)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reads the legacy txn_uuids list the same way', async () => {
     relayr({ quote: ids => ({ tx_uuids: undefined, txn_uuids: [...ids].reverse() }) })
     const quote = await relayrPostBundle(ENTRIES)
