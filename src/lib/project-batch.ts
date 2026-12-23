@@ -288,8 +288,9 @@ export function isReplaceableProjectBatch(batch: ProjectBatch): boolean {
 }
 
 /**
- * Whether a saved batch can be dropped for a fresh review: `ready` when nothing
- * of it was paid for or can still run. Null while an outcome is unknown:
+ * Whether a saved batch can be dropped for a fresh review: `ready` when no
+ * wallet send, proposal or payment of it is unresolved. Signatures that were
+ * never paid for do not hold it. Null while an outcome is unknown:
  * resuming it decides. Completed calls stay done, and a fresh review reads live state.
  */
 export function projectBatchStartOver(batch: ProjectBatch): 'ready' | null {

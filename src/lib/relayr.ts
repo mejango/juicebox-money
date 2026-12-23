@@ -819,9 +819,8 @@ export function relayrNeverPaid(session: RelayrPendingSession): boolean {
 }
 
 /**
- * Discard a session whose requests are all dead, so its action can be reviewed
- * afresh: one already marked (see `discardable`), or one never paid for, at
- * any time. Only the session goes; what the action saved stays. A fresh review
+ * Discard a session so its action can be reviewed afresh: one whose requests
+ * are all dead (see `discardable`), or one never paid for, at any time. Only the session goes; what the action saved stays. A fresh review
  * signs at the forwarder's current nonces. Where a never-paid request is still
  * unused that is its own nonce, and the forwarder runs one request per nonce,
  * so it and its replacement never both run. Every other session is refused.
@@ -830,7 +829,7 @@ export async function discardRelayrSession(scope: string): Promise<void> {
   return withRelayrScopeLock(scope, async () => {
     const saved = loadRelayrPendingSession(scope)
     if (!saved?.discardable && !(saved && relayrNeverPaid(saved))) {
-      throw new Error('Only an action whose earlier signatures can no longer run can be discarded.')
+      throw new Error('A payment was opened for this action. Resume it to check.')
     }
     clearRelayrPendingSession(scope)
   })

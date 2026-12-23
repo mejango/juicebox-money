@@ -7,8 +7,8 @@ import { discardRelayrSession, loadRelayrPendingSession, relayrNeverPaid } from 
 import { projectBatchStartOver, startOverProjectBatch, type ProjectBatch } from '@/lib/project-batch'
 
 /**
- * Drops a saved action nothing of which was paid for or can still run, so its
- * form opens again. `state` is `ready`, or when the unpaid quote holding it
+ * Drops a saved action with no payment or wallet send unresolved, so its form
+ * opens again. Signatures that were never paid for do not hold it. `state` is `ready`, or when the unpaid quote holding it
  * expires. `drop` decides again under the action's locks.
  */
 export function StartOver({ state, drop, onDone, note }: {

@@ -138,7 +138,7 @@ const REQUEST_DEADLINE = PAYMENT_DEADLINE + 2 * 60 * 60
 /** A quote's payment deadline 10 minutes from the clock, mocked or not, as Relayr quotes it. */
 const quoteDeadline = () => Math.floor(Date.now() / 1000) + 600
 const DISCARDABLE = 'This action\'s earlier signature may already have run. Check the project, then discard it to review it again.'
-const DISCARD_REFUSED = 'Only an action whose earlier signatures can no longer run can be discarded.'
+const DISCARD_REFUSED = 'A payment was opened for this action. Resume it to check.'
 const CHANGED = 'The project changed since this review.'
 /** The line a session shows while an old request can still run, until `deadline` (seconds). */
 const held = (deadline: number) => `This action's earlier signature can still run until ${formatDateTime(deadline)}. Try again after that.`
