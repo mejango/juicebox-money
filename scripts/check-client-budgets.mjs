@@ -63,7 +63,8 @@ const routes = [
   // 413 -> 414: the launch step's raw settings and audit prompt.
   // 414 -> 414.5: the shared header copy buttons (Share streams its link version) measure 414.1 KiB.
   // 414.5 -> 415.5: the link icon on Share and the activity title text measure 415.1 KiB.
-  { route: '/create', path: '/create', kib: 415.5, text: 'Start a project' },
+  // 415.5 -> 416.5: SDK 6.15.0's not-enough-ETH checks before signing measure 415.9 KiB.
+  { route: '/create', path: '/create', kib: 416.5, text: 'Start a project' },
   // 499 -> 502: the pay card decodes why a payment reverted (SDK 3.3.0 decodePayFailure) and offers a looser minimum.
   // 502 -> 503: activity labels amounts with the event's own token symbol and the floor history prices from balanceUsd.
   // 503 -> 504: the pay card and its review say when the pool's price couldn't be read (SDK 3.5.1 quoteFailed).
@@ -89,7 +90,8 @@ const routes = [
   // 555.5 -> 558: each feed row's share link and the link icon measure 557.7 KiB.
   // 558 -> 558.5: the shop strip's community row and the Shop tab's community section.
   // 558.5 -> 559.5: Relayr forwarded-value simulation override and linked-chain prop for community posting.
-  { route: '/[urn]', path: '/eth:1', kib: 559.5, text: 'Browser Fixture Project' },
+  // 559.5 -> 561: the SDK's not-enough-ETH checks, read from the wallet's balance before signing; measured 560.4.
+  { route: '/[urn]', path: '/eth:1', kib: 561, text: 'Browser Fixture Project' },
   // 406 -> 411: the SDK 4 wallet check, and SDK 4.0.0 reviewed Safe and Relayr sends.
   // Current-connector invocation plus nested Safe shop-policy decoding: measured 417.5 KiB.
   // 418 -> 419: the LP move action on holdings measures 418.4 KiB.

@@ -36,6 +36,7 @@ import { useWallet } from "@/hooks/useWallet";
 import {
   loadRelayrPendingSession,
   relayrPaymentLabel,
+  relayrUnaffordable,
   type RelayrPendingSession,
   type RelayrSafeExecutionProof,
 } from "@/lib/relayr";
@@ -834,6 +835,27 @@ export function SafeQueueCard({
   const [notice, setNotice] = useState<string | null>(null);
   const [batchReview, setBatchReview] = useState<BatchReview | null>(null);
   const [paymentIndex, setPaymentIndex] = useState(-1);
+  // The quoted chains the connected wallet is known not to hold the fee on.
+  const [shortChains, setShortChains] = useState<ReadonlySet<number>>(new Set());
+  // The chains this wallet cannot pay the shown quote on. A read for a quote or wallet since replaced is dropped.
+  useEffect(() => {
+    setShortChains(new Set());
+    if (!batchReview || !address) return;
+    const { payments } = batchReview;
+    let current = true;
+    const mark = (short: ReadonlySet<number>, line?: string) => {
+      if (!current) return;
+      setShortChains(short);
+      // A chain chosen before its balance was read is let go.
+      setPaymentIndex((index) => (short.has(payments[index]?.chain) ? -1 : index));
+      if (line) setNotice(line);
+    };
+    void relayrUnaffordable(payments, address).then(mark, (refusal: unknown) =>
+      mark(new Set(payments.map((option) => option.chain)), refusal instanceof Error ? refusal.message : undefined));
+    return () => {
+      current = false;
+    };
+  }, [batchReview, address]);
   // Execute all runs in one dialog; each chain row carries its own status.
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchRows, setBatchRows] = useState<BatchDialogRow[]>([]);
@@ -1574,8 +1596,8 @@ export function SafeQueueCard({
                   Choose a chain
                 </option>
                 {batchReview?.payments.map((option, index) => (
-                  <option key={`${option.chain}:${option.amount}:${index}`} value={index}>
-                    {relayrPaymentLabel(option)}
+                  <option key={`${option.chain}:${option.amount}:${index}`} value={index} disabled={shortChains.has(option.chain)}>
+                    {relayrPaymentLabel(option)}{shortChains.has(option.chain) ? ", not enough ETH" : ""}
                   </option>
                 ))}
               </select>

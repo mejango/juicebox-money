@@ -73,6 +73,21 @@ describe('funding chain selection modal', () => {
     expect(document.querySelector('dialog')).toBeNull()
   })
 
+  it('lists a chain the wallet cannot pay on without letting it be chosen or preselected', async () => {
+    let selection!: Promise<number>
+    await act(async () => {
+      selection = requireFundingChainSelection([{ ...OPTIONS[0], unaffordable: true }, OPTIONS[1]], 1)
+    })
+    await act(async () => { await vi.dynamicImportSettled() })
+    const short = document.querySelector<HTMLInputElement>('dialog input[value="1"]')!
+    expect(short.disabled).toBe(true)
+    expect(short.closest('label')?.textContent).toBe(`${OPTIONS[0].label}, not enough ETH`)
+    // The one chain it can pay on is preselected, not the preferred one it cannot.
+    expect(document.querySelector<HTMLInputElement>('dialog input:checked')?.value).toBe('8453')
+    await act(async () => { button('Continue').click() })
+    await expect(selection).resolves.toBe(8453)
+  })
+
   it('preselects the preferred chain when it is quoted', async () => {
     let selection!: Promise<number>
     await act(async () => { selection = requireFundingChainSelection(OPTIONS, 8453) })

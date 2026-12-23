@@ -1159,10 +1159,27 @@ export function relayrPaymentLabel(payment: RelayrPayment): string {
   return `${chain?.name ?? `Chain ${payment.chain}`} (${formatEther(BigInt(payment.amount))} ETH)`
 }
 
+/**
+ * The quoted chains `account` is known not to hold the payment on, shown as
+ * unavailable. Refuses, with the SDK's line, when that is every one of them.
+ */
+export async function relayrUnaffordable(options: readonly RelayrPayment[], account: Address): Promise<Set<number>> {
+  const { unaffordableRelayrPayments } = await loadReviewEngine()
+  return unaffordableRelayrPayments(
+    options.map(option => ({ chain: option.chain, amount: BigInt(option.amount) })),
+    account,
+    chainId => publicClient(chainId as JBChainId),
+  )
+}
+
 /** The reviewed chain is a preference. Only explicit confirmation selects an exact fresh offer. */
 export async function chooseRelayrPayment(options: readonly RelayrPayment[], preferredChainId?: number): Promise<RelayrPayment> {
+  const account = getAccount(wagmiConfig).address
+  const short = account ? await relayrUnaffordable(options, account) : new Set<number>()
   const chainId = await requireFundingChainSelection(
-    options.map(option => ({ chainId: option.chain, label: relayrPaymentLabel(option) })),
+    options.map(option => ({
+      chainId: option.chain, label: relayrPaymentLabel(option), ...(short.has(option.chain) ? { unaffordable: true } : {}),
+    })),
     preferredChainId,
   )
   const payment = options.find(option => option.chain === chainId)
