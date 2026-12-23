@@ -107,6 +107,7 @@ import { paymentSequenceLocked } from "@/lib/payment-sequence-lock";
 import { NFT_CHECKOUT_PREVIEW_PAGE_SIZE, useShop721, useShop721Media, type Shop, type TierMedia } from "@/hooks/useShop721";
 import { CheckoutAmountRow, CHECKOUT_AMOUNT_INPUT_CLASS } from "@/components/project/CheckoutAmountRow";
 import { NftCartLine } from "@/components/project/NftCartLine";
+import { shopItemHref } from "@/lib/shop-item-link";
 import { ItemArtLines, type ItemArtRow } from "@/components/project/ItemArtLines";
 import { formatShopAmount, publicShopStock, shopCartCredit, shopCartSuggestion, shopCartTotal, shopCheckoutBlocked, shopPaymentAmount, shopPaymentValue, shopPriceLabel } from "@/lib/shop-cart-total";
 import { NftCheckoutCard } from "@/components/project/NftCheckoutCard";
@@ -2185,6 +2186,7 @@ export function PayPanel({
               {showReceipt && showTokenAmount && nftReady ? <p className="text-xs text-smoke-500">and</p> : null}
               {selectedCartRows.map((row) => (
                 <NftCartLine key={row.tierId} tierId={row.tierId} name={row.name} image={row.image} quantity={row.quantity} price={row.price}
+                  href={cartCollection ? shopItemHref(initialChainId, initialProjectId, cartCollection, row.tierId) : undefined}
                   onRemove={() => setQuantity(row.tierId, row.quantity - 1)}
                   onAdd={() => { if (nftReady) setQuantity(row.tierId, Math.min(row.cap, row.quantity + 1), undefined, cartCollection); }}
                   removeDisabled={busy} addDisabled={busy || !nftReady || row.quantity >= row.cap} />
@@ -2224,6 +2226,7 @@ export function PayPanel({
               return (
                 <li key={tier.id}>
                   <NftCartLine tierId={tier.id} name={name} image={tier.image ?? registered?.image}
+                    href={shopItemHref(initialChainId, initialProjectId, shop.hook, tier.id)}
                     quantity={quantities[tier.id]} price={shopPriceLabel(tier, shop.pricing)} onAdd={() => acceptOffered(tier.id)} />
                 </li>
               );

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShopTab } from '@/components/project/ShopTab'
+import { CT_PUBLISHER } from '@/lib/community-items'
 import { ShopCartProvider, useShopCart } from '@/components/project/ShopCartProvider'
 import type { Shop } from '@/hooks/useShop721'
 import { chainName } from '@/lib/urn'
@@ -121,9 +122,9 @@ describe('Shop media availability', () => {
     expect(retried).not.toBe(image)
     expect(retried.getAttribute('src')).toBe(source)
     expect(tile.textContent).not.toContain('Couldn’t load media.')
-    expect(host.querySelector('dialog')).toBeNull()
+    expect(document.querySelector('dialog')).toBeNull()
     await act(async () => tile.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
-    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(source)
+    expect(document.querySelector('dialog img')?.getAttribute('src')).toBe(source)
     expect(cart.count).toBe(0)
     expect(mocks.resolveShopMedia).toHaveBeenCalledTimes(1)
   })
@@ -142,7 +143,7 @@ describe('item details', () => {
     if (flag !== undefined) queries.setQueryData(['shopTierVotingConfig', 1, COLLECTION, 5], flag)
     history.replaceState(null, '', `/eth:4?item=5&collection=${COLLECTION}#shop`)
     await mount()
-    const label = [...host.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
+    const label = [...document.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
     expect(label?.nextElementSibling?.textContent).toBe(expected)
     expect(mocks.tierCreationTx).not.toHaveBeenCalled()
   })
@@ -156,7 +157,7 @@ describe('item details', () => {
     await mount()
     await vi.waitFor(() => expect(mocks.receipt).toHaveBeenCalledWith({ hash: txHash }))
     expect(mocks.tierCreationTx).toHaveBeenCalledWith(1, COLLECTION, 5, expect.any(AbortSignal))
-    const label = [...host.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
+    const label = [...document.querySelectorAll('dialog dt')].find(term => term.textContent === 'Voting units')
     expect(label?.nextElementSibling?.textContent).toBe('7')
   })
 
@@ -168,36 +169,53 @@ describe('item details', () => {
     await mount()
     const link = host.querySelector<HTMLAnchorElement>('[aria-label="View details for Work Station"]')!
     expect(link.pathname + link.search + link.hash).toBe(`/eth:4?item=5&collection=${COLLECTION}#shop`)
-    expect(host.querySelector('dialog h2')?.textContent).toBe('Work Station')
+    expect(document.querySelector('dialog h2')?.textContent).toBe('Work Station')
     await act(async () => {
-      const button = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.getAttribute('aria-label') === 'Share')!
+      const button = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.getAttribute('aria-label') === 'Share')!
       button.click()
     })
-    expect(host.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}&v=${CARD_DESIGN_VERSION}`)
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
+    expect(document.querySelector('dialog img')?.getAttribute('src')).toBe(`/api/project-og/1/4?item=5&collection=${COLLECTION}&v=${CARD_DESIGN_VERSION}`)
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'Copy link')!.click())
     expect(writeText).toHaveBeenCalledWith(link.href)
     expect(share).not.toHaveBeenCalled()
-    const x = host.querySelector<HTMLAnchorElement>('dialog a[target="_blank"]')!
+    const x = document.querySelector<HTMLAnchorElement>('dialog a[target="_blank"]')!
     expect(x.textContent).toBe('Post on X')
     expect(new URL(x.href).searchParams.get('url')).toBe(link.href)
     expect(new URL(x.href).searchParams.get('text')).toBe('Work Station')
-    const options = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'More options')!
+    const options = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(button => button.textContent === 'More options')!
     await act(async () => options.click())
     expect(share).toHaveBeenCalledWith({ title: 'Work Station', text: 'Work Station', url: link.href })
     share.mockRejectedValueOnce(new Error('Share unavailable'))
     await act(async () => options.click())
-    expect(decodeURIComponent(host.querySelector<HTMLAnchorElement>('dialog a[href^="mailto:"]')!.href)).toContain(link.href)
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close item details"]')!.click())
+    expect(decodeURIComponent(document.querySelector<HTMLAnchorElement>('dialog a[href^="mailto:"]')!.href)).toContain(link.href)
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close item details"]')!.click())
     expect(location.search).toBe('')
-    expect(host.querySelector('dialog')).toBeNull()
+    expect(document.querySelector('dialog')).toBeNull()
     expect(cart.count).toBe(0)
+  })
+
+  it('shows a linked item over another tab, outside its own hidden panel, and closing stays on that tab', async () => {
+    history.replaceState(null, '', `/eth:4?item=5&collection=${COLLECTION}#overview`)
+    await mount()
+    expect(document.querySelector('dialog h2')?.textContent).toBe('Work Station')
+    expect(host.querySelector('dialog')).toBeNull()
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close item details"]')!.click())
+    expect(location.search + location.hash).toBe('#overview')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('goes to the shop for a linked item it does not hold, where it says so', async () => {
+    history.replaceState(null, '', `/eth:4?item=5&collection=${REPLACEMENT}#overview`)
+    await mount()
+    expect(location.hash).toBe('#shop')
+    expect(host.textContent).toContain('This item is no longer available')
   })
 
   it('does not substitute the current collection for a shared item from an old collection', async () => {
     history.replaceState(null, '', `/eth:4?item=5&collection=${REPLACEMENT}#shop`)
     await mount()
-    expect(host.querySelector('dialog')).toBeNull()
+    expect(document.querySelector('dialog')).toBeNull()
     expect(host.textContent).toContain('This item is no longer available')
     expect(cart.count).toBe(0)
   })
@@ -207,7 +225,7 @@ describe('item details', () => {
     mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
     await mount(isRevnet)
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
-    const dialog = host.querySelector('dialog')!
+    const dialog = document.querySelector('dialog')!
     const text = dialog.textContent!
     expect(text).toMatch(/Supply by chain.*Info.*Item ID.*Flags/s)
     const actions = [...dialog.querySelectorAll('h3')].find(heading => heading.textContent === (isRevnet ? 'Operator actions' : 'Owner actions'))!
@@ -221,7 +239,7 @@ describe('item details', () => {
     queries.setQueryData(['shopTierSupply', [[1, 4]], false, 5], [{ chainId: 1, state: 'ready', remaining: initial, initial }])
     await mount()
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
-    const dialog = host.querySelector('dialog')!
+    const dialog = document.querySelector('dialog')!
     expect(dialog.textContent).toContain(initial === TIER_UNLIMITED_SUPPLY ? 'Unlimited' : '50 / 50 left')
     const stepper = dialog.querySelector('[aria-label="Add one Work Station"]')!.parentElement!
     expect(stepper.textContent).not.toMatch(/left|unlimited/i)
@@ -232,10 +250,10 @@ describe('item details', () => {
     mocks.readShop.mockResolvedValue({ ...shop, tiers: [tier] })
     await mount()
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="View details for Work Station"]')!.click())
-    const text = host.querySelector('dialog')!.textContent
+    const text = document.querySelector('dialog')!.textContent
     expect(text).toContain('Item ID')
     if (soldOut) {
-      const add = host.querySelector<HTMLButtonElement>('dialog [aria-label="Add one Work Station"]')!
+      const add = document.querySelector<HTMLButtonElement>('dialog [aria-label="Add one Work Station"]')!
       expect(add.disabled).toBe(true)
       expect(add.parentElement!.textContent).toContain('Sold out')
     }
@@ -321,6 +339,14 @@ describe('adding shop items and the active collection', () => {
   })
 
   it('shows single-chain Supply for a community item on a multi-chain project without listing other chains', async () => {
+    const author = '0x823b92d6a4b2aed4b15675c7917c9f922ea8adad'
+    const word = (hex: string) => hex.padStart(64, '0')
+    mocks.tierCreationTx.mockResolvedValue(`0x${'7'.repeat(64)}`)
+    mocks.receipt.mockResolvedValue({ logs: [{
+      address: CT_PUBLISHER,
+      topics: ['0x5aaf5ac36e1f6782fd36df62c9e8e9e222d60ffbbb1e72a55615f8b5c5524c73', `0x${word('4')}`, `0x${word(COLLECTION.slice(2))}`, `0x${word(author)}`],
+      data: `0x${[word('eeee'), word('1'), word('c0'), word('1'), word('1'), word(author.slice(2)), word('0')].join('')}`,
+    }] })
     mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
     mocks.readShop.mockResolvedValue({
       ...shop,
@@ -350,8 +376,8 @@ describe('adding shop items and the active collection', () => {
     await vi.waitFor(() => expect(host.textContent).toContain('Sunset Poster'))
     const detailLink = host.querySelector<HTMLAnchorElement>('a[aria-label="View details for Sunset Poster"]')!
     await act(async () => { detailLink.click() })
-    await vi.waitFor(() => expect(host.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
-    const dialogText = host.querySelector('dialog')!.textContent!
+    await vi.waitFor(() => expect(document.querySelector('#shop-item-detail-title')?.textContent).toBe('Sunset Poster'))
+    const dialogText = document.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community items')
     expect(dialogText).toContain('Generated for campaign')
     expect(dialogText).toContain('0.0038 ETH')
@@ -361,6 +387,12 @@ describe('adding shop items and the active collection', () => {
     expect(dialogText).not.toContain('Supply by chain')
     expect(dialogText).not.toContain('Base')
     expect(dialogText).not.toContain('Optimism')
+    // The author is whoever the publisher logged, read from the transaction that added the item.
+    await vi.waitFor(() => {
+      const term = [...document.querySelectorAll('dialog dt')].find(node => node.textContent === 'Author')
+      expect(term?.nextElementSibling?.querySelector('a')?.getAttribute('href')).toContain(author.slice(2, 8))
+    })
+    expect(mocks.tierCreationTx).toHaveBeenCalledWith(1, COLLECTION, 9, expect.anything())
   })
 
   it('ranks community items on screen by net campaign contribution with rank and raised amount', async () => {
@@ -397,7 +429,7 @@ describe('adding shop items and the active collection', () => {
     expect(cards[1].textContent).toContain('#2')
     expect(cards[1].textContent).toContain('0.1 ETH generated')
     // Deep-linked item opens with its rank and campaign value right up top.
-    const dialogText = host.querySelector('dialog')!.textContent!
+    const dialogText = document.querySelector('dialog')!.textContent!
     expect(dialogText).toContain('#1 in Community items')
     expect(dialogText).toContain('Generated for campaign')
     // Three sales at 0.1 ETH each: the detail shows what one sale contributes.

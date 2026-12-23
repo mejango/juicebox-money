@@ -21,7 +21,8 @@ import {
   nftTierUseVotingUnitsFromReceipt,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { zeroAddress, type Address, type PublicClient } from 'viem'
 import { hasPermissions, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
 import { usePublicClient, useReadContract, useReadContracts } from 'wagmi'
@@ -48,7 +49,7 @@ import {
 import { MintShopItemModal } from '@/components/project/MintShopItemModal'
 import { ShopItemModal, type ShopItemMode } from '@/components/project/ShopItemModal'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
-import { pushProjectTabHash, replaceProjectTabHash, SubTabs } from '@/components/project/Tabs'
+import { replaceProjectTabHash, SubTabs, openShopItemHere as openItem } from '@/components/project/Tabs'
 import { useShopCart } from '@/components/project/ShopCartProvider'
 import {
   ModalCloseButton,
@@ -56,7 +57,7 @@ import {
   ModalShell,
 } from '@/components/ui/ModalShell'
 import { CommunityShopSection } from './CommunityShopSection'
-import { COMMUNITY_CATEGORY, communityItemContribution, communityItemPaidCopies, splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, communityItemAuthor, communityItemContribution, communityItemPaidCopies, splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -171,24 +172,22 @@ function subscribeItemUrl(update: () => void) {
   }
 }
 
+/** A linked item shows over whichever tab the visitor is on. */
 function currentItemSearch() {
-  return ['', '#shop', '#shop/inventory'].includes(window.location.hash) ? window.location.search : ''
+  return window.location.search
 }
 
-function openItem(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  const params = new URLSearchParams(window.location.search)
-  const target = new URL(event.currentTarget.href)
-  target.searchParams.forEach((value, key) => params.set(key, value))
-  pushProjectTabHash(`?${params}#shop`)
-}
-
+/** Closing leaves the visitor on the tab they opened the item from. */
 function closeItem() {
   const url = new URL(window.location.href)
   url.searchParams.delete('item')
   url.searchParams.delete('collection')
-  replaceProjectTabHash(`${url.pathname}${url.search}#shop`)
+  replaceProjectTabHash(`${url.pathname}${url.search}${url.hash}`)
+}
+
+/** Over the page, not in this tab's panel: an item opens from other tabs, where the panel is hidden. */
+function OverPage({ children }: { children: ReactNode }) {
+  return createPortal(children, document.body)
 }
 
 export function ShopTab({
@@ -279,6 +278,12 @@ export function ShopTab({
   const detailTier = linked && shop?.hook.toLowerCase() === linked.collection
     ? shop.tiers.find(tier => tier.id === linked.tierId)
     : undefined
+  // An item this shop does not hold has nothing to draw over the page: the shop's own tab says so.
+  const itemMissing = !!linked && !isLoading && !detailTier
+  useEffect(() => {
+    // In place of the entry the item was opened on, so Back does not return to a link that shows nothing.
+    if (itemMissing && !window.location.hash.startsWith('#shop')) replaceProjectTabHash(`${window.location.search}#shop`)
+  }, [itemMissing])
   const mintTier =
     mintTierId == null
       ? null
@@ -377,8 +382,8 @@ export function ShopTab({
         {missingItem}
         <DefifaInventory shop={shop} chainId={chainId} projectId={projectId} onOpen={openItem} />
         {detailTier ? (
-          <ShopItemShare chainId={chainId} projectId={projectId} hook={shop.hook} tierId={detailTier.id}
-            name={detailTier.name ?? `Tier #${detailTier.id}`} price={shopPriceLabel(detailTier, shop.pricing)} onClose={closeItem} />
+          <OverPage><ShopItemShare chainId={chainId} projectId={projectId} hook={shop.hook} tierId={detailTier.id}
+            name={detailTier.name ?? `Tier #${detailTier.id}`} price={shopPriceLabel(detailTier, shop.pricing)} onClose={closeItem} /></OverPage>
         ) : null}
         <DefifaOwnedNfts chainId={chainId} projectId={projectId} shop={shop} />
       </div>
@@ -572,6 +577,7 @@ export function ShopTab({
       ) : null}
 
       {detailTier ? (
+        <OverPage>
         <TierDetailModal
           isRevnet={isRevnet}
           chainId={chainId}
@@ -607,9 +613,11 @@ export function ShopTab({
           }}
           onClose={closeItem}
         />
+        </OverPage>
       ) : null}
 
       {itemEdit && shop ? (
+        <OverPage>
         <ShopItemModal
           mode={itemEdit.mode}
           chainId={chainId}
@@ -621,9 +629,11 @@ export function ShopTab({
           isRevnet={isRevnet}
           onClose={() => setItemEdit(null)}
         />
+        </OverPage>
       ) : null}
 
       {mintTier ? (
+        <OverPage>
         <MintShopItemModal
           chainId={chainId}
           projectId={projectId}
@@ -634,6 +644,7 @@ export function ShopTab({
           isRevnet={isRevnet}
           onClose={() => setMintTierId(null)}
         />
+        </OverPage>
       ) : null}
     </div>
   )
@@ -1358,7 +1369,7 @@ function LazyStoreVideo({
       onError={onError}
       className={
         detail
-          ? 'max-h-[28rem] w-full rounded-lg object-contain'
+          ? 'max-h-[34rem] w-full rounded-lg object-contain'
           : 'h-full w-full object-contain'
       }
     />
@@ -1410,7 +1421,7 @@ function StoreMediaPreview({
         onError={() => setFailedSource(resolved.source)}
         className={
           detail
-            ? 'max-h-[28rem] w-full rounded-lg object-contain'
+            ? 'max-h-[34rem] w-full rounded-lg object-contain'
             : 'h-full w-full object-contain'
         }
       />
@@ -1707,6 +1718,19 @@ function TierDetailModal({
   const [sharing, setSharing] = useState(false)
   const isCommunity = tier.category === COMMUNITY_CATEGORY
   const communityRaised = isCommunity ? communityItemContribution(tier) : 0n
+  // Shown once known: an author that cannot be read leaves the row out.
+  const author = useQuery({
+    queryKey: ['communityItemAuthor', chainId, hook.toLowerCase(), tier.id],
+    enabled: !!client && isCommunity,
+    queryFn: async ({ signal }) => {
+      const { getShopTierCreationTx } = await import('@/lib/bendystraw')
+      const hash = await getShopTierCreationTx(chainId, hook, tier.id, signal)
+      if (!hash || !client || signal.aborted) return null
+      return communityItemAuthor((await client.getTransactionReceipt({ hash })).logs, hook) ?? null
+    },
+    staleTime: Infinity,
+    retry: false,
+  }).data
   const communitySold = isCommunity ? communityItemPaidCopies(tier) : 0
 
   const supply = useKeptQuery({
@@ -1777,19 +1801,19 @@ function TierDetailModal({
       labelledBy="shop-item-detail-title"
       className="items-start justify-center px-3 py-8 sm:items-center"
     >
-      <div className="card relative w-full max-w-2xl overflow-hidden shadow-[0_24px_72px_rgba(19,17,25,0.28)]">
+      <div className="card relative w-full max-w-4xl overflow-hidden shadow-[0_24px_72px_rgba(19,17,25,0.28)]">
         <ModalCloseButton
           onClick={onClose}
           aria-label="Close item details"
           className="absolute right-3 top-3 z-10 bg-white/90 text-smoke-700 shadow-sm hover:bg-white"
         />
 
-        <div className="grid md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <div className="flex min-h-64 items-center justify-center bg-white p-5">
+        <div className="grid md:grid-cols-2">
+          <div className="flex min-h-64 items-center justify-center bg-white p-5 md:p-6">
             <StoreMediaPreview media={media} alt={item.name} detail />
           </div>
 
-          <div className="bg-split-25 p-5 sm:p-6">
+          <div className="bg-split-25 p-5 sm:p-8">
             {isCommunity ? (
               <p className="mb-1.5 pr-10 text-xs font-medium tabular-nums text-smoke-600">
                 {communityRank != null ? `#${communityRank} in Community items` : 'Community items'}
@@ -1906,6 +1930,12 @@ function TierDetailModal({
             <h3 className="field-label mt-5 border-t border-smoke-200 pt-4">Info</h3>
             <dl className="mt-2 space-y-2 text-xs">
               <DetailFact label="Item ID" value={`#${tier.id}`} />
+              {author ? (
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-smoke-500">Author</dt>
+                  <dd className="min-w-0 text-right"><ExplorerAddress address={author} chainId={chainId} /></dd>
+                </div>
+              ) : null}
               <DetailFact
                 label="Transfers"
                 value={
