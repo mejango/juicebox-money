@@ -40,7 +40,7 @@ vi.mock('@/lib/relayr', () => ({
   loadRelayrPendingSession: (scope: string) => mocks.pending.get(scope) ?? null,
   relayrForwardGas: () => 500_000n,
   discardRelayrSession: mocks.discard,
-  relayrUnpaidUntil: (session: { paymentStatus?: string; until?: number }) => session.paymentStatus === 'unpaid' ? session.until ?? null : null,
+  relayrNeverPaid: (session: { paymentStatus?: string }) => session.paymentStatus === 'unpaid',
   relayrTargetSupportsForwarder: async () => true,
   runRelayrCalls: mocks.relayr,
   withRelayrScopeLock: async (_scope: string, run: (locks: readonly never[]) => Promise<unknown>) => { mocks.beforeLock(_scope); return run([]) },
@@ -1147,15 +1147,12 @@ describe('starting a saved batch over', () => {
     await startOverProjectBatch(scope, 'left')
   })
 
-  it('waits for signatures that were never paid for to expire, then discards them with the batch', async () => {
-    const until = Date.now() + 60_000
-    const batch = (await stopped({ paymentStatus: 'unpaid', until }))!
-    expect(projectBatchStartOver(batch)).toEqual({ until })
-    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('may still go through')
-    expect(mocks.discard).not.toHaveBeenCalled()
-    mocks.pending.set(`project-batch:${batch.id}:0`, { paymentStatus: 'unpaid', until: 1 })
-    mocks.discard.mockRejectedValueOnce(new Error('still expiring'))
-    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('still expiring')
+  it('discards signatures that were never paid for, with the batch, without waiting for them to expire', async () => {
+    const batch = (await stopped({ paymentStatus: 'unpaid' }))!
+    expect(projectBatchStartOver(batch)).toBe('ready')
+    // The session's own check decides again, and a refusal keeps the batch.
+    mocks.discard.mockRejectedValueOnce(new Error('refused'))
+    await expect(startOverProjectBatch(scope, batch.id)).rejects.toThrow('refused')
     expect(loadProjectBatch(scope)?.id).toBe(batch.id)
     mocks.discard.mockImplementation(async key => { mocks.pending.delete(key) })
     await startOverProjectBatch(scope, batch.id)
@@ -1170,7 +1167,7 @@ describe('starting a saved batch over', () => {
   })
 
   it('keeps an unproven wallet send, and lets go of the rest once every sent call is proven', async () => {
-    const batch = (await stopped({ paymentStatus: 'unpaid', until: 1 }))!
+    const batch = (await stopped({ paymentStatus: 'unpaid' }))!
     mocks.pending.clear()
     const sent = { ...batch, relayrPublished: [], submissions: { [batch.calls[0].id]: { kind: 'direct' as const, hash: HASH } } }
     expect(projectBatchStartOver(sent)).toBeNull()

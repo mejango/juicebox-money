@@ -813,33 +813,23 @@ export async function fetchRelayrBundlesByAccount(
     .sort((a, b) => b.session.createdAt - a.session.createdAt)
 }
 
-/**
- * When a session whose fee never reached the wallet stops being able to run,
- * in milliseconds by the device clock. Null once a payment was opened or sent.
- */
-export function relayrUnpaidUntil(session: RelayrPendingSession): number | null {
+/** Whether a session's fee never reached the wallet: no payment was opened or sent. */
+export function relayrNeverPaid(session: RelayrPendingSession): boolean {
   return session.paymentStatus === 'unpaid' && !session.payments?.length && !session.paymentHash
-    ? relayrSessionExpiresAt(session) : null
 }
 
 /**
  * Discard a session whose requests are all dead, so its action can be reviewed
- * afresh: one already marked (see `discardable`), or a never-paid one whose
- * requests are proven dead here. Only the session goes; what the action saved
- * stays. A fresh review signs at the live nonces, which no old request can
- * use. Every other session is refused.
+ * afresh: one already marked (see `discardable`), or one never paid for, at
+ * any time. Only the session goes; what the action saved stays. A fresh review
+ * signs at the forwarder's current nonces. Where a never-paid request is still
+ * unused that is its own nonce, and the forwarder runs one request per nonce,
+ * so it and its replacement never both run. Every other session is refused.
  */
 export async function discardRelayrSession(scope: string): Promise<void> {
   return withRelayrScopeLock(scope, async () => {
     const saved = loadRelayrPendingSession(scope)
-    const until = saved && relayrUnpaidUntil(saved)
-    if (saved && !saved.discardable && until && Date.now() >= until) {
-      // The device clock only says when to look: a finalized block on every chain decides (ruling R114).
-      const verdict = await savedRequestsVerdict(saved)
-      if (!verdict || (await relayrSessionOutcome(verdict, { nonces: saved.publishedNonces })).kind !== 'discard') {
-        throw new Error('The earlier signatures are still expiring. Try again in a few minutes.')
-      }
-    } else if (!saved?.discardable) {
+    if (!saved?.discardable && !(saved && relayrNeverPaid(saved))) {
       throw new Error('Only an action whose earlier signatures can no longer run can be discarded.')
     }
     clearRelayrPendingSession(scope)

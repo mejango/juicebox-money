@@ -405,12 +405,13 @@ describe('queue recovery after cancellation or partial execution', () => {
     await expect(submitQueueReview(currentReview, 'current', vi.fn(), flow)).rejects.toThrow(/cancelled/)
     expect(storage.size).toBe(2)
   })
-  it('never offers Discard while the saved signature could still run', async () => {
+  it('never offers Start over once a payment was opened', async () => {
+    mocks.loadSession.mockReturnValue({ paymentStatus: 'sending' })
     const { renderer } = await mountSaved()
     expect(labels(renderer)).toEqual(['"Resume"'])
     await act(async () => renderer.unmount())
   })
-  it('starts over once signatures that were never paid for expired, and opens the editor', async () => {
+  it('starts over a review that was never paid for, without waiting, and opens the editor', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: 1 })
     const { renderer } = await mountSaved()
     expect(labels(renderer)).toEqual(['"Resume"', '"Start over"'])
@@ -421,21 +422,11 @@ describe('queue recovery after cancellation or partial execution', () => {
     expect(storage.size).toBe(0)
     await act(async () => renderer.unmount())
   })
-  it('offers Start over in an open form the moment its signatures expire', async () => {
-    // A second of the 47 hours left: a busy full run can take tens of milliseconds to mount.
-    const left = 47 * 60 * 60 * 1_000 - 1_000
-    mocks.loadSession.mockReturnValue({ paymentStatus: 'unpaid', createdAt: Date.now() - left })
-    const { renderer } = await mountSaved()
-    expect(labels(renderer)).toEqual(['"Resume"'])
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1_100)) })
-    expect(labels(renderer)).toEqual(['"Resume"', '"Start over"'])
-    await act(async () => renderer.unmount())
-  })
   it('reloads the exact unpaid review from either peer and resumes original calls after live validation', async () => {
     const { renderer, completed } = await mountSaved()
     expect(storage.has('jbm:queue-rulesets:1:101')).toBe(true)
     expect(storage.has('jbm:queue-rulesets:8453:303')).toBe(true)
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data)).toEqual(reviewedQueueCalls(currentReview, 'current').map(call => call.data))
     expect(mocks.resume).not.toHaveBeenCalled()
@@ -446,7 +437,7 @@ describe('queue recovery after cancellation or partial execution', () => {
   it('refuses funding an unpaid old review if mutable splits changed and keeps the saved recovery aliases', async () => {
     const { renderer, completed } = await mountSaved()
     currentReview.destinations[1].source.reservedSplits = [{ ...currentReview.destinations[1].source.reservedSplits[0], beneficiary: ACCOUNT }]
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(completed).not.toHaveBeenCalled()
     expect(JSON.stringify(renderer.toJSON())).toContain('rules changed on Base')
     expect(storage.size).toBe(2)
@@ -455,7 +446,7 @@ describe('queue recovery after cancellation or partial execution', () => {
   it('pays a bundle whose payment reverted again through its original calls, not the saved-bundle check', async () => {
     mocks.loadSession.mockReturnValue({ paymentStatus: 'reverted' })
     const { renderer, completed } = await mountSaved()
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data)).toEqual(reviewedQueueCalls(currentReview, 'current').map(call => call.data))
     expect(mocks.resume).not.toHaveBeenCalled()
@@ -468,7 +459,7 @@ describe('queue recovery after cancellation or partial execution', () => {
     mocks.current.mockRejectedValue(new Error('Already queued / inaccessible'))
     // The router proves a paid bundle before any recheck.
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     // Its action can sign the calls again once every request expired unused (amended ruling R114).
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data)).toEqual(reviewedQueueCalls(journal.review, journal.action).map(call => call.data))
@@ -485,7 +476,7 @@ describe('queue recovery after cancellation or partial execution', () => {
     mocks.identity.mockResolvedValue({ kind: 'safe', owners: [ACCOUNT] })
     mocks.current.mockRejectedValue(new Error('Live reads are unavailable'))
     mocks.runAuthorityCalls.mockResolvedValueOnce({ directResults: [], relayrGroups: 1, relayrResults: [], safeResults: [] })
-    await act(async () => { await renderer.root.findByType('button').props.onClick() })
+    await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
     expect(mocks.runAuthorityCalls).toHaveBeenCalledOnce()
     expect(mocks.runAuthorityCalls.mock.calls[0][0].calls.map((call: { data: string }) => call.data)).toEqual(reviewedQueueCalls(journal.review, journal.action).map(call => call.data))
     expect(mocks.resume).not.toHaveBeenCalled()
@@ -533,7 +524,7 @@ describe('frozen queue stage schedules', () => {
     await act(async () => { renderer = create(<QueueRecovery journal={journal} onComplete={complete} onDiscard={discard} />) })
     try {
       expect(renderer.root.findAllByType('button').map(node => node.props.children)).toEqual(['Verify queued rules'])
-      await act(async () => { await renderer.root.findByType('button').props.onClick() })
+      await act(async () => { await renderer.root.findAllByType('button')[0].props.onClick() })
       expect(JSON.stringify(renderer.toJSON())).toContain('ruleset order could not be verified')
       expect(readQueueJournal('jbm:queue-rulesets:1:101')!.result).toEqual(result)
       expect(renderer.root.findAllByType('button').map(node => node.props.children)).toEqual(['Verify queued rules'])

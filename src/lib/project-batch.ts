@@ -21,7 +21,7 @@ import {
   waitForSafeExecutionHash,
 } from '@/lib/safe-connector'
 import {
-  discardRelayrSession, hasRelayrPendingEvidence, loadRelayrPendingSession, relayrForwardGas, relayrTargetSupportsForwarder, relayrUnpaidUntil,
+  discardRelayrSession, hasRelayrPendingEvidence, loadRelayrPendingSession, relayrForwardGas, relayrNeverPaid, relayrTargetSupportsForwarder,
   runRelayrCalls, withRelayrScopeLock, type RelayrPendingSession, type RelayrProgress, type RelayrStepProgress,
 } from '@/lib/relayr'
 import { isDefiniteWalletRejection, writeIntentKey, type ReviewedPlan, type SavedAttempt, type WriteHoldClient } from '@bananapus/nana-sdk-core/review'
@@ -289,26 +289,22 @@ export function isReplaceableProjectBatch(batch: ProjectBatch): boolean {
 
 /**
  * Whether a saved batch can be dropped for a fresh review: `ready` when nothing
- * of it can still run, or `until` (milliseconds) when only signatures that were
- * never paid for hold it. Null while an outcome is unknown: resuming it decides.
- * Completed calls stay done, and a fresh review reads live state.
+ * of it was paid for or can still run. Null while an outcome is unknown:
+ * resuming it decides. Completed calls stay done, and a fresh review reads live state.
  */
-export function projectBatchStartOver(batch: ProjectBatch, nowMs = Date.now()): 'ready' | { until: number } | null {
+export function projectBatchStartOver(batch: ProjectBatch): 'ready' | null {
   const done = (id: string) => batch.completedIds.includes(id)
   if (batch.status !== 'pending' || batch.abandoned || !Object.keys(batch.submissions).every(done)) return null
   try {
-    let until = 0
     for (let round = 0; round < batch.rounds.length; round++) {
       const scope = relayrScopeOf(batch, round)
       if (loadRawRelayrSession(scope)) return null
       if (hasRelayrPendingEvidence(scope)) {
         const session = loadRelayrPendingSession(scope)
-        const expires = session && (session.discardable ? nowMs : relayrUnpaidUntil(session))
-        if (!expires) return null
-        until = Math.max(until, expires)
+        if (!session || !(session.discardable || relayrNeverPaid(session))) return null
       } else if (batch.relayrPublished?.includes(round) && !(batch.relayrCallIds?.[String(round)] ?? batch.rounds[round]).every(done)) return null
     }
-    return until > nowMs ? { until } : 'ready'
+    return 'ready'
   } catch { return null }
 }
 

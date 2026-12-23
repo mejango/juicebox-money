@@ -106,6 +106,7 @@ import {
   clearRelayrPendingSession,
   discardRelayrSession,
   readRelayrPendingSessionsForAuthorization,
+  saveRelayrPendingSessionDurably,
   relayrQuoteReleased,
   relayrSessionExpiresAt,
   resumeRelayrSession,
@@ -2626,19 +2627,23 @@ describe('unpaid Relayr quotes', () => {
     expect(reads).not.toHaveBeenCalled()
   })
 
-  it('discard a never-paid session from its form only once every request it published is dead at a finalized block', async () => {
+  it('discard a never-paid session from its form at any time, and a fresh review signs at the same nonces', async () => {
     installSuccessfulBundle(quotes)
     await unpaidQuote()
-    await expect(discardRelayrSession('abandoned')).rejects.toThrow(DISCARD_REFUSED)
-    now.mockReturnValue(REQUESTS_EXPIRED)
-    // The device clock is past the deadline, the chain is not.
-    finalizedAt(EXPIRED / 1_000)
-    await expect(discardRelayrSession('abandoned')).rejects.toThrow('still expiring')
-    expect(loadRelayrPendingSession('abandoned')).not.toBeNull()
-    finalizedAt(REQUESTS_EXPIRED / 1_000)
+    // Its requests can still run: nothing was paid for them, and a replacement takes their nonces.
     await discardRelayrSession('abandoned')
     expect(loadRelayrPendingSession('abandoned')).toBeNull()
+    expect(readRelayrPendingSessionsForAuthorization()).toEqual([])
     expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
+  })
+
+  it('refuse to discard a session once its payment was opened', async () => {
+    installSuccessfulBundle(quotes)
+    await unpaidQuote()
+    const saved = loadRelayrPendingSession('abandoned')!
+    saveRelayrPendingSessionDurably('abandoned', { ...saved, paymentStatus: 'sending' })
+    await expect(discardRelayrSession('abandoned')).rejects.toThrow(DISCARD_REFUSED)
+    expect(loadRelayrPendingSession('abandoned')).not.toBeNull()
   })
 
   it('release a publication whose quote response was lost once every request it published is dead at a finalized block (ruling R117)', async () => {
@@ -2675,7 +2680,7 @@ describe('unpaid Relayr quotes', () => {
     expect(mocks.wallet.signTypedData.mock.calls.map(([request]) => request.message.nonce)).toEqual([4n, 5n])
   })
 
-  it('keep a released quote pending, with nothing to discard, while a request it published can still run', async () => {
+  it('keep a released quote pending, not marked for Discard, while a request it published can still run', async () => {
     installSuccessfulBundle(quotes)
     unrunUntilPaid()
     await unpaidQuote()
@@ -2687,7 +2692,6 @@ describe('unpaid Relayr quotes', () => {
     mocks.client.readContract.mockImplementation(async input => input.functionName === 'verify' ? ++verifies > 1 : read(input))
     await expect(runRelayrCalls({ calls, account: ALICE, pendingScope: 'abandoned' })).rejects.toThrow(held(START / 1_000 + RELAYR_FORWARDER_DEADLINE_SECONDS))
     expect(loadRelayrPendingSession('abandoned')?.discardable).toBeUndefined()
-    await expect(discardRelayrSession('abandoned')).rejects.toThrow(DISCARD_REFUSED)
     expect(loadRelayrPendingSession('abandoned')).toMatchObject({ paymentStatus: 'unpaid' })
     expect(mocks.wallet.signTypedData).toHaveBeenCalledTimes(1)
     expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
@@ -2814,7 +2818,7 @@ describe('a saved session whose bundle will not run as signed (ruling R114)', ()
     expect(signed()).toEqual([[1, 4n], [10, 4n]])
   })
 
-  it('holds while another chain\'s old request can still run: the time it expires, no Discard and no new signature', async () => {
+  it('holds while another chain\'s old request can still run: the time it expires, no Discard mark and no new signature', async () => {
     installSuccessfulBundle(quotes)
     unrunUntilPaid()
     await unpaidQuote()
@@ -2826,7 +2830,6 @@ describe('a saved session whose bundle will not run as signed (ruling R114)', ()
     verifies = { 1: false, 10: true }
     await expect(action()).rejects.toThrow(held(REQUEST_DEADLINE))
     expect(loadRelayrPendingSession('r114')?.discardable).toBeUndefined()
-    await expect(discardRelayrSession('r114')).rejects.toThrow(DISCARD_REFUSED)
     expect(loadRelayrPendingSession('r114')).toMatchObject({ paymentStatus: 'unpaid' })
     expect(reverify).not.toHaveBeenCalled()
     expect(signed()).toEqual([[1, 4n], [10, 4n]])
@@ -2970,7 +2973,7 @@ describe('a saved session whose bundle will not run as signed (ruling R114)', ()
     await expect(action()).rejects.toMatchObject({ name: 'RelayrDiscardError', reason: 'ran', message: DISCARDABLE })
   })
 
-  it('holds, offering no Discard, while a reorg leaves a finalized nonce below the saved one, and signs again once it catches up (ruling R114, known limit)', async () => {
+  it('holds, with no Discard mark, while a reorg leaves a finalized nonce below the saved one, and signs again once it catches up (ruling R114, known limit)', async () => {
     installSuccessfulBundle(quotes)
     unrunUntilPaid()
     await unpaidQuote()
@@ -2984,7 +2987,6 @@ describe('a saved session whose bundle will not run as signed (ruling R114)', ()
     // The account view classifies it the same way: it holds, with nothing to discard.
     await expect(resumeRelayrSession({ scope: 'r114', account: ALICE })).rejects.toThrow(HELD_UNCONFIRMED)
     expect(loadRelayrPendingSession('r114')?.discardable).toBeUndefined()
-    await expect(discardRelayrSession('r114')).rejects.toThrow('still expiring')
     expect(reverify).not.toHaveBeenCalled()
     expect(signed()).toEqual([[1, 4n], [10, 4n]])
     expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
