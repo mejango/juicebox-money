@@ -1709,6 +1709,27 @@ describe('Relayr funding choice and exact execution proof', () => {
     expect(mocks.wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ chain: { id: 10 }, value: 200n }))
   })
 
+  it('marks the quoted chains the wallet cannot pay on, and refuses when it can pay on none', async () => {
+    installSuccessfulBundle([payment, paymentFor({ chain: 10, amount: '200' })])
+    const base = mocks.client
+    mocks.clientOn = (chainId: number) => ({ ...base, getBalance: async () => (chainId === 1 ? 99n : 200n) })
+    mocks.requireFundingChainSelection.mockResolvedValueOnce(10)
+    await expect(runRelayrCalls({ calls, account: ALICE, pendingScope: 'short-funding' })).resolves.toMatchObject({ paymentHash: HASH })
+    expect(mocks.requireFundingChainSelection).toHaveBeenLastCalledWith([
+      { chainId: 1, label: 'Ethereum (0.0000000000000001 ETH)', unaffordable: true },
+      { chainId: 10, label: 'Optimism (0.0000000000000002 ETH)' },
+    ], 1)
+
+    mocks.requireFundingChainSelection.mockClear()
+    mocks.wallet.sendTransaction.mockClear()
+    installSuccessfulBundle([payment, paymentFor({ chain: 10, amount: '200' })])
+    mocks.clientOn = () => ({ ...base, getBalance: async () => 50n })
+    await expect(runRelayrCalls({ calls, account: ALICE, pendingScope: 'no-funding' })).rejects.toThrow(
+      /^Not enough ETH to pay\. The lowest cost is /)
+    expect(mocks.requireFundingChainSelection).not.toHaveBeenCalled()
+    expect(mocks.wallet.sendTransaction).not.toHaveBeenCalled()
+  })
+
   it('reports a planned payment that reverted onchain as reverted, not as uncertain', async () => {
     installSuccessfulBundle([payment])
     mocks.paymentStatus = 'reverted'

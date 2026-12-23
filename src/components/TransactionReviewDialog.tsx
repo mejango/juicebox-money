@@ -782,17 +782,18 @@ function FundingChainSelectionModal({
             {pending.options.map(option => (
               <label
                 key={option.chainId}
-                className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm text-ink ${selected === option.chainId ? 'border-bluebs-500 bg-bluebs-50' : 'border-smoke-200'}`}
+                className={`flex min-h-[44px] items-center gap-3 rounded-lg border px-3 py-2 text-sm ${option.unaffordable ? 'text-smoke-500' : 'cursor-pointer text-ink'} ${selected === option.chainId ? 'border-bluebs-500 bg-bluebs-50' : 'border-smoke-200'}`}
               >
                 <input
                   type="radio"
                   name={titleId}
                   value={option.chainId}
                   checked={option.chainId === selected}
+                  disabled={option.unaffordable}
                   onChange={() => setSelected(option.chainId)}
                   className="accent-bluebs-600"
                 />
-                {option.label}
+                {option.label}{option.unaffordable ? ', not enough ETH' : ''}
               </label>
             ))}
           </fieldset>

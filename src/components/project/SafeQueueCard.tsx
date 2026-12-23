@@ -36,6 +36,7 @@ import { useWallet } from "@/hooks/useWallet";
 import {
   loadRelayrPendingSession,
   relayrPaymentLabel,
+  relayrUnaffordable,
   type RelayrPendingSession,
   type RelayrSafeExecutionProof,
 } from "@/lib/relayr";
@@ -834,6 +835,8 @@ export function SafeQueueCard({
   const [notice, setNotice] = useState<string | null>(null);
   const [batchReview, setBatchReview] = useState<BatchReview | null>(null);
   const [paymentIndex, setPaymentIndex] = useState(-1);
+  // The quoted chains the connected wallet is known not to hold the fee on.
+  const [shortChains, setShortChains] = useState<ReadonlySet<number>>(new Set());
   // Execute all runs in one dialog; each chain row carries its own status.
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchRows, setBatchRows] = useState<BatchDialogRow[]>([]);
@@ -1130,6 +1133,11 @@ export function SafeQueueCard({
       setBatchReview({ session: result.session, payments: result.payments });
       setPaymentIndex(-1);
       setNotice(null);
+      setShortChains(new Set());
+      if (address) void relayrUnaffordable(result.payments, address).then(setShortChains, (refusal: unknown) => {
+        setShortChains(new Set(result.payments.map((option) => option.chain)));
+        setNotice(refusal instanceof Error ? refusal.message : null);
+      });
     } else if (result.state === "released") {
       setPendingSession(null);
       setRecovery(null);
@@ -1574,8 +1582,8 @@ export function SafeQueueCard({
                   Choose a chain
                 </option>
                 {batchReview?.payments.map((option, index) => (
-                  <option key={`${option.chain}:${option.amount}:${index}`} value={index}>
-                    {relayrPaymentLabel(option)}
+                  <option key={`${option.chain}:${option.amount}:${index}`} value={index} disabled={shortChains.has(option.chain)}>
+                    {relayrPaymentLabel(option)}{shortChains.has(option.chain) ? ", not enough ETH" : ""}
                   </option>
                 ))}
               </select>

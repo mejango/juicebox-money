@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   simulateFrozen: vi.fn(),
   execute: vi.fn(),
   post: vi.fn(),
+  unaffordable: vi.fn(),
   pay: vi.fn(),
   poll: vi.fn(),
   save: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock('@/lib/relayr', async importOriginal => {
       ? actual.saveRelayrPendingSessionDurably(scope, session, preserveOnFailure) : mocks.save(scope, session, preserveOnFailure),
     clearRelayrPendingSession: (scope: string) => mocks.realStorage ? actual.clearRelayrPendingSession(scope) : mocks.clear(scope),
     relayrPostBundle: mocks.post,
+    relayrUnaffordable: mocks.unaffordable,
     relayrPay: mocks.pay,
     relayrPoll: mocks.poll,
     relayrChainClient: (chainId: number) => ({
@@ -346,6 +348,7 @@ beforeEach(() => {
   mocks.request.mockReset().mockResolvedValue(`0x${'5'.padStart(64, '0')}`)
   mocks.execute.mockReset().mockResolvedValue({ status: 'confirmed', hash: HASH })
   mocks.post.mockReset().mockImplementation(async (entries: RelayrEntry[]) => quote(entries))
+  mocks.unaffordable.mockReset().mockResolvedValue(new Set())
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       const entries = (JSON.parse(String(init.body)) as { transactions: RelayrEntry[] }).transactions
@@ -512,6 +515,17 @@ describe('Safe queue Relayr execution', () => {
     expect(mocks.review.mock.invocationCallOrder[0]).toBeLessThan(mocks.post.mock.invocationCallOrder[0])
     expect(mocks.execute).not.toHaveBeenCalled()
     expect(mocks.session).toMatchObject({ paymentStatus: 'sending', chainIds: [...testnets], paymentChainId: 84532 })
+  })
+
+  it('lists a quoted chain the wallet cannot pay the fee on without letting it be chosen', async () => {
+    mocks.unaffordable.mockResolvedValue(new Set([1]))
+    await renderQueue()
+    await click(/Execute 2 ready/)
+    const [, first, second] = renderer.root.findAllByType('option')
+    expect(mocks.unaffordable).toHaveBeenCalledWith(quote([]).payment_info, OWNER)
+    expect(first.props.disabled).toBe(true)
+    expect(textOf(first)).toBe(`${relayrPaymentLabel(quote([]).payment_info[0])}, not enough ETH`)
+    expect(second.props.disabled).toBe(false)
   })
 
   it('quotes only the current nonce per chain and requires an explicit funding selection', async () => {
