@@ -1,9 +1,11 @@
+import { useOpenShopItemHere } from '@/components/project/Tabs'
 import { NftCheckoutImage } from '@/components/project/NftCheckoutImage'
 
 export type PurchasedItem = { tierId: number; name: string; image?: string | null; quantity: number; href?: string }
 
 export function PurchasedItemArtwork({ items, compact = false }: { items: readonly PurchasedItem[]; compact?: boolean }) {
   const multiple = items.length > 1
+  const openHere = useOpenShopItemHere()
   return (
     <ul aria-label="Items received" tabIndex={multiple ? 0 : undefined}
       className={compact ? 'mt-2 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain p-1' : multiple ? 'mt-5 flex justify-center-safe gap-4 overflow-x-auto overscroll-x-contain p-1 pb-2' : 'mt-5'}>
@@ -22,7 +24,7 @@ export function PurchasedItemArtwork({ items, compact = false }: { items: readon
         )
         return (
           <li key={item.href ?? item.tierId} className={compact ? 'w-40 max-w-full shrink-0' : multiple ? 'w-44 max-w-full shrink-0' : undefined}>
-            {item.href ? <a href={item.href} className="block hover:underline focus-visible:underline">{figure}</a> : figure}
+            {item.href ? <a href={item.href} onClick={openHere} className="block hover:underline focus-visible:underline">{figure}</a> : figure}
           </li>
         )
       })}

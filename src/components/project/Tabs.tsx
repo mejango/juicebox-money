@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
   ProjectOverflowIcon,
@@ -118,6 +118,26 @@ export function pushProjectTabHash(hash: string): void {
   commitProjectTabHash(() => pushTabHash(hash))
 }
 
+const InProjectTabs = createContext(false)
+
+/**
+ * A click handler for a shop item link that opens the item over wherever the
+ * visitor is, without changing tab. Undefined away from a project's page,
+ * where the link navigates as usual.
+ */
+export function useOpenShopItemHere(): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
+  return useContext(InProjectTabs) ? openShopItemHere : undefined
+}
+
+/** For the shop's own links, which are always on its page. */
+export function openShopItemHere(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  const params = new URLSearchParams(window.location.search)
+  new URL(event.currentTarget.href).searchParams.forEach((value, key) => params.set(key, value))
+  pushProjectTabHash(`?${params}${window.location.hash}`)
+}
+
 /** Where the reserved split editor lives. The last segment asks it to open. */
 export const editReservedSplitsHash = (isRevnet: boolean) =>
   isRevnet ? '#owners/splits/edit' : '#rulesets/edit-reserved'
@@ -223,6 +243,8 @@ export function ProjectTabs({
   const [activeSlug, setActiveSlug] = useState(firstSlug)
   const [isSingleColumn, setIsSingleColumn] = useState(false)
   const [overflowExpanded, setOverflowExpanded] = useState(false)
+  // The shop draws a linked item over whichever tab is showing, so it is mounted for one.
+  const [itemLinked, setItemLinked] = useState(false)
   const subtabByParent = useRef<Record<string, string>>({})
   const mounted = useRef(new Set<string>())
   const tabRow = useRef<HTMLDivElement>(null)
@@ -241,6 +263,7 @@ export function ProjectTabs({
     PROJECT_OVERFLOW_TABS.has(tabSlug(tab.label)),
   )
   mounted.current.add(normalActiveSlug)
+  if (itemLinked) mounted.current.add('shop')
   // A change of tab, not the one the page opened on (that is the Project View).
   const shownTab = useRef<string | null>(null)
   useEffect(() => {
@@ -253,8 +276,11 @@ export function ProjectTabs({
   // shell is single-column.
   useEffect(() => {
     const singleColumnQuery = window.matchMedia('(max-width: 800px)')
+    // An item link without a tab lands on the shop. Only on arrival: an item opened later stays over its tab.
+    if (!window.location.hash && parseShopItem(new URLSearchParams(window.location.search))) replaceTabHash('#shop')
     const apply = () => {
-      const fragment = window.location.hash.slice(1) || (parseShopItem(new URLSearchParams(window.location.search)) ? 'shop' : '')
+      setItemLinked(!!parseShopItem(new URLSearchParams(window.location.search)))
+      const fragment = window.location.hash.slice(1)
       const [slug, child] = fragment.split('/')
       const singleColumn = singleColumnQuery.matches
       setIsSingleColumn(singleColumn)
@@ -323,6 +349,7 @@ export function ProjectTabs({
     }`
 
   return (
+    <InProjectTabs.Provider value>
     <div className="mt-10 flex flex-col min-[801px]:flex-row min-[801px]:gap-10">
       <aside className="contents min-[801px]:order-1 min-[801px]:flex min-[801px]:w-[320px] min-[801px]:shrink-0 min-[801px]:flex-col lg:w-[384px]">
         <div className="order-1 min-[801px]:order-none">{sidebar}</div>
@@ -400,6 +427,7 @@ export function ProjectTabs({
         </div>
       </div>
     </div>
+    </InProjectTabs.Provider>
   )
 }
 
