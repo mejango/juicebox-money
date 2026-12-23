@@ -22,7 +22,7 @@ async function page(url: string) {
       <ProjectTabs
         tabs={[{ label: 'Overview', content: <p>overview</p> }, { label: 'Shop', content: <p>shop</p> }]}
         sidebar={<NftCartLine tierId={7} name="Poster" href={HREF} quantity={1} onAdd={() => {}} onRemove={() => {}} />}
-        activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF }]} />}
+        activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF, here: true }]} />}
       />,
     )
   })
@@ -68,6 +68,17 @@ describe('opening a shop item from the pay card or the feed', () => {
     await page(`/eth:1?${ITEM}`)
     expect(location.hash).toBe('#shop')
     expect(selected()).toBe('Shop')
+  })
+
+  it('leaves a feed picture from another shop to navigate', async () => {
+    await act(async () => {
+      root = createRoot(host)
+      root.render(<ProjectTabs tabs={[{ label: 'Overview', content: <p>overview</p> }]} sidebar={null}
+        activity={<PurchasedItemArtwork compact items={[{ tierId: 7, name: 'Print', quantity: 1, href: HREF }]} />} />)
+    })
+    history.replaceState(null, '', '/eth:1')
+    await act(async () => host.querySelector<HTMLAnchorElement>('[aria-label="Items received"] a')!.click())
+    expect(location.search).toBe('')
   })
 
   it('leaves the links to navigate away from a project page', async () => {

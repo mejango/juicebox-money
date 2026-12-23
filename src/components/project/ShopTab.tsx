@@ -21,7 +21,7 @@ import {
   nftTierUseVotingUnitsFromReceipt,
 } from '@bananapus/nana-sdk-core/v6'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { zeroAddress, type Address, type PublicClient } from 'viem'
 import { hasPermissions, JBPermissionIdsV6 } from '@bananapus/nana-sdk-core/v6'
@@ -49,7 +49,7 @@ import {
 import { MintShopItemModal } from '@/components/project/MintShopItemModal'
 import { ShopItemModal, type ShopItemMode } from '@/components/project/ShopItemModal'
 import { readAuthorityIdentity } from '@bananapus/nana-sdk-core/safe'
-import { pushProjectTabHash, replaceProjectTabHash, SubTabs, openShopItemHere as openItem } from '@/components/project/Tabs'
+import { replaceProjectTabHash, SubTabs, openShopItemHere as openItem } from '@/components/project/Tabs'
 import { useShopCart } from '@/components/project/ShopCartProvider'
 import {
   ModalCloseButton,
@@ -185,10 +185,9 @@ function closeItem() {
   replaceProjectTabHash(`${url.pathname}${url.search}${url.hash}`)
 }
 
-/** An owner action's own dialog lives in the shop. */
-function closeItemToShop() {
-  closeItem()
-  if (!window.location.hash.startsWith('#shop')) pushProjectTabHash('#shop')
+/** Over the page, not in this tab's panel: an item opens from other tabs, where the panel is hidden. */
+function OverPage({ children }: { children: ReactNode }) {
+  return createPortal(children, document.body)
 }
 
 export function ShopTab({
@@ -280,9 +279,10 @@ export function ShopTab({
     ? shop.tiers.find(tier => tier.id === linked.tierId)
     : undefined
   // An item this shop does not hold has nothing to draw over the page: the shop's own tab says so.
-  const itemMissing = !!linked && !!shop && !detailTier
+  const itemMissing = !!linked && !isLoading && !detailTier
   useEffect(() => {
-    if (itemMissing && !window.location.hash.startsWith('#shop')) pushProjectTabHash('#shop')
+    // In place of the entry the item was opened on, so Back does not return to a link that shows nothing.
+    if (itemMissing && !window.location.hash.startsWith('#shop')) replaceProjectTabHash(`${window.location.search}#shop`)
   }, [itemMissing])
   const mintTier =
     mintTierId == null
@@ -576,8 +576,8 @@ export function ShopTab({
         />
       ) : null}
 
-      {/* Over the page, not in this tab's panel, which may be hidden. */}
-      {detailTier ? createPortal(
+      {detailTier ? (
+        <OverPage>
         <TierDetailModal
           isRevnet={isRevnet}
           chainId={chainId}
@@ -601,22 +601,23 @@ export function ShopTab({
           onMint={
             detailTier.flags?.allowOwnerMint && detailTier.remaining > 0
               ? () => {
-                  closeItemToShop()
+                  closeItem()
                   setMintTierId(detailTier.id)
                 }
               : undefined
           }
           itemModes={itemModes.filter(mode => mode !== 'remove' || !detailTier.flags?.cantBeRemoved || chains.length > 1)}
           onEdit={mode => {
-            closeItemToShop()
+            closeItem()
             setItemEdit({ tierId: detailTier.id, mode })
           }}
           onClose={closeItem}
-        />,
-        document.body,
+        />
+        </OverPage>
       ) : null}
 
       {itemEdit && shop ? (
+        <OverPage>
         <ShopItemModal
           mode={itemEdit.mode}
           chainId={chainId}
@@ -628,9 +629,11 @@ export function ShopTab({
           isRevnet={isRevnet}
           onClose={() => setItemEdit(null)}
         />
+        </OverPage>
       ) : null}
 
       {mintTier ? (
+        <OverPage>
         <MintShopItemModal
           chainId={chainId}
           projectId={projectId}
@@ -641,6 +644,7 @@ export function ShopTab({
           isRevnet={isRevnet}
           onClose={() => setMintTierId(null)}
         />
+        </OverPage>
       ) : null}
     </div>
   )
