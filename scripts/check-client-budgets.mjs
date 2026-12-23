@@ -63,7 +63,8 @@ const routes = [
   // 413 -> 414: the launch step's raw settings and audit prompt.
   // 414 -> 414.5: the shared header copy buttons (Share streams its link version) measure 414.1 KiB.
   // 414.5 -> 415.5: the link icon on Share and the activity title text measure 415.1 KiB.
-  { route: '/create', path: '/create', kib: 415.5, text: 'Start a project' },
+  // 415.5 -> 416.5: SDK 6.15.0's not-enough-ETH checks before signing measure 415.9 KiB.
+  { route: '/create', path: '/create', kib: 416.5, text: 'Start a project' },
   // 499 -> 502: the pay card decodes why a payment reverted (SDK 3.3.0 decodePayFailure) and offers a looser minimum.
   // 502 -> 503: activity labels amounts with the event's own token symbol and the floor history prices from balanceUsd.
   // 503 -> 504: the pay card and its review say when the pool's price couldn't be read (SDK 3.5.1 quoteFailed).
