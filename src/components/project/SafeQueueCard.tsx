@@ -837,6 +837,8 @@ export function SafeQueueCard({
   const [paymentIndex, setPaymentIndex] = useState(-1);
   // The quoted chains the connected wallet is known not to hold the fee on.
   const [shortChains, setShortChains] = useState<ReadonlySet<number>>(new Set());
+  /** Counts quotes shown: a balance read that lands after a newer quote is dropped. */
+  const quoteShown = useRef(0);
   // Execute all runs in one dialog; each chain row carries its own status.
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchRows, setBatchRows] = useState<BatchDialogRow[]>([]);
@@ -1134,10 +1136,16 @@ export function SafeQueueCard({
       setPaymentIndex(-1);
       setNotice(null);
       setShortChains(new Set());
-      if (address) void relayrUnaffordable(result.payments, address).then(setShortChains, (refusal: unknown) => {
-        setShortChains(new Set(result.payments.map((option) => option.chain)));
-        setNotice(refusal instanceof Error ? refusal.message : null);
-      });
+      const shown = ++quoteShown.current;
+      const mark = (short: ReadonlySet<number>, line?: string) => {
+        if (shown !== quoteShown.current) return;
+        setShortChains(short);
+        // A chain chosen before its balance was read is let go.
+        setPaymentIndex((index) => (short.has(result.payments[index]?.chain) ? -1 : index));
+        if (line) setNotice(line);
+      };
+      if (address) void relayrUnaffordable(result.payments, address).then(mark, (refusal: unknown) =>
+        mark(new Set(result.payments.map((option) => option.chain)), refusal instanceof Error ? refusal.message : undefined));
     } else if (result.state === "released") {
       setPendingSession(null);
       setRecovery(null);
