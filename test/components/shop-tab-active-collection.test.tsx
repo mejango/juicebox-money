@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShopTab } from '@/components/project/ShopTab'
+import { CT_PUBLISHER } from '@/lib/community-items'
 import { ShopCartProvider, useShopCart } from '@/components/project/ShopCartProvider'
 import type { Shop } from '@/hooks/useShop721'
 import { chainName } from '@/lib/urn'
@@ -338,6 +339,14 @@ describe('adding shop items and the active collection', () => {
   })
 
   it('shows single-chain Supply for a community item on a multi-chain project without listing other chains', async () => {
+    const author = '0x823b92d6a4b2aed4b15675c7917c9f922ea8adad'
+    const word = (hex: string) => hex.padStart(64, '0')
+    mocks.tierCreationTx.mockResolvedValue(`0x${'7'.repeat(64)}`)
+    mocks.receipt.mockResolvedValue({ logs: [{
+      address: CT_PUBLISHER,
+      topics: ['0x5aaf5ac36e1f6782fd36df62c9e8e9e222d60ffbbb1e72a55615f8b5c5524c73', `0x${word('4')}`, `0x${word(COLLECTION.slice(2))}`, `0x${word(author)}`],
+      data: `0x${[word('eeee'), word('1'), word('c0'), word('1'), word('1'), word(author.slice(2)), word('0')].join('')}`,
+    }] })
     mocks.readActiveNftHook.mockResolvedValue(COLLECTION)
     mocks.readShop.mockResolvedValue({
       ...shop,
@@ -378,6 +387,12 @@ describe('adding shop items and the active collection', () => {
     expect(dialogText).not.toContain('Supply by chain')
     expect(dialogText).not.toContain('Base')
     expect(dialogText).not.toContain('Optimism')
+    // The author is whoever the publisher logged, read from the transaction that added the item.
+    await vi.waitFor(() => {
+      const term = [...document.querySelectorAll('dialog dt')].find(node => node.textContent === 'Author')
+      expect(term?.nextElementSibling?.querySelector('a')?.getAttribute('href')).toContain(author.slice(2, 8))
+    })
+    expect(mocks.tierCreationTx).toHaveBeenCalledWith(1, COLLECTION, 9, expect.anything())
   })
 
   it('ranks community items on screen by net campaign contribution with rank and raised amount', async () => {

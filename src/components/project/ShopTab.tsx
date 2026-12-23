@@ -57,7 +57,7 @@ import {
   ModalShell,
 } from '@/components/ui/ModalShell'
 import { CommunityShopSection } from './CommunityShopSection'
-import { COMMUNITY_CATEGORY, communityItemContribution, communityItemPaidCopies, splitCommunityTiers } from '@/lib/community-items'
+import { COMMUNITY_CATEGORY, communityItemAuthor, communityItemContribution, communityItemPaidCopies, splitCommunityTiers } from '@/lib/community-items'
 import { formatShopAmount, shopPriceLabel } from '@/lib/shop-cart-total'
 import { QuantityStepper } from '@/components/ui/QuantityStepper'
 import { useWallet } from '@/hooks/useWallet'
@@ -1718,6 +1718,19 @@ function TierDetailModal({
   const [sharing, setSharing] = useState(false)
   const isCommunity = tier.category === COMMUNITY_CATEGORY
   const communityRaised = isCommunity ? communityItemContribution(tier) : 0n
+  // Shown once known: an author that cannot be read leaves the row out.
+  const author = useQuery({
+    queryKey: ['communityItemAuthor', chainId, hook.toLowerCase(), tier.id],
+    enabled: !!client && isCommunity,
+    queryFn: async ({ signal }) => {
+      const { getShopTierCreationTx } = await import('@/lib/bendystraw')
+      const hash = await getShopTierCreationTx(chainId, hook, tier.id, signal)
+      if (!hash || !client || signal.aborted) return null
+      return communityItemAuthor((await client.getTransactionReceipt({ hash })).logs, hook) ?? null
+    },
+    staleTime: Infinity,
+    retry: false,
+  }).data
   const communitySold = isCommunity ? communityItemPaidCopies(tier) : 0
 
   const supply = useKeptQuery({
@@ -1917,6 +1930,12 @@ function TierDetailModal({
             <h3 className="field-label mt-5 border-t border-smoke-200 pt-4">Info</h3>
             <dl className="mt-2 space-y-2 text-xs">
               <DetailFact label="Item ID" value={`#${tier.id}`} />
+              {author ? (
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-smoke-500">Author</dt>
+                  <dd className="min-w-0 text-right"><ExplorerAddress address={author} chainId={chainId} /></dd>
+                </div>
+              ) : null}
               <DetailFact
                 label="Transfers"
                 value={

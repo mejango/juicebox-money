@@ -1,6 +1,6 @@
 import { SPLITS_TOTAL_PERCENT } from '@bananapus/nana-sdk-core'
 import { effectiveTierPrice } from '@bananapus/nana-sdk-core/v6'
-import type { Address } from 'viem'
+import { getAddress, type Address } from 'viem'
 
 /*
  * Community items: anyone adds an item to a project's shop through Croptop's publisher, in a
@@ -12,6 +12,27 @@ import type { Address } from 'viem'
 
 /** CTPublisher, at the same address on every chain the app supports. */
 export const CT_PUBLISHER: Address = '0xCBc84cf9b0293EfE3Ac7Dd1beA128a404f2E6a1c'
+
+/** The publisher's Mint(projectId, hook, token, nftBeneficiary, feeBeneficiary, posts, postValue, amount, caller) event. */
+const CT_MINT_TOPIC = '0x5aaf5ac36e1f6782fd36df62c9e8e9e222d60ffbbb1e72a55615f8b5c5524c73'
+
+/**
+ * Who added a community item, from the receipt of the transaction that added it:
+ * the caller the publisher logged for this collection. The transaction's own
+ * sender can be a relayer.
+ */
+export function communityItemAuthor(
+  logs: readonly { address: string; topics: readonly string[]; data: string }[],
+  hook: string,
+): Address | undefined {
+  const log = logs.find(entry =>
+    entry.address.toLowerCase() === CT_PUBLISHER.toLowerCase() &&
+    entry.topics[0] === CT_MINT_TOPIC &&
+    entry.topics[2]?.slice(-40).toLowerCase() === hook.slice(2).toLowerCase())
+  // The sixth word: after the token, the fee beneficiary, the posts' offset, the post value and the amount.
+  const word = log?.data.slice(2 + 5 * 64, 2 + 6 * 64)
+  return word?.length === 64 && /^0{24}/.test(word) ? getAddress(`0x${word.slice(24)}`) : undefined
+}
 
 /** Query key prefix for a shop's community status. */
 export const COMMUNITY_STATUS_KEY = 'communityItems'
