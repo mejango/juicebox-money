@@ -103,7 +103,9 @@ import type { SafeRelayrSession } from '@bananapus/nana-sdk-core/review/safe-rel
 import { publicClient } from '@/lib/wallet-core'
 
 const RELAYR_PENDING_PREFIX = 'jb-relayr-pending-v1:'
-const RELAYR_QUOTE_TIMEOUT_MS = 45_000
+/** Room for a failed ask and a second one: a four-chain quote takes about 20 s, and a failure up to 40. */
+const RELAYR_QUOTE_TIMEOUT_MS = 90_000
+const RELAYR_QUOTE_ATTEMPTS = 3
 /**
  * A saved request is reused for a new quote only while it has this long left:
  * a quote's payment window (about 10 minutes, with slack) plus the time the
@@ -1091,6 +1093,28 @@ export async function relayrPostBundle(
   { timeoutMs = RELAYR_QUOTE_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<RelayrQuote> {
   const request = relayrBundleRequest(transactions)
+  // Relayr's server fails some quotes (500, 502) of a bundle it quotes on the next ask: an unpaid
+  // quote binds nothing, so the same request is asked again, all within the caller's `timeoutMs`.
+  const deadline = Date.now() + timeoutMs
+  for (let attempt = 1; ; attempt++) {
+    try { return await relayrQuoteOnce(request, deadline - Date.now(), signal) }
+    catch (error) {
+      const wait = 500 * attempt
+      if (attempt >= RELAYR_QUOTE_ATTEMPTS || Date.now() + wait >= deadline ||
+        !(error instanceof Error && /^Relayr HTTP 5\d\d\b/.test(error.message))) throw error
+      await new Promise(resolve => setTimeout(resolve, wait))
+      signal?.throwIfAborted()
+      // A suspended tab can wake past the deadline: the failure stands.
+      if (Date.now() >= deadline) throw error
+    }
+  }
+}
+
+async function relayrQuoteOnce(
+  request: ReturnType<typeof relayrBundleRequest>,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+): Promise<RelayrQuote> {
   let response: Response
   const deadline = Date.now() + timeoutMs
   try {
